@@ -1,0 +1,899 @@
+import {
+  PointLight,
+  Vector2,
+  Vector3,
+  Ray,
+  Color,
+  FogMode,
+  ShadowResolution,
+  ShadowType,
+  MSAASamples,
+} from '@galacean/engine'
+import { rollingSurface, place, cliffFaces } from './terrain.js'
+import { meadow } from './grass.js'
+import { nightSky } from './sky.js'
+import { gardenModel, waterLilies } from './garden.js'
+import { flowingWater } from './water.js'
+import { terraceGeometry, terraceLevel } from '../game/terraces.js'
+import { Horizon } from './curve.js'
+import { quatFromUnitVectors, smooth } from './geometry.js'
+import { stage } from './light.js'
+import { canvas2d, library, picture, surface, group, box, ball, cyl, ring, turn, rod, shape, join } from './shapes.js'
+import { toolEffects, beachSteps, aimMarker } from './effects.js'
+import { playerModel } from './player.js'
+import { nature, butterfly } from './nature.js'
+import { cottage, doorLeaf, interior, outdoor, wallModel } from './cottage.js'
+import { craftModel, movingPart, digMark, gleam } from './crafts.js'
+import { furnitureModel } from './furniture.js'
+import { wallMask, wallPath } from '../game/walls.js'
+import { landscape } from './ground.js'
+import { STEP, elevation, brushBounds } from '../game/landform.js'
+import { areaOf, ground, itemAt, entry } from '../game/world.js'
+import {
+  key,
+  round,
+  cell,
+  dist,
+  clamp,
+  center,
+  size,
+  tiles,
+  isTree,
+  isPlant,
+  isWall,
+  furnitureNames,
+  handmade,
+  oriental,
+  rand,
+  inside,
+} from '../game/catalog.js'
+
+function floorTile(lib, parent, id, ctx, w, h, transparent = false) {
+  const mat = surface(lib.engine, ctx.canvas, { repeat: transparent })
+  mat.isTransparent = transparent
+  const entity = lib.spawn(
+    parent,
+    id,
+    (p) => {
+      const plane = picture(p, mat, 0, 0, 0, w, h)
+      plane.rotation.x = -turn
+      if (transparent) {
+        const uv = plane.geom.uvs
+        for (let i = 0; i < uv.length; i += 2) {
+          uv[i] *= w
+          uv[i + 1] *= h
+        }
+      }
+    },
+    false,
+    !transparent,
+  )
+  entity.transform.setPosition((w - 1) / 2, transparent ? 0.014 : 0, (h - 1) / 2)
+  return { entity, mat, ctx }
+}
+function sea() {
+  const ctx = canvas2d(4)
+  ctx.fillStyle = '#22657e'
+  ctx.fillRect(0, 0, 4, 4)
+  return ctx
+}
+function sandPebbles(p) {
+  for (let i = 0; i < 3; i++)
+    ball(
+      p,
+      i % 2 ? '#f8e3b8' : '#e4b992',
+      Math.sin(i * 2.39) * 0.113,
+      0.021,
+      Math.cos(i * 2.39) * 0.128,
+      0.069,
+      0.036,
+      0.056,
+      7,
+    )
+}
+export async function createIsland(canvas, game, skyCanvas, capture = null) {
+  const { s, ui } = game
+  const { engine, scene, root, camera, light, illuminate } = await stage(canvas)
+  const lib = library(engine)
+  const mobile = matchMedia('(pointer:coarse)').matches
+  const locked = matchMedia(
+    '(orientation:portrait) and (pointer:coarse), (orientation:portrait) and (max-width:760px)',
+  )
+  const stars = nightSky(skyCanvas)
+  scene.shadowResolution = mobile ? ShadowResolution.Medium : ShadowResolution.High
+  light.shadowType = mobile ? ShadowType.SoftLow : ShadowType.SoftHigh
+  if (mobile) camera.msaaSamples = MSAASamples.TwoX
+  const avatarModel = () => playerModel(root, lib, game.appearance(), capture?.portrait, s.player.angle)
+  let player = avatarModel()
+  let appearanceRevision = ui.avatarRevision
+  const world = root.createChild('World')
+  const porch = world.createChild('Porch').addComponent(PointLight)
+  porch.distance = 4.57
+  porch.color.set(1, 0.619, 0.26, 1)
+  const curve = new Horizon()
+  const effects = toolEffects(lib, world, curve, { spout: () => player.spout() })
+  const markTool = aimMarker(lib, world, curve)
+  const steps = beachSteps(lib, world, curve)
+  const ocean = rollingSurface(lib, world, 'sea', sea(), s.island.w, 'sea')
+  const cliffs = cliffFaces(lib, world, ui.season)
+  const water = world.createChild('Ripples')
+  const animateWater = flowingWater(engine, water, ocean, s.island.w)
+  const pads = Array.from({ length: 16 }, (_, i) =>
+    lib.spawn(water, 'pads' + (i % 3), (p) => waterLilies(p, i % 3 === 0), false),
+  )
+  const grass = meadow(engine, world.createChild('Meadow'), mobile)
+  const bugs = [],
+    entries = new Map(),
+    deco = [],
+    floors = new Map()
+  let terrainShape,
+    shapeRevision = -1
+  let home,
+    door,
+    room,
+    plane,
+    grid,
+    sceneID,
+    revision = 0,
+    terrain = -1
+  const bobber = lib.spawn(world, 'bobber', (p) => {
+    ring(p, '#eaffff', 0, 0.018, 0, 0.224, 0.012).rotation.x = turn
+    ball(p, '#fff8dc', 0, 0.085, 0, 0.089)
+    cyl(p, '#e95431', 0, 0.154, 0, 0.062, 0.072)
+    rod(p, '#ff7250', [0, 0.116, 0], [0, 0.278, 0], 0.017)
+  })
+  const string = lib.spawn(world, 'line', (p) => cyl(p, '#fffee0', 0, 0.5, 0, 0.008, 1), false)
+  const lineUp = new Vector3(0, 1, 0)
+  const ripple = lib.spawn(
+    world,
+    'ripple',
+    (p) => {
+      ring(p, '#e2fbef', 0, 0.037, 0, 0.42, 0.012, 32).rotation.x = turn
+    },
+    false,
+  )
+  const school = Array.from({ length: 10 }, () =>
+    lib.spawn(
+      water,
+      'fish',
+      (p) => {
+        ball(p, '#176274', 0, 0, 0, 0.085, 0.014, 0.204)
+        for (const d of [-1, 1])
+          ball(p, '#176274', 0.038 * d, 0, -0.186, 0.032, 0.013, 0.078, 7).rotation.y = -0.74 * d
+      },
+      false,
+    ),
+  )
+  game.insects.forEach((i) => bugs.push(lib.spawn(world, 'wing' + i.index, (p) => butterfly(p, i.index))))
+  const treasures = Array.from({ length: 5 }, () => {
+    const earth = lib.spawn(world, 'dig', digMark, false)
+    const star = lib.spawn(earth, 'gold-spark', gleam, false, false)
+    return { earth, star }
+  })
+  const flag = lib.spawn(
+    world,
+    'destination',
+    (p) => {
+      ring(p, '#fffbd3', 0, 0.032, 0, 0.286, 0.029).rotation.x = turn
+    },
+    false,
+  )
+  const mark = ['#fff7cc', '#ff583c'].map((c) =>
+    lib.spawn(
+      world,
+      c,
+      (p) => {
+        for (const d of [-1, 1]) {
+          box(p, c, d * 0.475, 0.041, 0, 0.046, 0.029, 1)
+          box(p, c, 0, 0.041, 0.475 * d, 1, 0.029, 0.046)
+        }
+      },
+      false,
+    ),
+  )
+  // Batch planting: a translucent tile per cell of the pending range, rebuilt
+  // only when the selection or the island changes.
+  let range = null,
+    rangeKey = ''
+  const rangeMat = surface(lib.engine)
+  rangeMat.isTransparent = true
+  rangeMat.baseColor.set(1, 1, 1, 0.46)
+  const flat = (x, z, y) => ({
+    positions: new Float32Array([x - 0.44, y, z - 0.44, x + 0.44, y, z - 0.44, x + 0.44, y, z + 0.44, x - 0.44, y, z + 0.44]),
+    normals: new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]),
+    uvs: new Float32Array(8),
+    indices: new Uint16Array([0, 2, 1, 0, 3, 2]),
+  })
+  function showRange(a, from, to, wanted) {
+    if (wanted === rangeKey) return
+    rangeKey = wanted
+    if (range) lib.release(range)
+    range = null
+    if (!from) return
+    const ok = [],
+      bad = []
+    for (const c of game.plantPlan(from, to || from).cells)
+      (c.ok ? ok : bad).push(flat(c.x, c.z, elevation(a, c.x, c.z) + 0.041))
+    range = lib.spawn(
+      world,
+      'plant-range-' + wanted,
+      (p) => {
+        if (ok.length) shape(p, join(ok), '#fff3a8', 0, 0, 0, rangeMat)
+        if (bad.length) shape(p, join(bad), '#ff583c', 0, 0, 0, rangeMat)
+      },
+      false,
+      false,
+    )
+  }
+  function model(p, o, mask) {
+    const { id } = o
+    if (isPlant(o) || ['stump', 'mushroom', 'hole', 'rocks'].includes(id)) nature(p, o, ui.season)
+    else if (oriental[id]) gardenModel(p, id)
+    else if (handmade[id]) craftModel(p, id)
+    else if (furnitureNames[id]) furnitureModel(p, id)
+    else if (isWall(o)) wallModel(p, id, mask)
+    else outdoor(p, id)
+  }
+  function buildScene() {
+    const a = areaOf(s)
+    if (!s.inside) cliffs.setSeason(ui.season)
+    const id = s.inside ? (s.upstairs ? 'loft' : 'room') + s.house.level : 'island'
+    if (sceneID !== id) {
+      sceneID = id
+      terrain = -1
+      for (const layer of floors.values()) {
+        layer.plane.entity.isActive = false
+        layer.grid.entity.isActive = false
+      }
+      room?.destroy()
+      room = null
+      cliffs.entity.isActive = ocean.entity.isActive = water.isActive = !s.inside
+      scene.fogMode = s.inside ? FogMode.None : FogMode.Linear
+      scene.background.solidColor = s.inside ? new Color(0.347, 0.686, 0.629, 1) : new Color(0, 0, 0, 0)
+      if (s.inside)
+        room = lib.spawn(world, 'frame-' + id, (p) => interior(p, a.w, a.h, s.loft ? (s.upstairs ? 2 : 1) : 0))
+      if (!floors.has(id)) {
+        const res = s.inside ? Math.min(104, Math.floor(2048 / Math.max(a.w, a.h))) : mobile ? 40 : 54
+        const ctx = canvas2d(a.w * res, a.h * res)
+        landscape(ctx, a, s, ui.season)
+        const lines = canvas2d(64)
+        lines.strokeStyle = 'rgba(255,255,240,.74)'
+        lines.lineWidth = 1.36
+        lines.strokeRect(0, 0, 64, 64)
+        floors.set(id, {
+          plane: s.inside
+            ? floorTile(lib, world, 'floor-' + id, ctx, a.w, a.h)
+            : rollingSurface(lib, world, 'terrain', ctx, a.w),
+          grid: s.inside
+            ? floorTile(lib, world, 'grid-' + id, lines, a.w, a.h, true)
+            : rollingSurface(lib, world, 'land-grid', lines, a.w, 'grid'),
+        })
+        terrain = ui.groundRevision
+      }
+      ;({ plane, grid } = floors.get(id))
+      plane.entity.isActive = true
+    }
+    if (terrain !== ui.groundRevision) {
+      landscape(plane.ctx, a, s, ui.season)
+      const tex = plane.mat.baseTexture
+      tex.setImageSource(plane.ctx.canvas, 0, true)
+      tex.generateMipmaps()
+      terrain = ui.groundRevision
+    }
+    const homeId = 'cottage' + s.house.level + '-' + s.house.style
+    if (home?.name !== homeId) {
+      if (home) lib.release(home)
+      home = lib.spawn(world, homeId, (p) => cottage(p, s.house.level, false, s.house.style))
+      door = lib.spawn(home, 'front-door-' + s.house.style, (p) =>
+        doorLeaf(group(p, 0.48, 0, -1.7), s.house.style),
+      )
+      door.transform.setPosition(-0.48, 0, 1.7)
+    }
+    home.transform.setPosition(s.house.x, 0, s.house.z)
+    for (const [k, data] of entries) {
+      if (a.items[k] !== data.o || form(data.o) !== data.form) {
+        data.entity.destroy()
+        entries.delete(k)
+      }
+    }
+    for (const [k, o] of Object.entries(a.items)) {
+      if (entries.has(k)) continue
+      const c = center(o)
+      const mask = wallMask(a, o)
+      const name = form(o, mask)
+      const entity = lib.spawn(world, name, (p) => model(p, o, mask))
+      entity.transform.setPosition(c.x, 0, c.z)
+      const angle = (mask ? 0 : o.rot || 0) * 90 + (isTree(o) ? Math.sin(o.x * 6.726 + o.z) * 14 : 0)
+      entity.transform.setRotation(0, angle, 0)
+      const scale = isTree(o) ? 0.95 + Math.sin(o.x * 19 + o.z) * 0.08 : 1
+      if (scale !== 1) entity.transform.setScale(scale, scale, scale)
+      const animate = movingPart(lib, entity, o.id)
+      entries.set(k, { o, animate, form: name, entity, angle, x: c.x, z: c.z })
+    }
+    if (!deco.length) {
+      const r = rand(145211)
+      for (let i = 0; i < 540; i++) {
+        const x = r() * 49,
+          z = r() * 49,
+          t = ground(s.island, round(x), round(z))
+        if (t !== 'sand') continue
+        const entity = lib.spawn(world, 'pebbles', sandPebbles, false)
+        entity.transform.setPosition(x, 0, z)
+        deco.push({ entity, x, z, t, angle: r() * 110 - 55 })
+      }
+    }
+    revision = ui.revision
+  }
+  function form(o, mask = wallMask(areaOf(s), o)) {
+    if (isWall(o)) return o.id + '-wall-' + mask
+    if (!o.ready && (isTree(o) || o.id === 'bush' || o.id === 'hydrangea'))
+      return o.id + '-' + ui.season + (o.refill ? '-bare' : '')
+    return o.id + (o.ready ? (o.wet ? '-wet' : '-sapling') : '') + (o.refill ? '-bare' : '')
+  }
+  let width = 0,
+    height = 0,
+    aspect = 1,
+    span = 9,
+    dt = 0,
+    time = 0,
+    frame,
+    stopped = false
+  let follow = { ...s.player },
+    lastTick = -1,
+    showingHome = false,
+    eyeHeight = 0,
+    footHeight = 0
+  const camPos = new Vector3()
+  function view(shot) {
+    const w = canvas.clientWidth,
+      h = canvas.clientHeight
+    if (!w || !h) return false
+    const build = ui.mode === 'build'
+    if (width !== w || height !== h) {
+      width = w
+      height = h
+      aspect = w / h
+      const dpr = Math.min(1.75, window.devicePixelRatio || 1, (mobile ? 1450 : 2100) / w)
+      engine.canvas.width = Math.round(width * dpr)
+      engine.canvas.height = Math.round(height * dpr)
+      camera.aspectRatio = aspect
+    }
+    const a = areaOf(s)
+    const zoomFollow = clamp((a.w >= 18 ? 0.75 : 0) + (s.zoom - 1) * 1.12, 0, 0.93)
+    // Give the facade the clear part of the screen. Keep the door, roof and
+    // upstairs visible together, even when the player is far from home.
+    const preview = ui.panel === 'home' && !s.inside && !build && aspect >= 1.15
+    const homeHeight = [4.16, 4.45, 4.74, 5.18, 5.692, 6.095][s.house.level]
+    const previewSpan = Math.max(homeHeight + 2.199, 12.667 / aspect)
+    const aim = preview
+      ? { x: s.house.x + previewSpan * aspect * 0.182, z: s.house.z + 0.434 }
+      : build
+        ? ui.pan
+        : s.inside
+          ? {
+              x: ((a.w - 1) / 2) * (1 - zoomFollow) + s.player.x * zoomFollow,
+              z: ((a.h - 1) / 2) * (1 - zoomFollow) + s.player.z * zoomFollow,
+            }
+          : s.player
+    const instant = lastTick !== ui.tick || build || s.inside || preview || showingHome
+    showingHome = preview
+    lastTick = ui.tick
+    for (const axis of ['x', 'z']) follow[axis] += (aim[axis] - follow[axis]) * (instant ? 1 : Math.min(1, dt * 9))
+    if (shot) {
+      follow.x = shot.x
+      follow.z = shot.z
+    }
+    curve.area = a
+    const floor = STEP * terraceLevel(a, s.player.x, s.player.z)
+    if (instant) {
+      eyeHeight = build ? 0.3 : floor
+      footHeight = floor
+    } else {
+      if (!ui.air) eyeHeight += (floor - eyeHeight) * (1 - Math.exp(-7 * dt))
+      // Lift the leading foot on approach instead of passing through the ledge.
+      const p = s.player
+      const dx = p.x - round(p.x),
+        dz = p.z - round(p.z)
+      const rise = (side, neighbor) =>
+        Math.abs(neighbor - floor - STEP) < 0.001 ? STEP * smooth(0.22, 0.5, Math.abs(side)) : 0
+      const lift = Math.max(
+        rise(dx, elevation(a, round(p.x) + Math.sign(dx), p.z)),
+        rise(dz, elevation(a, p.x, round(p.z) + Math.sign(dz))),
+      )
+      footHeight += (floor + lift - footHeight) * (1 - Math.exp(-34 * dt))
+    }
+    const degrees = preview ? 24 : build ? (ui.tab === '地形' ? 68 : 61) : s.inside ? 45 : 37
+    const pitch = ((shot?.pitch ?? degrees) * Math.PI) / 180
+    const nearHome =
+      build || s.inside ? 0 : Math.max(s.house.level - 1, 0) * (1 - smooth(5.7, 10, dist(follow, s.house)))
+    const y = preview ? homeHeight * 0.448 : s.inside ? 0.59 : build ? 0.13 : 0.88 + eyeHeight + nearHome * 0.172
+    span = preview
+      ? previewSpan
+      : (build
+          ? Math.max(10.6, 16 / aspect, s.inside ? a.h * 1.54 + 1 : 0)
+          : s.inside
+            ? Math.max(Math.min(11.8, a.h * 0.878 + 2.66), Math.min(a.w + 1.83, 16) / aspect)
+            : Math.max(8.45, 13.49 / aspect) + nearHome * 0.435) / s.zoom
+    // Allow a close-up without tightening the curvature or clipping the backdrop.
+    if (shot) span = Math.max(shot.span, 7)
+    const framing = shot?.span ?? span
+    camera.isOrthographic = s.inside || build
+    camera.orthographicSize = framing / 2
+    camera.fieldOfView = 32
+    const distance = camera.isOrthographic ? 21 : (framing * 0.5) / Math.tan((Math.PI * 16) / 180)
+    const z = follow.z + (build ? span * (s.inside ? 0.073 : 0.12) : s.inside ? -0.18 : -0.235)
+    camPos.set(follow.x, shot?.y ?? y, shot?.z ?? z)
+    const yaw = ((shot?.yaw ?? 0) * Math.PI) / 180
+    const reach = Math.cos(pitch) * distance
+    camera.entity.transform.setPosition(
+      camPos.x + Math.sin(yaw) * reach,
+      camPos.y + Math.sin(pitch) * distance,
+      camPos.z + Math.cos(yaw) * reach,
+    )
+    camera.entity.transform.lookAt(camPos)
+    scene.shadowDistance = distance + span * 1.32
+    scene.fogStart = distance + span * 0.68
+    scene.fogEnd = distance + span * 1.87
+    curve.follow(follow.x, follow.z, span, camera.isOrthographic)
+    const daylight = illuminate(ui.hour, s.inside)
+    stars(daylight, time, w, h)
+    const warm = s.inside ? 0 : smooth(0.42, 0.92, 1 - daylight.day)
+    lib.glow.emissiveColor.set(warm, 0.52 * warm, 0.136 * warm, 1)
+    porch.enabled = warm > 0.001
+    if (porch.enabled) {
+      porch.intensity = warm * 1.76
+      porch.entity.transform.setPosition(s.house.x, curve.surface(s.house.x, s.house.z) + 1.71, s.house.z + 2.164)
+    }
+    grass(
+      a,
+      curve,
+      s.player,
+      time,
+      daylight,
+      ui.groundRevision,
+      !s.inside && !build && ui.season !== '冬',
+      ui.air,
+      plane.mat.baseTexture,
+    )
+    if (!s.inside) {
+      if (shapeRevision !== ui.shapeRevision) {
+        terrainShape = terraceGeometry(a)
+        shapeRevision = ui.shapeRevision
+      }
+      plane.bend(curve, terrainShape)
+      if (build) grid.bend(curve, terrainShape)
+      cliffs.bend(curve, terrainShape, time, scene.fogEnd, daylight.day)
+      ocean.bend(curve)
+      animateWater(plane, a, time, ui.groundRevision, scene.fogEnd, daylight)
+    }
+    return true
+  }
+  const r = rand(909)
+  const waterSpots = Array.from({ length: 1900 }, () => ({ x: r() * 62 - 6, z: r() * 62 - 6 }))
+  let ghost, ghostId
+  function update(shot) {
+    if (ui.avatarRevision !== appearanceRevision) {
+      player.dispose()
+      player = avatarModel()
+      appearanceRevision = ui.avatarRevision
+    }
+    if (ui.revision !== revision) buildScene()
+    if (!view(shot)) return
+    const a = areaOf(s),
+      p = s.player,
+      build = ui.mode === 'build'
+    const maxX = span * aspect * 0.93 + 2.1,
+      maxZ = span * 1.65 + 3
+    function visible(x, z) {
+      return Math.abs(x - follow.x) < maxX && z - follow.z < 0.981 * span + 1 && follow.z - z < maxZ
+    }
+    home.isActive = !s.inside
+    const crossing = ui.crossing
+    const opening = !crossing
+      ? 0
+      : crossing.switched
+        ? 1 - smooth(0.4, 0.68, crossing.elapsed)
+        : smooth(0.01, 0.29, crossing.elapsed)
+    door.transform.setRotation(0, -86 * opening, 0)
+    place(curve, home, s.house.x, s.house.z)
+    for (const en of entries.values()) {
+      const { entity, o, x, z, angle } = en
+      entity.isActive =
+        visible(x, z) &&
+        !(ui.lifted && o.x === ui.lifted.x && o.z === ui.lifted.z && ui.target && !game.problem(ui.target))
+      if (!entity.isActive) continue
+      const sway = ui.shake && o.x === ui.shake.x && o.z === ui.shake.z
+      en.animate?.(time, dt, sway)
+      place(
+        curve,
+        entity,
+        x,
+        z,
+        angle,
+        0,
+        sway ? Math.sin((0.62 - ui.swing) * 22) * Math.min(0.7, ui.swing) * smooth(0.62, 0.46, ui.swing) * 17 : 0,
+      )
+    }
+    for (const d of deco) {
+      d.entity.isActive = !s.inside && visible(d.x, d.z) && ground(a, round(d.x), round(d.z)) === d.t
+      if (d.entity.isActive) place(curve, d.entity, d.x, d.z, d.angle)
+    }
+    const walkingIn = crossing && !crossing.switched && !s.inside
+    const avatar = walkingIn ? { ...p, z: p.z - 0.33 * smooth(0.17, 0.41, crossing.elapsed) } : p
+    const stepZ = avatar.z - s.house.z
+    const step =
+      s.inside || build
+        ? 0
+        : (1 - smooth(0.62, 0.85, Math.abs(p.x - s.house.x))) *
+          (0.137 * (1 - smooth(2.21, 2.37, stepZ)) + 0.131 * (1 - smooth(2.02, 2.19, stepZ))) *
+          smooth(1.26, 1.57, stepZ)
+    player(
+      avatar,
+      time,
+      dt,
+      ui,
+      itemAt(a, round(p.x), round(p.z)),
+      curve.height(p.x, avatar.z) + step + (ui.air?.y ?? footHeight),
+      curve.surface(p.x, avatar.z) + step,
+    )
+    if (!shot) markTool(game, time)
+    steps(s, ui, player.strike, time)
+    effects(s.inside || build ? null : ui.impact, time)
+    const spots = s.inside || build ? [] : game.journal.spots()
+    treasures.forEach(({ earth, star }, i) => {
+      const treasure = spots[i]
+      earth.isActive = !!treasure && visible(treasure.x, treasure.z)
+      if (!earth.isActive) return
+      place(curve, earth, treasure.x, treasure.z)
+      const pulse = Math.sin(time * 3 + i) * 0.21 + 0.81
+      star.transform.setPosition(0, 0.38 + pulse * 0.095, 0)
+      star.transform.setScale(pulse, pulse, pulse)
+      star.transform.setRotation(0, time * 100, 0)
+    })
+    const now = Date.now()
+    bugs.forEach((b, i) => {
+      const point = game.insects[i]
+      b.isActive = !s.inside && !build && point.until <= now && visible(point.x, point.z)
+      if (!b.isActive) return
+      b.transform.setPosition(point.x, curve.surface(point.x, point.z) + point.y, point.z)
+      b.transform.setRotation(-31, Math.sin(time + i) * 65, 15 * Math.sin(time * 3 + i))
+      b.transform.setScale(0.69 + 0.284 * Math.sin(17 * time), 1.029, 0.84)
+    })
+    let leaves = 0,
+      n = 0
+    if (!s.inside)
+      for (const pt of waterSpots) {
+        if (!visible(pt.x, pt.z) || ground(a, round(pt.x), round(pt.z)) !== 'water') continue
+        if (Math.abs(pt.x - follow.x) > span * aspect * 0.562 || Math.abs(pt.z - follow.z) > span * 0.94) continue
+        const x = round(pt.x),
+          z = round(pt.z),
+          inland = inside(a, x, z)
+        if (inland && itemAt(a, x, z, 'bridge')) continue
+        if (
+          inland &&
+          leaves < pads.length &&
+          dist(pt, cell(pt)) < 0.27 &&
+          (ground(a, x - 1, z) !== 'water' || ground(a, x, z - 1) !== 'water')
+        ) {
+          const lily = pads[leaves++]
+          lily.isActive = true
+          place(
+            curve,
+            lily,
+            pt.x,
+            pt.z,
+            pt.x * 79 + Math.sin(time + pt.z) * 4,
+            0.029 + 0.007 * Math.sin(time * 2 + pt.x),
+          )
+          continue
+        }
+        if (n < school.length && pt.x % 2 < 0.623 && dist(pt, cell(pt)) < 0.354) {
+          const fish = school[n++],
+            wave = time * 0.713 + pt.x + pt.z
+          fish.isActive = true
+          place(
+            curve,
+            fish,
+            pt.x + 0.071 * Math.sin(wave),
+            pt.z + 0.171 * Math.cos(wave),
+            (Math.atan2(0.071 * Math.cos(wave), -0.171 * Math.sin(wave)) * 180) / Math.PI + Math.cos(time * 4) * 7,
+            inside(a, round(pt.x), round(pt.z)) ? 0.018 : -0.082,
+          )
+          continue
+        }
+        if (n === school.length && leaves === pads.length) break
+      }
+    for (; leaves < pads.length; leaves++) pads[leaves].isActive = false
+    for (; n < school.length; n++) school[n].isActive = false
+    const f = ui.fishing
+    ripple.isActive = string.isActive = bobber.isActive = !!f
+    if (f) {
+      const y = curve.surface(f.x, f.z) + (f.sea ? -0.126 : 0) + (f.bite ? -0.103 : 0.015 * Math.sin(time * 6))
+      bobber.transform.setPosition(f.x, y, f.z)
+      const scale = 0.43 + ((time * (f.bite ? 3 : 1.16)) % 1)
+      place(curve, ripple, f.x, f.z, 0, f.sea ? -0.119 : 0)
+      ripple.transform.setScale(scale, 1, scale)
+      const axis = player.rodTip().subtract(new Vector3(f.x, y + 0.117, f.z))
+      const len = axis.length()
+      string.transform.setPosition(f.x, y + 0.117, f.z)
+      string.transform.rotationQuaternion = quatFromUnitVectors(lineUp, axis.normalize())
+      string.transform.setScale(1, len, 1)
+    }
+    flag.isActive = !!ui.go
+    if (ui.go) place(curve, flag, ui.go.x, ui.go.z, 0, 0.014)
+    grid.entity.isActive = build
+    for (const m of mark) m.isActive = false
+    if (ghost) ghost.isActive = false
+    if (build && ui.target && inside(a, ui.target.x, ui.target.z)) {
+      const { x, z } = ui.target
+      const wrong = game.problem(ui.target)
+      const m = mark[wrong ? 1 : 0]
+      const [w, h] = ui.pick === 'house' ? [5, 3] : size(ui.pick, ui.rot)
+      const c = ui.pick === 'house' ? { x, z } : center({ id: ui.pick, x, z, rot: ui.rot })
+      m.isActive = true
+      const h0 = elevation(a, x, z)
+      if (ui.tab === '地形') {
+        const { x1, x2, z1, z2 } = brushBounds(a, ui.target, ui.brush)
+        m.transform.setPosition((x1 + x2) / 2, h0 + 0.016, (z1 + z2) / 2)
+        m.transform.setScale(x2 - x1 + 1, 1, z2 - z1 + 1)
+      } else {
+        m.transform.setPosition(c.x, h0, c.z)
+        m.transform.setScale(w, 1, h)
+      }
+      if (!wrong && !['拆除', '地面', '地形'].includes(ui.tab) && (ui.tab !== '移动' || ui.lifted)) {
+        const o = { ...ui.lifted, id: ui.pick, x, z, rot: ui.rot }
+        const mask = wallMask(a, o, ui.lifted)
+        const id = ui.pick === 'house' ? 'preview' + home.name : form(o, mask)
+        if (id !== ghostId) {
+          ghost?.destroy()
+          ghostId = id
+          ghost = lib.spawn(world, id, (p) =>
+            ui.pick === 'house' ? cottage(p, s.house.level, true, s.house.style) : model(p, o, mask),
+          )
+          movingPart(lib, ghost, ui.pick)?.(0, 0, false)
+        }
+        ghost.isActive = true
+        ghost.transform.setPosition(c.x, h0 + 0.124 + 0.043 * Math.sin(time * 5), c.z)
+        ghost.transform.setRotation(0, mask ? 0 : ui.rot * 90, 0)
+      }
+    }
+    const from = build && ui.tab === '植物' && ui.range ? ui.plantFrom : null
+    showRange(
+      a,
+      from,
+      from && ui.plantTo,
+      from ? `${from.x},${from.z}>${ui.plantTo ? ui.plantTo.x + ',' + ui.plantTo.z : ''}@${ui.pick}#${ui.revision}` : '',
+    )
+    engine.update()
+  }
+  // Offline capture supplies the clock and camera. No input handlers or RAF loop.
+  if (capture) {
+    return {
+      render(delta, elapsed, shot) {
+        dt = delta
+        time = elapsed
+        update(shot)
+      },
+      dispose: () => engine.destroy(),
+    }
+  }
+  const ray = new Ray(),
+    v2 = new Vector2(),
+    v3 = new Vector3()
+  function project(x, z, y = 0) {
+    return screenPoint(v3.set(x, curve.surface(x, z) + y, z))
+  }
+  function screenPoint(point) {
+    camera.worldToViewportPoint(point, v3)
+    return { x: v3.x * width, z: v3.y * height }
+  }
+  function locate(e, level = 0) {
+    camera.viewportPointToRay(v2.set(e.clientX / width, e.clientY / height), ray)
+    return curve.pick(ray, level)
+  }
+  function tap(e) {
+    const hit = locate(e)
+    const floor = hit && cell(hit),
+      screen = { x: e.clientX, z: e.clientY }
+    if (ui.mode === 'build') {
+      if (floor) game.click(floor)
+      return
+    }
+    if (
+      s.inside &&
+      s.loft &&
+      dist(screen, project(1.5, areaOf(s).h - 2.5, s.upstairs ? 0.2 : 0.81)) < height / span
+    ) {
+      game.click({ x: 2, z: areaOf(s).h - 1 }, 'stairs')
+      return
+    }
+    if (ui.tool === 'hand' && !ui.seed) {
+      for (const { entity, o } of entries.values()) {
+        if (o.id !== 'closet' || !entity.isActive) continue
+        for (const [x, z] of tiles(o)) {
+          if (dist(screen, project(x, z, 0.96)) < height * 0.082 * s.zoom) {
+            game.click({ x, z })
+            return
+          }
+        }
+      }
+    }
+    if (!s.inside) {
+      if (ui.tool === 'net')
+        for (const b of game.insects) {
+          if (b.until <= Date.now() && dist(project(b.x, b.z, b.y), screen) < height * 0.045) {
+            game.click(b, 'bug')
+            return
+          }
+        }
+      // Test the physical door before the terrain. The roof can be above the horizon.
+      const doorPoint = (x, y) =>
+        screenPoint(new Vector3(x, y, 1.76).transformCoordinate(home.transform.worldMatrix))
+      const left = doorPoint(-0.74, 1),
+        right = doorPoint(0.74, 1),
+        top = doorPoint(0, 2.17),
+        bottom = doorPoint(0, 0)
+      if (screen.x > left.x && screen.x < right.x && screen.z > top.z && screen.z < bottom.z) {
+        game.click(entry(s), 'door')
+        return
+      }
+      if (ui.tool === 'shovel') {
+        const spot = game.journal
+          .spots()
+          .find((t) => dist(screen, project(t.x, t.z, 0.25)) < height * 0.049 * s.zoom)
+        if (spot) {
+          game.click(cell(spot))
+          return
+        }
+      }
+      const candidates = []
+      for (const { entity, o, x, z } of entries.values()) {
+        if (!entity.isActive) continue
+        const h = handmade[o.id]
+          ? o.id === 'lighthouse'
+            ? 1.45
+            : 0.84
+          : isTree(o) && !o.ready
+            ? 2.06
+            : o.id === 'lamp'
+              ? 1.18
+              : 0.321
+        const projected = project(x, z, h)
+        const d = dist(projected, screen)
+        if (d < height * (handmade[o.id] ? 0.093 : h > 1.6 ? 0.127 : 0.047) * s.zoom) candidates.push({ o, d })
+      }
+      if (candidates.length && !ui.seed && ui.tool !== 'rod') {
+        const o = candidates.sort((x, y) => x.d - y.d)[0].o
+        if (
+          handmade[o.id] ||
+          isTree(o) ||
+          isPlant(o) ||
+          ['rocks', 'stump', 'mailbox', 'sign', 'mushroom'].includes(o.id)
+        ) {
+          game.click(cell(o))
+          return
+        }
+      }
+    }
+    if (floor) game.click(floor)
+  }
+  let drag = null,
+    pinch = null
+  const contacts = new Map()
+  const diff = () => dist(...Array.from(contacts.values()).slice(0, 2))
+  function down(e) {
+    if (ui.panel) return
+    canvas.setPointerCapture(e.pointerId)
+    const coords = { x: e.clientX, z: e.clientY }
+    contacts.set(e.pointerId, coords)
+    if (contacts.size === 2) {
+      pinch = diff()
+      drag = null
+      return
+    }
+    const hit = ui.mode === 'build' && ui.tab === '墙体' && locate(e)
+    drag = {
+      ...coords,
+      wallStart: hit ? cell(hit) : null,
+      last: coords,
+      moved: false,
+      painted: null,
+      seen: new Set(),
+      right: e.button !== 0 || e.shiftKey,
+    }
+  }
+  function move(e) {
+    const coords = { x: e.clientX, z: e.clientY }
+    if (contacts.has(e.pointerId)) contacts.set(e.pointerId, coords)
+    if (pinch !== null && contacts.size >= 2) {
+      const d = diff()
+      game.zoom((d - pinch) * 0.003)
+      pinch = d
+      return
+    }
+    const build = ui.mode === 'build'
+    const hit = build ? locate(e) : null
+    const t = hit ? cell(hit) : null
+    if (build) ui.target = t
+    if (!drag || !contacts.has(e.pointerId)) return
+    if (dist(drag, coords) > 6) drag.moved = true
+    if (build && drag.moved && t) {
+      const painting = ['地面', '地形', '拆除', '墙体'].includes(ui.tab)
+      const planting = ui.tab === '植物' && !ui.range
+      if ((!painting && !planting) || drag.right || e.pointerType !== 'mouse')
+        game.pan(((drag.last.x - coords.x) * span) / height, (((drag.last.z - coords.z) * span) / height) * 1.17)
+      else if (planting) {
+        // Plants skip cells that cannot take them, so each cell is visited once.
+        const id = key(t.x, t.z)
+        if (!drag.seen.has(id)) {
+          drag.seen.add(id)
+          if (game.plantAt(t)) game.stroke(true)
+        }
+      } else if (drag.painted !== key(t.x, t.z)) {
+        if (ui.tab === '墙体' && drag.wallStart) {
+          const area = areaOf(s)
+          const add = (p) => {
+            if (inside(area, p.x, p.z) && !isWall(area.items[key(p.x, p.z)]) && game.buildAt(p))
+              game.stroke(true)
+          }
+          if (!drag.painted) add(drag.wallStart)
+          for (const p of wallPath(drag.wallStart, t)) add(p)
+          drag.wallStart = t
+        } else if (game.buildAt(t)) game.stroke(true)
+        drag.painted = key(t.x, t.z)
+      }
+    }
+    drag.last = coords
+  }
+  function up(e) {
+    contacts.delete(e.pointerId)
+    if (drag && !drag.moved && !drag.right && e.type === 'pointerup') tap(e)
+    drag = null
+    pinch = null
+    game.stroke(false)
+  }
+  const events = {
+    pointerdown: down,
+    pointermove: move,
+    pointerup: up,
+    pointercancel: up,
+    pointerleave: (e) => {
+      if (!drag && e.pointerType === 'mouse') ui.target = null
+    },
+    contextmenu: (e) => e.preventDefault(),
+    wheel: (e) => {
+      e.preventDefault()
+      game.zoom(-Math.sign(e.deltaY) * 0.095)
+    },
+  }
+  for (const [k, v] of Object.entries(events)) canvas.addEventListener(k, v)
+  let prev = performance.now(),
+    panel = ''
+  function tick(now) {
+    if (stopped) return
+    dt = clamp((now - prev) / 1000, 0, 0.09)
+    prev = now
+    if (
+      !document.hidden &&
+      !locked.matches &&
+      (!ui.panel ||
+        panel !== ui.panel ||
+        ui.revision !== revision ||
+        width !== canvas.clientWidth ||
+        height !== canvas.clientHeight)
+    ) {
+      time += dt
+      game.tick(dt, now)
+      update()
+    }
+    panel = ui.panel
+    frame = requestAnimationFrame(tick)
+  }
+  tick(prev)
+  return () => {
+    stopped = true
+    cancelAnimationFrame(frame)
+    for (const [k, v] of Object.entries(events)) canvas.removeEventListener(k, v)
+    engine.destroy()
+  }
+}

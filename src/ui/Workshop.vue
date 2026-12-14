@@ -1,0 +1,521 @@
+<script setup>
+import { ref, computed, watch, nextTick, inject } from 'vue'
+import {
+  X,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Undo2,
+  RotateCw,
+  Plus,
+  Minus,
+  Map as MapIcon,
+  ArrowUpRight,
+  House,
+  MapPinned,
+  Sprout,
+  Grid2x2,
+  Construction,
+  Trash2,
+  Settings,
+  Volume2,
+  VolumeX,
+  Save,
+  UserRound,
+  DoorOpen,
+  Maximize,
+  Minimize,
+  BookOpen,
+  Armchair,
+  BrickWall,
+  Layers,
+  Mountain,
+  Landmark,
+  ArrowUpFromLine,
+  ArrowDownToLine,
+  Equal,
+  Move,
+  Backpack,
+} from 'lucide-vue-next'
+import { tools, plants, rooms, houseStyles, furniture, themes, floors, names, size } from '../game/catalog.js'
+import { DAYS_PER_SEASON } from '../game/clock.js'
+import { levelAt } from '../game/landform.js'
+import { entry } from '../game/world.js'
+import MapView from './Map.vue'
+import Icon from './Icon.vue'
+import Journal from './Journal.vue'
+import { housingCosts } from '../game/journal.js'
+const { game } = defineProps({ game: Object })
+const { s, ui } = game
+const toy = inject('toy')
+const user = toy.user
+const emit = defineEmits(['edit'])
+const list = ref(),
+  left = ref(false),
+  right = ref(false),
+  bag = ref('采集'),
+  full = ref(false)
+const landIcons = { raise: ArrowUpFromLine, lower: ArrowDownToLine, flatten: Equal }
+const coarse = !!window.matchMedia?.('(pointer: coarse)').matches
+const hoverHeight = computed(() => {
+  void ui.shapeRevision
+  return ui.target ? levelAt(s.island, ui.target.x, ui.target.z) : null
+})
+const tabs = {
+  地形: Mountain,
+  地面: Layers,
+  植物: Sprout,
+  庭院: House,
+  园林: Landmark,
+  墙体: BrickWall,
+  家具: Armchair,
+  移动: Move,
+  拆除: Trash2,
+}
+const titles = {
+  settings: '设置',
+  journal: '小岛手账',
+  bag: '随身背包',
+  home: '我的房屋',
+  map: '小岛地图',
+  help: '游玩指南',
+}
+const expansion = computed(() => {
+  void ui.revision
+  return housingCosts[s.house.level]
+})
+const icon = {
+  journal: BookOpen,
+  bag: Backpack,
+  home: House,
+  map: MapIcon,
+  settings: Settings,
+  help: BookOpen,
+}
+const choices = computed(() => game.choices())
+const house = computed(() => {
+  void ui.revision
+  return rooms[s.house.level]
+})
+const selectedStyle = computed(() => {
+  void ui.revision
+  return s.house.style
+})
+const facadeImage = (style) => './look/home-' + s.house.level + '-' + style + '.webp'
+const moving = computed(() => ui.tab === '选址')
+const grid = computed(() => size(ui.pick, ui.rot).join(' × '))
+const buildTitle = computed(() => (moving.value ? '房屋选址' : ui.inside ? '室内装修' : '海岛建造'))
+function itemImage(id) {
+  return './look/object-' + id + '.webp'
+}
+function measure() {
+  const el = list.value
+  left.value = el && el.scrollLeft > 3
+  right.value = el && el.scrollWidth - el.clientWidth - el.scrollLeft > 3
+}
+function slide(sign) {
+  list.value?.scrollBy({ left: sign * list.value.clientWidth * 0.81, behavior: 'smooth' })
+}
+watch(
+  () => [ui.tab, ui.sub, ui.theme, ui.mode],
+  async () => {
+    await nextTick()
+    if (list.value) list.value.scrollLeft = 0
+    measure()
+  },
+)
+function select(id) {
+  ui.pick = id
+  ui.rot = 0
+  game.sound()
+}
+function equip(id) {
+  game.panel()
+  game.tool(id)
+}
+function openBag(id) {
+  if (!ui.inside) game.seed(id)
+}
+function save() {
+  game.panel()
+  game.save(true)
+  if (!ui.toast) game.note(user.status)
+  game.sound(2)
+}
+function audio() {
+  s.sound = !s.sound
+  ui.sound = s.sound
+  game.save(true)
+  game.sound()
+}
+async function fullscreen() {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen()
+    else await document.documentElement.requestFullscreen()
+    full.value = !!document.fullscreenElement
+  } catch {
+    game.note('此浏览器不支持全屏模式')
+  }
+}
+function changeZoom(v) {
+  game.zoom(v)
+  game.save(true)
+}
+const canFull = !!document.fullscreenEnabled
+</script>
+<template>
+  <template v-if="ui.mode === 'build'">
+    <div class="build-head">
+      <b class="cream"><Construction />{{ buildTitle }}</b>
+      <div class="line">
+        <button v-if="!ui.inside" class="pill" @click="game.panel('map')" title="地图"><MapIcon /></button>
+        <button class="pill" @click="game.zoom(-0.12)" title="缩小"><Minus /></button>
+        <button class="pill" @click="game.zoom(0.12)" title="放大"><Plus /></button>
+        <button
+          v-if="!moving"
+          class="pill"
+          :disabled="!ui.undo && !ui.lifted"
+          @click="game.undo()"
+          title="撤销 (Z)"
+        >
+          <Undo2 />{{ ui.lifted ? '放回' : '撤销' }}
+        </button>
+        <button class="pill primary" @click="game.finish()">
+          <component :is="moving ? X : Check" />{{ moving ? '取消' : '完成' }}
+        </button>
+      </div>
+    </div>
+    <div v-if="moving" class="moving-hint cream">
+      <MapPinned /><b>点击空地安放小屋</b><span>需 5 × 3 格，门前留一格</span>
+    </div>
+    <div v-else class="tray cream">
+      <div class="build-info">
+        <p v-if="ui.tab === '拆除'">点击物件拆除，点击地面恢复原状</p>
+        <p v-else-if="ui.tab === '地形'">
+          {{ choices[ui.pick] }} · {{ ui.brush }} × {{ ui.brush }}
+          <span>{{ hoverHeight === null ? '选择地块' : '当前高度 ' + hoverHeight + ' 层' }}</span>
+        </p>
+        <p v-else-if="ui.tab === '移动' && !ui.lifted">选择要移动的物件</p>
+        <p v-else-if="ui.tab === '植物'">
+          {{ choices[ui.pick] }}
+          <span v-if="!ui.range">{{ coarse ? '点一下种一株' : '拖动可以连着种' }}</span>
+          <span v-else-if="!ui.plantFrom">点一格选起点</span>
+          <span v-else-if="!ui.plantTo">再点一格选终点 · 点起点取消</span>
+          <span v-else
+            >再点一次确认 · 种下 {{ ui.plantCount?.planted }} 株<template v-if="ui.plantCount?.skipped">，跳过 {{ ui.plantCount.skipped }} 格</template></span
+          >
+        </p>
+        <p v-else>
+          {{ choices[ui.pick] || names[ui.pick] }} <span> {{ ui.tab === '墙体' ? '相邻自动转角' : grid }} </span>
+        </p>
+        <button
+          v-if="ui.tab === '植物'"
+          class="pill"
+          :class="{ primary: ui.range }"
+          :aria-pressed="ui.range"
+          @click="game.range(!ui.range)"
+        >
+          <Grid2x2 />种一片
+        </button>
+        <button
+          v-if="ui.lifted || !['地面', '地形', '拆除', '植物', '移动'].includes(ui.tab)"
+          class="pill"
+          @click="ui.rot = (ui.rot + 1) % 4"
+        >
+          <RotateCw />旋转 {{ ui.rot * 90 }}°
+        </button>
+      </div>
+      <div class="line groups">
+        <button v-for="tab in game.categories()" :key="tab" :class="{ on: ui.tab === tab }" @click="game.tab(tab)">
+          <component :is="tabs[tab]" />{{ tab }}
+        </button>
+      </div>
+      <div v-if="ui.tab === '家具'" class="subs-wrap">
+        <div class="line subs themes">
+          <button
+            v-for="t in themes"
+            :key="t.name"
+            :class="{ on: ui.theme === t.name }"
+            @click="game.theme(t.name)"
+          >
+            <span class="wide">{{ t.name }}</span><span class="tight">{{ t.short }}</span>
+          </button>
+        </div>
+        <div v-if="ui.theme === themes[0].name" class="line subs">
+          <button
+            v-for="(_, category) in furniture"
+            :key="category"
+            :class="{ on: ui.sub === category }"
+            @click="game.tab('家具', category)"
+          >
+            {{ category }}
+          </button>
+        </div>
+      </div>
+      <div v-if="ui.tab === '拆除'" class="trash"><Trash2 /> 拆除后可用撤销恢复</div>
+      <div v-else-if="ui.tab === '移动'" class="trash">
+        <Move /> {{ ui.lifted ? '点击空地放下，也可以原地旋转' : '先点选物件，再点击新位置' }}
+      </div>
+      <div v-else-if="ui.tab === '地形'" class="relief line">
+        <button
+          class="pill"
+          v-for="(label, id) in choices"
+          :key="id"
+          :class="{ primary: ui.pick === id }"
+          :aria-pressed="ui.pick === id"
+          @click="select(id)"
+        >
+          <component :is="landIcons[id]" />{{ label }}
+        </button>
+        <b>笔刷</b>
+        <button
+          v-for="n in [1, 3, 5]"
+          :key="n"
+          class="pill"
+          :class="{ primary: ui.brush === n }"
+          :aria-pressed="ui.brush === n"
+          @click="ui.brush = n"
+        >
+          {{ n }} × {{ n }}
+        </button>
+      </div>
+      <div v-else class="shelf">
+        <button :disabled="!left" @click="slide(-1)" aria-label="上一页"><ChevronLeft /></button>
+        <div
+          ref="list"
+          class="items"
+          @scroll="measure"
+          @wheel.prevent="(e) => (list.scrollLeft += e.deltaY + e.deltaX)"
+        >
+          <button
+            class="sample"
+            v-for="(label, id) in choices"
+            :key="id"
+            :class="{ on: ui.pick === id }"
+            @click="select(id)"
+          >
+            <img :class="{ square: floors[id] }" :src="itemImage(id)" :alt="''" draggable="false" />
+            <span>{{ label }}</span>
+          </button>
+        </div>
+        <button :disabled="!right" @click="slide(1)" aria-label="下一页"><ChevronRight /></button>
+      </div>
+    </div>
+  </template>
+  <div
+    class="shade"
+    :class="{ showcase: ui.panel === 'home' && !ui.inside && ui.mode === 'walk' }"
+    v-if="ui.panel"
+    @click.self="game.panel()"
+  >
+    <section :class="['window', 'w-' + ui.panel]" role="dialog" :aria-label="titles[ui.panel]">
+      <header>
+        <h2><component :is="icon[ui.panel]" />{{ titles[ui.panel] }}</h2>
+        <button aria-label="关闭" class="round" @click="game.panel()"><X /></button>
+      </header>
+      <div class="content">
+        <Journal v-if="ui.panel === 'journal'" :game="game" />
+        <template v-else-if="ui.panel === 'map'">
+          <MapView :game="game" large @goto="(p) => game.travel(p)" />
+          <p class="explain">
+            50 × 50 格 · 金星处可寻宝 · 点击地图{{ ui.mode === 'build' ? '移动建造视角' : '快速前往' }}
+          </p>
+          <button class="pill primary wide" @click="game.travel(entry(s))"><House />回到家门口</button>
+        </template>
+        <template v-else-if="ui.panel === 'bag'">
+          <div class="line groups bag-tabs">
+            <button
+              v-for="tab in ['采集', '幼苗', '工具']"
+              :key="tab"
+              :class="{ on: bag === tab }"
+              @click="bag = tab"
+            >
+              {{ tab }}
+            </button>
+          </div>
+          <template v-if="bag === '采集'">
+            <div class="empty" v-if="!Object.keys(s.bag).length">
+              <Icon id="bag" />
+              <h3>背包还是空的</h3>
+              <p>去摇摇果树，或到河边钓一条鱼吧</p>
+              <button v-if="!ui.inside" class="pill primary" @click="bag = '幼苗'"><Sprout />挑选幼苗</button>
+            </div>
+            <button v-if="Object.keys(s.bag).length" class="pill wide primary" @click="game.openJournal('出货')">
+              前往出货
+            </button>
+            <div v-if="Object.keys(s.bag).length" class="harvest">
+              <div v-for="(count, name) in s.bag" :key="name">
+                {{ name }}<b>× {{ count }}</b>
+              </div>
+            </div>
+          </template>
+          <template v-if="bag === '幼苗'">
+            <p class="explain">{{ ui.inside ? '请到室外种植' : '任选幼苗，在空地上种下，浇水可以加快生长' }}</p>
+            <div class="seeds">
+              <button
+                v-for="(label, id) in plants"
+                class="sample"
+                :key="id"
+                :disabled="ui.inside"
+                @click="openBag(id)"
+              >
+                <img :src="itemImage(id)" alt="" /><span>{{ label }}</span>
+              </button>
+            </div>
+          </template>
+          <div v-if="bag === '工具'" class="tool-list">
+            <button v-for="(t, i) in tools" :key="t.id" @click="equip(t.id)">
+              <Icon :id="t.id" /><b>{{ t.name }}</b
+              ><span>{{ t.tip }}</span
+              ><kbd>{{ i + 1 }}</kbd>
+            </button>
+          </div>
+        </template>
+        <template v-else-if="ui.panel === 'home'">
+          <div class="house-card">
+            <img :src="facadeImage(selectedStyle)" alt="" />
+            <div>
+              <h3>{{ house.name }} · {{ s.house.level + 1 }} / {{ rooms.length }}</h3>
+              {{ house.loft ? '一楼' : '室内' }} {{ house.w }} × {{ house.h }}
+              <span v-if="house.loft"> · 二楼 {{ house.loft.w }} × {{ house.loft.h }}</span> <br />共
+              {{ house.w * house.h + (house.loft ? house.loft.w * house.loft.h : 0) }} 格
+            </div>
+          </div>
+          <div class="facades" role="group" aria-label="房屋外观">
+            <button
+              v-for="(title, id) in houseStyles"
+              :key="id"
+              :aria-pressed="selectedStyle === id"
+              @click="game.setStyle(id)"
+            >
+              <img :src="facadeImage(id)" alt="" />{{ title }}
+            </button>
+          </div>
+          <div class="options">
+            <button class="pill primary" @click="game.door()">
+              <DoorOpen />{{ ui.inside ? '出门' : '进入家中' }}
+            </button>
+            <button class="pill" v-if="ui.inside && ui.hasLoft" @click="game.stairs()">
+              <Layers />{{ ui.upstairs ? '下楼' : '上楼' }}
+            </button>
+            <button class="pill" v-if="!ui.inside" @click="game.furnish()"><Armchair />户外家具</button>
+            <button class="pill" v-if="!ui.inside" @click="game.build(true)"><MapPinned />重新选址</button>
+            <button class="pill" v-else @click="game.build()"><Armchair />开始装修</button>
+            <button
+              class="pill"
+              :disabled="!expansion || (!s.journal.free && !game.journal.affordable(expansion))"
+              @click="game.expand()"
+            >
+              <ArrowUpRight />{{
+                rooms[s.house.level + 1]
+                  ? '扩建至 ' +
+                    rooms[s.house.level + 1].w +
+                    ' × ' +
+                    rooms[s.house.level + 1].h +
+                    ' 格' +
+                    (rooms[s.house.level + 1].loft ? ' ＋ 二楼' : '')
+                  : '已达最大面积'
+              }}
+            </button>
+          </div>
+          <div v-if="expansion" class="upgrade">
+            <button class="pill" :aria-pressed="s.journal.free" @click="game.freeHousing()">
+              自由扩建 {{ s.journal.free ? '开' : '关' }}
+            </button>
+            <div v-if="!s.journal.free">
+              <b
+                v-for="(amount, name) in expansion"
+                :key="name"
+                :class="{ enough: game.journal.count(name) >= amount }"
+                >{{ name }} {{ game.journal.count(name) }}/{{ amount }}</b
+              >
+            </div>
+            <span v-else>扩建不消耗材料与柚币</span>
+          </div>
+          <p class="explain">最高档解锁独立二楼。扩建和搬家都会保留家具、隔断与地面。</p>
+        </template>
+        <template v-else-if="ui.panel === 'settings'">
+          <div class="profile">
+            <img :src="'./look/hair-' + game.appearance().hair + '.webp'" alt="" />
+            <div>
+              <h3>{{ user.name }}</h3>
+              海风茶话会 · {{ user.status }}
+            </div>
+          </div>
+          <div class="options">
+            <button class="pill primary" @click="emit('edit')">
+              <UserRound />{{ user.following ? '重新捏脸' : '关注解锁捏脸' }}
+            </button>
+            <button v-if="user.profile && user.name === '小柚'" class="pill" @click="toy.nickname">
+              获取 B 站昵称
+            </button>
+            <button class="pill" @click="game.panel('help')"><BookOpen />游玩指南</button>
+            <button class="pill" @click="audio">
+              <component :is="ui.sound ? Volume2 : VolumeX" />音效 {{ ui.sound ? '开' : '关' }}
+            </button>
+            <div class="line zoom">
+              <button class="pill" @click="changeZoom(-0.1)" aria-label="缩小"><Minus /></button>视角
+              {{ Math.round(ui.zoom * 100) }}%<button class="pill" @click="changeZoom(0.1)" aria-label="放大">
+                <Plus />
+              </button>
+            </div>
+            <button v-if="canFull" class="pill" @click="fullscreen">
+              <component :is="full ? Minimize : Maximize" />{{ full ? '退出全屏' : '全屏游玩' }}
+            </button>
+            <button class="pill" @click="save"><Save />保存进度</button>
+          </div>
+          <p class="explain">
+            {{ user.cloud ? '进度优先同步至 B 站云端' : '当前使用浏览器本机存档' }} · {{ user.status }}
+          </p>
+        </template>
+        <template v-else-if="ui.panel === 'help'">
+          <div class="guide">
+            <h3>散步与互动</h3>
+            <p>
+              点击地面自动寻路，点击物件靠近并互动。用 WASD 或方向键移动，默认跑步，按住 Shift 慢走。空格跳跃，1–7
+              切换工具，E
+              互动。触屏可用摇杆和右下角的跳跃、动作键。拿起工具或选好幼苗后，前方绿色实线表示可以操作，橙色虚线表示需要换个位置或朝向。
+            </p>
+            <h3>岛上时间</h3>
+            <p>
+              春、夏、秋、冬每季 {{ DAYS_PER_SEASON }} 天，过了冬{{ DAYS_PER_SEASON }}日就回到春1日。
+              岛上每天零点换日，现实 30 分钟过一天，离线时也会计时。
+              点左上角的时钟可快进 3 小时。每日目标、寻宝和作物生长仍按现实时间计算。
+            </p>
+            <h3>岛民衣橱</h3>
+            <p>
+              点「换装」或按 C
+              打开衣橱。也可以空手与大衣柜互动。试穿整套服装，或分别挑选上装、下装、鞋子和背包，点「保存穿搭」就能穿着出门。
+            </p>
+            <h3>种植与采集</h3>
+            <p>
+              在背包（I）选择幼苗，在附近空地种植。幼苗会一直拿在手里，可以连续种，按住动作键能边走边种。用水壶加速，空手采摘或摇树。斧子砍三次可伐倒树木，铲子能挖走树桩、植物或翻土。锤子能敲出矿物。挥网捉蝴蝶，水边抛竿后等提示收竿。
+            </p>
+            <h3>小岛手账</h3>
+            <p>
+              按 J
+              或查看信箱，领取目标奖励、查图鉴、出货和手作。地图的金星每天刷新，带铲子挖开裂缝。黑土上种植长得更快。咬钩后
+              0.8 秒内收竿更容易遇上稀有大鱼。
+            </p>
+            <h3>地势与跳跃</h3>
+            <p>
+              室外打开「建造 → 地形」，可抬高、挖低或整平，支持 1、3、5 格宽的笔刷。高度范围是 −1 到 3
+              层，整平会恢复到 0 层。能直接走上一层，跳跃可以跨过两层台地、矮栅栏或窄水沟。落水会回到岸边。
+            </p>
+            <h3>建造与搬家</h3>
+            <p>
+              按 B 开始建造或装修。按 F
+              摆放家具，室外也能摆。在「园林」里可以找到亭子、月洞门和翠竹。点击格子放置，R 旋转，Z
+              撤销。选择「移动」调整现有物件。用
+              WASD、右键拖动或手指滑动平移视角，滚轮或双指缩放。拖动鼠标可连续铺地、建墙或种植物；「植物」页的「种一片」可以框选一整片。同层相邻的围栏或隔断能自动转角。河水上可铺栈桥。
+            </p>
+            <p>
+              朝门走或点击门就能进屋，朝门垫下方走可出门。房屋（H）可以换外观、扩建或搬家。最高档有二楼，点楼梯、朝楼梯按住方向走，或点「上楼」「下楼」可切换楼层。地图（M）可以快速移动。Esc
+              返回或打开设置。
+            </p>
+          </div>
+        </template>
+      </div>
+    </section>
+  </div>
+</template>

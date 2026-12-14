@@ -1,0 +1,509 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createGame } from '../src/game/play.js'
+import {
+  freshWorld,
+  goNear,
+  entry,
+  ground,
+  canBuild,
+  extend,
+  itemAt,
+  walkable,
+  put,
+  parseWorld,
+  loadWorld,
+  SAVE,
+  mature,
+} from '../src/game/world.js'
+import {
+  rooms,
+  fish,
+  furniture,
+  furnitureNames,
+  sets,
+  themes,
+  tools,
+  tiles,
+  bugs,
+  key,
+  floors,
+} from '../src/game/catalog.js'
+import { wallMask, wallPath } from '../src/game/walls.js'
+import { outfits, currentOutfit, randomOutfit, outfitGroups, wearColors } from '../src/game/outfits.js'
+import { defaultLook, randomLook } from '../src/game/look.js'
+
+function play(storage = { setItem() {} }) {
+  const s = freshWorld()
+  s.sound = false
+  s.look = defaultLook()
+  const g = createGame(s, storage)
+  g.step = (times = 1) => {
+    for (let i = 0; i < times; i++) g.tick(0.05, performance.now())
+  }
+  return g
+}
+function areaFree(s, x, z, w, h) {
+  for (let i = 0; i < w; i++)
+    for (let j = 0; j < h; j++) {
+      delete s.island.items[key(i + x, j + z)]
+      s.island.ground[(z + j) * 50 + x + i] = 'grass'
+    }
+}
+
+test('50 by 50 cells, no overlaps, connected entry and river crossings', () => {
+  const s = freshWorld()
+  assert.equal(s.island.ground.length, 2500)
+  assert.equal(Object.keys(furnitureNames).length, 119)
+  assert.equal(tools.length, 7)
+  for (const area of [s.island, s.room]) {
+    const cells = new Set()
+    for (const o of Object.values(area.items))
+      for (const t of tiles(o)) {
+        assert(!cells.has(t.toString()), 'overlap ' + o.id + ' at ' + t)
+        cells.add(t.toString())
+        assert.equal(itemAt(area, ...t), o)
+      }
+  }
+  assert(goNear(s, entry(s))?.length)
+  assert(goNear(s, { x: 43, z: 24 }, 2)?.length)
+  assert(!walkable(s, s.house.x, s.house.z))
+  assert(!walkable(s, -1, 22))
+})
+test('all four original crossings run from bank to bank without a detour', () => {
+  const g = play()
+  for (const [z, west, east] of [
+    [9, 29, 33],
+    [23, 26, 29],
+    [37, 23, 26],
+    [37, 33, 39],
+  ]) {
+    for (let x = west + 1; x < east; x++) {
+      assert.equal(ground(g.s.island, x, z), 'water')
+      assert.equal(itemAt(g.s.island, x, z)?.id, 'bridge')
+    }
+    for (let x = west; x <= east; x++) assert.equal(g.s.island.heights[z * g.s.island.w + x], 0)
+    assert(walkable(g.s, west, z) && walkable(g.s, east, z))
+    Object.assign(g.s.player, { x: west, z })
+    const dest = { x: east, z }
+    assert.deepEqual(goNear(g.s, dest), Array.from({ length: east - west }, (_, i) => ({ x: west + i + 1, z })))
+    g.click(dest)
+    g.step(40)
+    assert.equal(g.s.player.x, east)
+    assert.equal(g.s.player.z, z)
+  }
+})
+test('only the untouched legacy pond bridge is extended and demolition survives a reload', () => {
+  const old = freshWorld()
+  delete old.island.waterwaysUpdated
+  for (const x of [37, 38]) delete old.island.items[key(x, 37)]
+  const reload = (s) => parseWorld(JSON.stringify(s))
+  const fixed = reload(old)
+  for (const x of [37, 38]) {
+    assert(walkable(fixed, x, 37))
+    delete fixed.island.items[key(x, 37)]
+  }
+  assert.deepEqual(reload(fixed).island.items, old.island.items)
+  for (const edit of [
+    (a) => delete a.items[key(35, 37)],
+    (a) => put(a, 'bridge', 37, 37, 1),
+    (a) => (a.ground[37 * a.w + 38] = 'grass'),
+    (a) => (a.heights[37 * a.w + 37] = 1),
+    (a) => put(a, 'rocks', 39, 37),
+  ]) {
+    const edited = structuredClone(old)
+    edit(edited.island)
+    assert.deepEqual(reload(edited).island.items, edited.island.items)
+  }
+})
+test('both mouths meet sea level and only the original raised northern river is lowered', () => {
+  const old = freshWorld()
+  const a = old.island
+  for (const z of [0, a.h - 1])
+    for (let x = 0; x < a.w; x++)
+      if (ground(a, x, z) === 'water') assert.equal(a.heights[z * a.w + x], 0)
+  assert.equal(a.heights[11 * a.w + 31], 1)
+  const expected = a.heights.slice()
+  delete a.waterwaysUpdated
+  for (let i = 0; i < 11 * a.w; i++) if (a.ground[i] === 'water') a.heights[i] = 1
+  const reload = () => parseWorld(JSON.stringify(old)).island.heights
+  assert.deepEqual(reload(), expected)
+  a.heights[24] = 2
+  assert.deepEqual(reload(), a.heights)
+  a.heights[24] = 1
+  delete a.items[key(31, 9)]
+  assert.deepEqual(reload(), a.heights)
+})
+test('walking by tap, automated entry, room exit and keyboard movement', () => {
+  const g = play()
+  g.click(entry(g.s))
+  g.step(170)
+  assert(g.s.inside)
+  g.action()
+  g.step(17)
+  assert(!g.s.inside)
+  const prev = g.s.player.z
+  g.keys.add('KeyS')
+  g.step(8)
+  g.keys.clear()
+  assert(g.s.player.z > prev + 0.2)
+})
+test('tree gives fruit, three axe strikes leave a stump, shovel digs and fills', () => {
+  const g = play(),
+    a = g.s.island,
+    t = { x: 23, z: 27 }
+  put(a, 'apple', 23, 27)
+  g.action(t)
+  g.step(10)
+  g.action(t)
+  assert.equal(g.s.bag['苹果'], 3)
+  g.tool('axe')
+  for (let i = 0; i < 3; i++) {
+    g.step(10)
+    g.action(t)
+  }
+  assert.equal(g.s.bag['木材'], 5)
+  assert.equal(itemAt(a, 23, 27).id, 'stump')
+  g.tool('shovel')
+  g.step(10)
+  g.action(t)
+  assert.equal(itemAt(a, 23, 27), undefined)
+  g.step(10)
+  g.action(t)
+  assert.equal(itemAt(a, 23, 27).id, 'hole')
+  g.step(10)
+  g.action(t)
+  assert.equal(itemAt(a, 23, 27), undefined)
+})
+test('plants grow offline, watering reduces remaining time, mature crops are harvestable', () => {
+  const g = play(),
+    p = { x: 23, z: 27 }
+  g.seed('pumpkin')
+  g.action(p)
+  const crop = itemAt(g.s.island, p.x, p.z),
+    time = crop.ready
+  assert(time > Date.now())
+  g.step(10)
+  g.tool('can')
+  g.action(p)
+  assert(crop.wet && crop.ready < time)
+  assert(mature(g.s, time + 100))
+  g.step(10)
+  g.tool('hand')
+  g.action(p)
+  assert.equal(g.s.bag['南瓜'], 1)
+  assert(!itemAt(g.s.island, p.x, p.z))
+})
+test('hammer yields minerals and replenishes, bug net catches nearby butterfly', () => {
+  const g = play()
+  const o = put(g.s.island, 'rocks', 23, 27)
+  g.tool('hammer')
+  for (let i = 0; i < 5; i++) {
+    g.action()
+    g.step(11)
+  }
+  assert(o.refill)
+  assert.equal(
+    Object.values(g.s.bag).reduce((a, b) => a + b, 0),
+    4,
+  )
+  mature(g.s, Date.now() + 50000)
+  assert(!o.refill)
+  Object.assign(g.insects[0], { x: 24, z: 26 })
+  g.tool('net')
+  g.action()
+  assert.equal(g.s.bag[bugs[0]], 1)
+  assert(g.insects[0].until > Date.now())
+})
+test('casting is possible only by water and reeling requires a bite', () => {
+  const g = play()
+  g.tool('rod')
+  g.action()
+  assert.equal(g.ui.fishing, null)
+  g.step(10)
+  g.travel({ x: 26, z: 26 })
+  g.action({ x: 27, z: 26 })
+  assert(g.ui.fishing && !g.ui.fishing.bite)
+  g.tick(0.5, g.ui.fishing.biteAt + 200)
+  assert(g.ui.fishing.bite)
+  g.action()
+  assert(fish.some((id) => g.s.bag[id] === 1))
+  assert.equal(g.ui.fishing, null)
+})
+test('theme tabs list each set flat, keep the rooms for the original set and place themed furniture', () => {
+  const g = play()
+  assert.deepEqual(
+    themes.map((t) => t.name),
+    ['奶油原木', ...sets.map((t) => t.name)],
+  )
+  for (const t of sets) {
+    assert(Object.keys(t.items).length >= 8)
+    assert.equal(t.short.length, 2)
+    for (const id of Object.keys(t.items)) {
+      assert.equal(furnitureNames[id], t.items[id])
+      assert(
+        !Object.values(furniture).some((room) => Object.hasOwn(room, id)),
+        'themed id shadows the original set: ' + id,
+      )
+    }
+  }
+  g.build()
+  g.tab('家具', '客厅')
+  assert.equal(g.ui.theme, themes[0].name)
+  assert.equal(g.choices().sofa, '蜜瓜沙发')
+  assert(!g.choices().captainSofa)
+  g.theme(sets[0].name)
+  assert.deepEqual(Object.keys(g.choices()), Object.keys(sets[0].items))
+  assert.equal(g.ui.pick, 'captainSofa')
+  areaFree(g.s, 4, 3, 4, 5)
+  assert(g.buildAt({ x: 4, z: 4 }))
+  assert.equal(itemAt(g.s.island, 5, 4).id, 'captainSofa')
+  assert(!walkable(g.s, 4, 4))
+  g.ui.pick = 'anchorRug'
+  assert(g.buildAt({ x: 6, z: 5 }))
+  assert.equal(itemAt(g.s.island, 7, 6).id, 'anchorRug')
+  assert(walkable(g.s, 6, 5))
+  g.tab('地面')
+  g.tab('家具')
+  assert.equal(g.ui.theme, sets[0].name)
+  g.tab('家具', '卧室')
+  assert.equal(g.ui.theme, themes[0].name)
+  assert.deepEqual(Object.keys(g.choices()), Object.keys(furniture.卧室))
+})
+test('floor brushes, wall placement, undo and removal are consistent', () => {
+  const g = play(),
+    p = { x: 5, z: 4 },
+    k = '5,4'
+  areaFree(g.s, 4, 3, 4, 4)
+  g.build()
+  for (const id of Object.keys(floors)) {
+    g.ui.pick = id
+    g.buildAt(p)
+    assert.equal(ground(g.s.island, p.x, p.z), id)
+  }
+  g.ui.pick = 'stone'
+  g.buildAt(p)
+  g.tab('墙体')
+  g.ui.pick = 'panel'
+  g.ui.rot = 1
+  g.buildAt(p)
+  assert.equal(g.s.island.items[k].id, 'panel')
+  assert.equal(g.s.island.items[k].rot, 1)
+  assert(!walkable(g.s, 5, 4))
+  g.tab('拆除')
+  g.buildAt(p)
+  assert(walkable(g.s, 5, 4))
+  g.undo()
+  assert(!walkable(g.s, 5, 4))
+  g.undo()
+  assert(walkable(g.s, 5, 4))
+  g.undo()
+  assert.equal(ground(g.s.island, 5, 4), 'water')
+  assert(!walkable(g.s, 5, 4))
+  g.tab('庭院')
+  g.ui.pick = 'bridge'
+  g.buildAt(p)
+  assert(walkable(g.s, 5, 4))
+})
+test('moving home rejects blocked sites and preserves rooms, expansion retains partitions and furniture', () => {
+  const g = play(),
+    s = g.s
+  areaFree(s, 3, 5, 6, 6)
+  g.build(true)
+  assert(!g.buildAt({ x: 0, z: 0 }))
+  assert(!g.buildAt({ x: 23, z: 26 }))
+  assert(g.buildAt({ x: 5, z: 6 }))
+  assert.deepEqual(entry(s), { x: 5, z: 8 })
+  g.door()
+  g.build()
+  const oldCount = Object.keys(s.room.items).length
+  g.tab('墙体')
+  g.ui.pick = 'plaster'
+  assert(g.buildAt({ x: 3, z: 3 }))
+  assert(canBuild(s, 'bed', 4, 5, 0))
+  g.finish()
+  for (let i = 1; i < rooms.length; i++) {
+    assert(extend(s))
+    assert.equal(s.room.w, rooms[i].w)
+    assert.equal(s.room.h, rooms[i].h)
+    assert.equal(Object.keys(s.room.items).length, oldCount + 1)
+    assert(Object.values(s.room.items).some((o) => o.id === 'plaster'))
+    assert(walkable(s, entry(s).x, entry(s).z))
+  }
+  assert(!extend(s))
+})
+test('saving and restoring a custom look and placed objects', () => {
+  const data = new Map()
+  const storage = { setItem: (k, v) => data.set(k, v), getItem: (k) => data.get(k) }
+  const g = play(storage)
+  g.s.look.extra = 'hat'
+  g.s.bag['石材'] = 8
+  g.save(true)
+  assert(data.has(SAVE))
+  const after = loadWorld(storage)
+  assert.equal(after.look.extra, 'hat')
+  assert.equal(after.bag['石材'], 8)
+  assert.equal(Object.keys(after.room.items).length, Object.keys(g.s.room.items).length)
+})
+
+test('moving an existing sofa by its second tile preserves it through rotation and undo', () => {
+  const g = play()
+  g.door()
+  g.build()
+  g.tab('移动')
+  const count = Object.keys(g.s.room.items).length
+  assert(g.buildAt({ x: 0, z: 4 }))
+  assert.equal(g.ui.lifted.id, 'sofa')
+  g.ui.rot = 2
+  assert(!g.buildAt({ x: 0, z: 0 }))
+  assert(g.buildAt({ x: 0, z: 3 }))
+  assert.equal(itemAt(g.s.room, 1, 3).id, 'sofa')
+  assert.equal(Object.keys(g.s.room.items).length, count)
+  g.undo()
+  assert.equal(itemAt(g.s.room, 0, 4).id, 'sofa')
+  assert(!itemAt(g.s.room, 1, 3))
+})
+
+test('retired paintings keep source data and positions, with usable floors and walls after a second save', () => {
+  const s = freshWorld()
+  const images = { blue: Array(144).fill('#55aaee'), photo: 'data:image/png;base64,dGVzdA==' }
+  s.designs = images
+  s.lastDesign = 'blue'
+  for (const a of [s.room, s.island]) {
+    a.patterns = { '2,1': 'blue' }
+    a.ground[a.w + 2] = 'art'
+    put(a, 'wallart', 1, 1, 3, { design: 'photo' })
+  }
+  let raw = JSON.stringify(s)
+  const storage = {
+    getItem: () => raw,
+    setItem: (key, value) => {
+      raw = value
+    },
+  }
+  const updated = loadWorld(storage)
+  assert.equal(ground(updated.island, 2, 1), 'grass')
+  assert.equal(ground(updated.room, 2, 1), 'oak')
+  assert.equal(updated.designs, undefined)
+  assert.equal(updated.lastDesign, undefined)
+  assert.deepEqual(updated.retiredArtwork.images, images)
+  for (const area of ['island', 'room']) {
+    assert.equal(updated[area].patterns, undefined)
+    assert.deepEqual(updated[area].items['1,1'], { id: 'plaster', x: 1, z: 1, rot: 3 })
+    assert.deepEqual(updated.retiredArtwork[area], { tiles: { '2,1': 'blue' }, walls: { '1,1': 'photo' } })
+  }
+  const game = createGame(updated, storage)
+  game.build()
+  assert(!game.choices().art)
+  game.tab('墙体')
+  assert(!game.choices().wallart)
+  game.save(true)
+  assert.deepEqual(loadWorld(storage).retiredArtwork, updated.retiredArtwork)
+})
+
+test('fences form corners, tees and crosses on the same level, reconnect on move, erase and undo', () => {
+  const g = play()
+  areaFree(g.s, 3, 2, 6, 6)
+  g.build()
+  g.tab('墙体')
+  const center = () => g.s.island.items['5,4']
+  const mask = () => wallMask(g.s.island, center())
+  for (const [x, z, id, bits] of [
+    [5, 4, 'fence', 0],
+    [4, 4, 'rails', 1],
+    [5, 5, 'hedge', 9],
+    [6, 4, 'stonewall', 11],
+    [5, 3, 'fence', 15],
+  ]) {
+    g.ui.pick = id
+    assert(g.buildAt({ x, z }))
+    assert.equal(mask(), bits)
+  }
+  g.tab('移动')
+  g.buildAt({ x: 5, z: 3 })
+  assert.equal(wallMask(g.s.island, center(), g.ui.lifted), 11)
+  assert(g.buildAt({ x: 7, z: 3 }))
+  assert.equal(mask(), 11)
+  g.tab('拆除')
+  assert(g.buildAt({ x: 6, z: 4 }))
+  assert.equal(mask(), 9)
+  g.undo()
+  assert.equal(mask(), 11)
+  g.undo()
+  assert.equal(mask(), 15)
+  g.tab('地形')
+  g.ui.pick = 'raise'
+  assert(g.buildAt({ x: 5, z: 5 }))
+  assert.equal(mask(), 7)
+  g.undo()
+  assert.equal(mask(), 15)
+})
+
+test('indoor walls join in both directions without joining fences or diagonals', () => {
+  const room = freshWorld().room
+  room.items = {}
+  const o = put(room, 'plaster', 2, 2, 1)
+  put(room, 'rails', 2, 1)
+  put(room, 'panel', 1, 1)
+  assert.equal(wallMask(room, o), 0)
+  put(room, 'panel', 2, 3)
+  put(room, 'screen', 3, 2)
+  assert.equal(wallMask(room, o), 10)
+  assert.equal(wallMask(room, room.items['2,3']), 4)
+  assert.equal(wallMask(room, room.items['3,2']), 1)
+  assert.equal(o.rot, 1)
+})
+
+test('fast diagonal strokes include every orthogonal step and one undo rolls back the entire wall', () => {
+  const g = play()
+  areaFree(g.s, 3, 2, 6, 6)
+  g.build()
+  g.tab('墙体')
+  const start = { x: 7, z: 2 },
+    end = { x: 3, z: 5 }
+  let last = start
+  assert(g.buildAt(start))
+  g.stroke(true)
+  for (const next of wallPath(start, end)) {
+    assert.equal(Math.abs(next.x - last.x) + Math.abs(next.z - last.z), 1)
+    assert(g.buildAt(next))
+    last = next
+  }
+  g.stroke(false)
+  assert.deepEqual(last, end)
+  assert.equal(g.ui.undo, 1)
+  g.undo()
+  assert.equal(g.s.island.items['7,2'], undefined)
+  assert.equal(g.s.island.items['3,5'], undefined)
+})
+
+test('outfit presets use selectable pieces and colors and survive a face change', () => {
+  const face = defaultLook()
+  assert(Object.hasOwn(outfits, currentOutfit(face)))
+  for (const [id, outfit] of Object.entries(outfits)) {
+    assert(outfitGroups[0].choices[id])
+    const look = { ...face, ...outfit }
+    assert.equal(currentOutfit(look), id)
+    assert.equal(currentOutfit(randomLook(look)), id)
+    assert.notEqual(currentOutfit(randomOutfit(look)), id)
+    for (const part of outfitGroups.slice(1)) {
+      assert(part.choices[outfit[part.id]])
+      assert(wearColors[part.color].includes(outfit[part.color]))
+    }
+  }
+  assert.equal(currentOutfit({ ...face, bag: 'frog' }), undefined)
+})
+
+test('a closet can be used from either occupied cell indoors', () => {
+  const g = play()
+  g.door()
+  g.s.room.items = {}
+  put(g.s.room, 'closet', 2, 1)
+  Object.assign(g.s.player, { x: 3, z: 2, angle: Math.PI })
+  g.step(4)
+  g.action()
+  assert.equal(g.ui.panel, 'wardrobe')
+  g.panel()
+  g.click({ x: 2, z: 1 })
+  assert.equal(g.ui.panel, 'wardrobe')
+})

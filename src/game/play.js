@@ -1,0 +1,1406 @@
+import { islandTime } from './clock.js'
+import { landTools, initRelief, elevation, levelAt, canStep, brushLevel, reliefEdits } from './landform.js'
+import { reactive } from 'vue'
+import { createJournal, catchFish, housingCosts } from './journal.js'
+import {
+  tools,
+  plants,
+  walls,
+  floors,
+  garden,
+  oriental,
+  houseStyles,
+  furniture,
+  themes,
+  rooms,
+  names,
+  fruit,
+  handmade,
+  bugs,
+  isPlant,
+  isTree,
+  key,
+  cell,
+  round,
+  dist,
+  inside,
+  clamp,
+} from './catalog.js'
+import {
+  SAVE,
+  areaOf,
+  areaKey,
+  onStair,
+  stairLanding,
+  walkable,
+  goNear,
+  nearestSpace,
+  ground,
+  paint,
+  itemAt,
+  atHome,
+  entry,
+  put,
+  extend,
+  mature,
+  canBuild,
+} from './world.js'
+
+const choose = (list) => list[Math.floor(Math.random() * list.length)]
+const duration = (id) => (isTree({ id }) ? 90000 : 35000)
+const canUseFurniture = (o) => o?.id === 'closet' || !!handmade[o?.id]
+const namesFor = (obj) => names[obj.id] || obj.id
+let audio
+export function chime(n = 0) {
+  try {
+    audio ||= new AudioContext()
+    if (audio.state === 'suspended') audio.resume()
+    const t = audio.currentTime
+    for (let i = 0; i <= (n === 2 ? 2 : 0); i++) {
+      const o = audio.createOscillator(),
+        g = audio.createGain(),
+        at = t + i * 0.086
+      o.type = 'sine'
+      o.frequency.value = [552, 392, 587, 185][n] * [1, 1.25, 1.5][i]
+      o.frequency.exponentialRampToValueAtTime(o.frequency.value * (n === 3 ? 0.8 : 1.16), at + 0.086)
+      g.gain.setValueAtTime(0.0001, at)
+      g.gain.exponentialRampToValueAtTime(0.084, at + 0.012)
+      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.163)
+      o.connect(g)
+      g.connect(audio.destination)
+      o.start(at)
+      o.stop(at + 0.17)
+    }
+  } catch {
+    /* Audio is optional on embedded browsers. */
+  }
+}
+
+export function createGame(s, storage) {
+  initRelief(s)
+  if (!Number.isFinite(s.dayStart)) s.dayStart = Date.now()
+  if (!Number.isFinite(s.fastForward)) s.fastForward = 0
+  const ui = reactive({
+    shapeRevision: 1,
+    brush: 1,
+    air: null,
+    landing: 0,
+    revision: 1,
+    avatarRevision: 0,
+    journalTab: '目标',
+    bookTab: '淡水鱼',
+    boost: 0,
+    groundRevision: 1,
+    mapRevision: 1,
+    panel: '',
+    tool: 'hand',
+    toast: '',
+    action: '互动',
+    moving: false,
+    velocity: 0,
+    crossing: null,
+    swing: 0,
+    fishing: null,
+    seed: '',
+    mode: 'walk',
+    tab: '地面',
+    sub: '客厅',
+    theme: themes[0].name,
+    pick: 'grass',
+    rot: 0,
+    target: null,
+    range: false,
+    plantFrom: null,
+    plantTo: null,
+    plantCount: null,
+    pan: { x: s.player.x, z: s.player.z },
+    undo: 0,
+    ...islandTime(s),
+    lifted: null,
+    inside: s.inside,
+    upstairs: !!s.upstairs,
+    hasLoft: !!s.loft,
+    sound: s.sound,
+    zoom: s.zoom,
+    tick: 0,
+    pos: cell(s.player),
+    shake: null,
+    impact: null,
+    go: null,
+    flash: '',
+  })
+  const journal = createJournal(s, () => {
+    save(true)
+    sound(2)
+  })
+  function openJournal(tab = '目标') {
+    ui.journalTab = tab
+    panel('journal')
+  }
+  function freeHousing() {
+    s.journal.free = !s.journal.free
+    save(true)
+    sound()
+  }
+  const keys = new Set(),
+    stick = { x: 0, z: 0 },
+    history = []
+  const insects = Array.from({ length: 19 }, (_, i) => ({
+    x: 0,
+    z: 0,
+    y: 0,
+    home: i === 0 ? [24.68, 25.9] : i === 1 ? [19.9, 26.7] : [3 + ((i * 17) % 44), 3 + ((i * 13) % 44)],
+    index: i % 3,
+    until: 0,
+  }))
+  let route = [],
+    arrival = null,
+    walking = false,
+    dirty = false,
+    elapsed = 0,
+    saveTime = 0,
+    wait = 0,
+    toastUntil = 0,
+    lastGrowth = 0,
+    lastHint = 0,
+    stroke = false,
+    strokeLevel = null,
+    stairPush = 0,
+    stairRest = 1,
+    stairArmed = true,
+    stairTold = false,
+    stairAt = -Infinity,
+    actHeld = false,
+    sown = false,
+    run = null,
+    lastPlantSound = 0,
+    lastSowSound = 0
+  const sound = (n = 0) => {
+    if (s.sound) chime(n)
+  }
+  function note(text, seconds = 2.45) {
+    ui.toast = text
+    toastUntil = performance.now() + seconds * 1000
+  }
+  function save(force = false) {
+    if (!dirty && !force) return
+    try {
+      const destination = storage || window.localStorage
+      const player = ui.air ? { ...s.player, ...ui.air.safe } : s.player
+      destination.setItem(SAVE, JSON.stringify({ ...s, player }))
+      dirty = false
+    } catch {
+      note('浏览器无法保存，请检查本地存储空间')
+    }
+  }
+  function change(floor = true) {
+    dirty = true
+    ui.revision++
+    if (floor) {
+      ui.groundRevision++
+      ui.mapRevision++
+    }
+  }
+  function clearRoute() {
+    route = []
+    arrival = null
+    ui.go = null
+  }
+  function finishJump() {
+    if (!ui.air) return
+    if (!walkable(s, round(s.player.x), round(s.player.z))) Object.assign(s.player, ui.air.safe)
+    ui.pos = cell(s.player)
+    ui.air = null
+    ui.landing = 1
+    dirty = true
+  }
+  function movementInput() {
+    const dx =
+      Number(keys.has('KeyD') || keys.has('ArrowRight')) -
+      Number(keys.has('KeyA') || keys.has('ArrowLeft')) +
+      stick.x
+    const dz =
+      Number(keys.has('KeyS') || keys.has('ArrowDown')) - Number(keys.has('KeyW') || keys.has('ArrowUp')) + stick.z
+    return { dx, dz }
+  }
+  function jump() {
+    if (ui.mode !== 'walk' || ui.air || ui.panel || ui.crossing || ui.fishing) return false
+    clearRoute()
+    ui.swing = 0
+    ui.shake = null
+    const { x, z } = s.player
+    const a = areaOf(s),
+      y = elevation(a, x, z)
+    const { dx, dz } = movementInput()
+    const len = Math.max(1, Math.hypot(dx, dz))
+    const step = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 2.75 : 5.35
+    // Commit to the take-off direction. Only give extra clearance for an
+    // obstacle actually in the first step, never for a standing hop.
+    const cx = round(x + dx / len),
+      cz = round(z + dz / len)
+    const rise = levelAt(a, cx, cz) - levelAt(a, x, z)
+    const hurdle = ['fence', 'rails', 'stonewall', 'hedge', 'stump'].includes(itemAt(a, cx, cz)?.id)
+    const climb = rise === 2 && walkable(s, cx, cz)
+    const height = climb ? 1.375 : hurdle ? 1.04 : rise === 1 ? 0.77 : 0.625
+    const duration = climb ? 0.47 : hurdle ? 0.46 : 0.4
+    ui.air = {
+      y,
+      speed: (4 * height) / duration,
+      gravity: (8 * height) / (duration * duration),
+      vx: (dx * step) / len,
+      vz: (dz * step) / len,
+      safe: { x, z },
+      age: 0,
+    }
+    ui.landing = 0
+    sound()
+    return true
+  }
+  function resetMove() {
+    finishJump()
+    ui.landing = 0
+    keys.clear()
+    actHeld = false
+    stick.x = stick.z = 0
+    ui.moving = false
+    ui.velocity = 0
+    ui.impact = null
+    clearRoute()
+  }
+  function panel(name = '') {
+    if (name && ui.crossing) return
+    if (name && ui.fishing) ui.fishing = null
+    resetMove()
+    ui.panel = name
+    ui.toast = ''
+    if (name) sound()
+  }
+  function tool(id) {
+    if (ui.mode === 'build' || ui.panel || ui.crossing) return
+    ui.seed = ''
+    ui.fishing = null
+    clearRoute()
+    if (ui.tool !== id) {
+      ui.swing = 0
+      ui.impact = null
+    }
+    ui.tool = id
+    sound()
+    const t = tools.find((t) => t.id === id)
+    note(t.name + ' · ' + t.tip, 2)
+  }
+  function seed(id) {
+    panel()
+    ui.tool = 'hand'
+    ui.seed = id
+    sown = false
+    sound()
+    note('选择脚边的空地种下' + plants[id])
+  }
+  // Holding the action key sows the cell ahead as the player walks, so a row
+  // takes one gesture instead of one press per sprout. Seedlings can be walked
+  // through, so the player keeps moving while the row fills in front.
+  function sow() {
+    const a = areaOf(s),
+      p = s.player,
+      f = front()
+    if (Math.abs(levelAt(a, f.x, f.z) - levelAt(a, p.x, p.z)) > 1 || canBuild(s, ui.seed, f.x, f.z)) return false
+    const soil = ground(a, f.x, f.z)
+    put(a, ui.seed, f.x, f.z, 0, { ready: Date.now() + duration(ui.seed) * (soil === 'soil' ? 0.66 : 1) })
+    impact('shovel', f)
+    journal.record('plant')
+    ui.swing = 1
+    if (performance.now() - lastSowSound > 90) {
+      lastSowSound = performance.now()
+      sound(1)
+    }
+    change()
+    return true
+  }
+  function reward(name, n = 1, perfect = false) {
+    s.bag[name] = (s.bag[name] || 0) + n
+    const find = journal.discover(name, perfect)
+    note(find || name + '  +' + n, find ? 3.1 : 2.45)
+    dirty = true
+    sound(2)
+    ui.flash = name
+    setTimeout(() => {
+      if (ui.flash === name) ui.flash = ''
+    }, 1050)
+  }
+  function turnTo(p) {
+    if (dist(s.player, p) > 0.01) s.player.angle = Math.atan2(p.x - s.player.x, p.z - s.player.z)
+  }
+  function teleport(p) {
+    const t = nearestSpace(s, p)
+    if (!t) return
+    resetMove()
+    Object.assign(s.player, t, { angle: 0 })
+    ui.pan = { ...t }
+    ui.pos = { ...t }
+    ui.fishing = null
+    dirty = true
+    ui.tick++
+  }
+  function changeFloor() {
+    panel()
+    ui.upstairs = s.upstairs = !s.upstairs
+    ui.swing = 0
+    teleport(stairLanding(s))
+    s.player.angle = Math.PI / 2
+    change()
+    hint()
+    note(s.upstairs ? '来到二楼 · 可以单独装修' : '回到一楼')
+    sound(2)
+    save(true)
+    stairAt = performance.now()
+    return true
+  }
+  // A second switch right after the first is a double tap, not a decision.
+  // Walking has its own hold and release rule in the tick instead.
+  function stairs() {
+    if (!s.inside || !s.loft || ui.mode === 'build' || ui.crossing) return false
+    if (performance.now() - stairAt < 600) return false
+    return changeFloor()
+  }
+  function door() {
+    panel()
+    ui.upstairs = s.upstairs = false
+    s.inside = !s.inside
+    ui.inside = s.inside
+    ui.seed = ''
+    ui.tool = 'hand'
+    ui.fishing = null
+    teleport(entry(s))
+    if (s.inside) s.player.angle = Math.PI
+    change()
+    note(s.inside ? '欢迎回家 · 选择装修布置房间' : '回到户外')
+    sound(2)
+    save()
+  }
+  function crossDoor() {
+    if (ui.crossing || ui.mode === 'build') return
+    panel()
+    ui.seed = ''
+    ui.tool = 'hand'
+    ui.fishing = null
+    ui.swing = 0
+    const p = s.player
+    p.angle = s.inside ? 0 : Math.PI
+    ui.crossing = { elapsed: 0, start: { x: p.x, z: p.z }, switched: false }
+    sound(1)
+  }
+  function travel(p) {
+    panel()
+    if (ui.mode === 'build') {
+      ui.pan = { ...p }
+      ui.target = cell(p)
+      return
+    }
+    if (s.inside) {
+      ui.upstairs = s.upstairs = false
+      s.inside = ui.inside = false
+      change()
+    }
+    teleport(p)
+    sound(1)
+    save()
+  }
+  function setStyle(id) {
+    if (!Object.hasOwn(houseStyles, id) || s.house.style === id) return
+    s.house.style = id
+    change(false)
+    save(true)
+    sound()
+    note('已换上' + houseStyles[id] + '外观')
+  }
+  function expand() {
+    const cost = housingCosts[s.house.level]
+    if (!cost || (!s.journal.free && !journal.spend(cost))) return false
+    if (extend(s)) {
+      ui.hasLoft = !!s.loft
+      ui.pos = cell(s.player)
+      ui.tick++
+      history.length = 0
+      ui.undo = 0
+      change()
+      save()
+      sound(2)
+      note('扩建完成 · ' + rooms[s.house.level].name)
+      return true
+    }
+  }
+  function front() {
+    const { x, z, angle } = s.player
+    return cell({ x: x + Math.sin(angle) * 0.94, z: z + Math.cos(angle) * 0.94 })
+  }
+  function netTarget(p) {
+    if (s.inside) return null
+    return insects
+      .filter((i) => i.until <= Date.now() && ahead(i) && dist(i, s.player) < 2.41 && dist(i, p) < 1.46)
+      .sort((a, b) => dist(a, p) - dist(b, p))[0]
+  }
+  function ahead(p) {
+    const { x, z, angle } = s.player
+    return (p.x - x) * Math.sin(angle) + (p.z - z) * Math.cos(angle) >= -0.02
+  }
+  function target() {
+    const a = areaOf(s),
+      player = s.player,
+      f = front(),
+      t = ui.tool
+    if (s.inside && s.loft && dist(player, stairLanding(s)) < 1.55) return { kind: 'stairs', ...stairLanding(s) }
+    if (!s.upstairs && dist(player, entry(s)) < ((t === 'hand' && !ui.seed) || s.inside ? 1.61 : 0.68))
+      return { kind: 'door', ...entry(s) }
+    if (t === 'net') return netTarget(f) || f
+    if (s.inside && t !== 'hand') return f
+    let best = null,
+      score = Infinity
+    const c = cell(player)
+    for (let x = c.x - 2; x <= c.x + 2; x++)
+      for (let z = c.z - 2; z <= c.z + 2; z++) {
+        const p = { x, z },
+          o = itemAt(a, x, z),
+          d = dist(player, p)
+        if (d > (t === 'rod' ? 2.41 : 1.91) || Math.abs(levelAt(a, x, z) - levelAt(a, player.x, player.z)) > 1)
+          continue
+        const treasure = t === 'shovel' && !s.inside && journal.spotAt(x, z)
+        if ((ui.seed || t !== 'hand') && !ahead(p)) continue
+        const feature = t === 'hand' && canUseFurniture(o)
+        if (s.inside && !feature) continue
+        const ok = ui.seed
+          ? (!o || o.id === 'hole') && d > 0.52 && canBuild(s, ui.seed, x, z) === ''
+          : t === 'rod'
+            ? ground(a, x, z) === 'water' && o?.id !== 'bridge'
+            : t === 'hammer'
+              ? o?.id === 'rocks'
+              : t === 'axe'
+                ? isTree(o)
+                : t === 'can'
+                  ? o?.ready
+                  : t === 'shovel'
+                    ? treasure || (x === f.x && z === f.z) || o?.id === 'stump' || o?.id === 'hole'
+                    : feature || isPlant(o) || o?.id === 'mushroom' || o?.id === 'mailbox' || o?.id === 'sign'
+        const rank = d + 0.49 * dist(f, p) - (treasure ? 3 : 0)
+        if (ok && rank < score) {
+          best = p
+          score = rank
+        }
+      }
+    return best || f
+  }
+  function toolArea() {
+    const t = ui.tool
+    if (
+      s.inside ||
+      ui.panel ||
+      ui.mode !== 'walk' ||
+      ui.air ||
+      ui.crossing ||
+      ui.fishing ||
+      (t === 'hand' && !ui.seed)
+    )
+      return null
+    const p = target()
+    if (p.kind) return null
+    const a = s.island,
+      { x, z } = cell(p),
+      o = itemAt(a, x, z),
+      soil = ground(a, x, z)
+    if (!inside(a, x, z) && t !== 'rod') return null
+    const reachable =
+      Math.abs(levelAt(a, x, z) - levelAt(a, s.player.x, s.player.z)) <= 1 && dist(s.player, p) <= 2.6
+    const valid = ui.seed
+      ? !canBuild(s, ui.seed, x, z)
+      : t === 'net'
+        ? insects.includes(p)
+        : t === 'rod'
+          ? soil === 'water' && o?.id !== 'bridge'
+          : t === 'axe'
+            ? isTree(o) && !o.ready
+            : t === 'hammer'
+              ? o?.id === 'rocks' && !o.refill
+              : t === 'can'
+                ? !!o?.ready
+                : !!journal.spotAt(x, z) ||
+                  isPlant(o) ||
+                  o?.id === 'hole' ||
+                  o?.id === 'stump' ||
+                  (!o &&
+                    ['dirt', 'grass', 'soil', 'sand'].includes(soil) &&
+                    !atHome(s, x, z) &&
+                    dist(entry(s), p) >= 0.5)
+    return {
+      x: p.x,
+      z: p.z,
+      valid: reachable && !!valid,
+      round: t === 'net' || t === 'rod',
+      sea: !inside(a, x, z),
+    }
+  }
+  function hint() {
+    let label = '互动'
+    const t = ui.tool,
+      p = target(),
+      o = itemAt(areaOf(s), round(p.x), round(p.z))
+    if (ui.seed) label = '种植'
+    else if (ui.fishing) label = ui.fishing.bite ? '收竿!' : '等待'
+    else if (p.kind === 'stairs') label = s.upstairs ? '下楼' : '上楼'
+    else if (p.kind === 'door') label = s.inside ? '出门' : '进屋'
+    else if (t === 'hand') {
+      if (handmade[o?.id]) label = { mill: '转动', juice: '汽水', tank: '观察', lighthouse: '地图' }[o.id]
+      else if (o?.id === 'closet') label = '换装'
+      else if (isTree(o) && !o.ready) label = '摇树'
+      else if (o?.ready) label = '查看'
+      else if (isPlant(o) || o?.id === 'mushroom') label = '采摘'
+      else if (o?.id === 'mailbox') label = '信箱'
+      else if (o?.id === 'sign') label = '地图'
+    } else if (t === 'shovel' && !s.inside && journal.spotAt(p.x, p.z)) label = '寻宝'
+    else label = { rod: '抛竿', net: '挥网', axe: '砍树', hammer: '敲击', shovel: '挖掘', can: '浇水' }[t]
+    if (s.inside && !s.upstairs && dist(s.player, entry(s)) < 1.61) label = '出门'
+    ui.action = label
+  }
+  function impact(kind, p) {
+    ui.impact = { kind, x: p.x, z: p.z }
+  }
+  function action(point) {
+    if (ui.panel || ui.mode === 'build' || wait > 0 || ui.crossing || ui.air) return
+    if (ui.fishing) {
+      const hook = ui.fishing
+      ui.fishing = null
+      ui.swing = 1
+      wait = 0.3
+      const delay = performance.now() - hook.biteAt
+      if (hook.bite && delay <= 3000) {
+        const { name, perfect } = catchFish(hook.sea, delay)
+        impact('rod', hook)
+        reward(name, 1, perfect)
+      } else note('鱼儿还没咬钩，等浮标下沉再收竿')
+      return
+    }
+    clearRoute()
+    const a = areaOf(s),
+      p = point || target(),
+      { x, z } = cell(p),
+      o = itemAt(a, x, z),
+      t = ui.tool,
+      soil = ground(a, x, z)
+    if (p.kind === 'stairs' && dist(s.player, p) < 1.6) return stairs()
+    if (
+      !s.upstairs &&
+      (p.kind === 'door' || (s.inside && !canUseFurniture(o))) &&
+      dist(s.player, entry(s)) <= 1.61
+    ) {
+      crossDoor()
+      return
+    }
+    if (canUseFurniture(o) && t === 'hand' && !ui.seed && dist(p, s.player) <= 2.6) {
+      turnTo(p)
+      if (o.id === 'closet') return panel('wardrobe')
+      if (o.id === 'tank') openJournal('图鉴')
+      if (o.id === 'lighthouse') panel('map')
+      if (o.id === 'juice') {
+        ui.boost = 45
+        note('鲜榨橘子汽水 · 45 秒轻快奔跑')
+      }
+      if (o.id === 'mill') {
+        ui.shake = { x: o.x, z: o.z }
+        note('风车转起来啦！')
+      }
+      ui.swing = 1
+      wait = 0.36
+      sound(1)
+      return
+    }
+    if (s.inside) {
+      note('按装修按钮布置房间，走到门垫可以出门')
+      return
+    }
+    turnTo(p)
+    if (dist(p, s.player) > 2.6 || Math.abs(levelAt(a, p.x, p.z) - levelAt(a, s.player.x, s.player.z)) > 1) {
+      note('再靠近一点吧')
+      return
+    }
+    ui.swing = 1
+    wait = 0.41
+    sound(1)
+    if (ui.seed) {
+      const problem = canBuild(s, ui.seed, x, z)
+      if (problem) {
+        note(problem)
+        return
+      }
+      put(a, ui.seed, x, z, 0, { ready: Date.now() + duration(ui.seed) * (soil === 'soil' ? 0.66 : 1) })
+      impact('shovel', p)
+      journal.record('plant')
+      // The seedling stays in hand so a bed can be planted without reopening
+      // the bag; another tool, another seedling or Esc puts it away.
+      if (!sown) note('种好了！可以继续种，按住能边走边种')
+      sown = true
+      change()
+    } else if (t === 'rod') {
+      if (soil !== 'water' || o?.id === 'bridge') {
+        note('去河边、池塘或海边抛竿吧')
+        return
+      }
+      impact(t, p)
+      ui.fishing = {
+        x,
+        z,
+        bite: false,
+        biteAt: performance.now() + 1800 + Math.random() * 2150,
+        sea: !inside(a, x, z),
+      }
+      note('等浮标下沉，看到提示再收竿')
+    } else if (t === 'net') {
+      const insect = point ? netTarget(p) : insects.includes(p) ? p : null
+      if (insect) {
+        impact(t, insect)
+        insect.until = Date.now() + 24000
+        reward(bugs[insect.index])
+      } else note('没扑到，靠近蝴蝶再试试')
+    } else if (t === 'shovel') {
+      const treasure = journal.spotAt(x, z)
+      if (!atHome(s, x, z)) impact(t, p)
+      if (treasure) {
+        treasure.dug = true
+        journal.record('dig')
+        reward(treasure.prize)
+        note('挖到了' + treasure.prize + '！去手账看看吧')
+        ui.mapRevision++
+      } else if (o?.id === 'hole') {
+        delete a.items[key(x, z)]
+        note('填平了土坑')
+        change()
+      } else if (isPlant(o) || o?.id === 'stump') {
+        delete a.items[key(x, z)]
+        reward(o.id === 'stump' ? '木材' : namesFor(o) + '幼苗')
+        change()
+      } else if (
+        o ||
+        !['dirt', 'grass', 'soil', 'sand'].includes(soil) ||
+        atHome(s, x, z) ||
+        dist(entry(s), p) < 0.5
+      )
+        note('在空地上挖一个坑吧')
+      else {
+        put(a, 'hole', x, z)
+        note('挖好了，从背包选一株幼苗吧')
+        change()
+      }
+    } else if (t === 'can') {
+      if (o?.ready) {
+        o.ready = Date.now() + Math.max(0, (o.ready - Date.now()) * 0.38 - 5000)
+        o.wet = true
+        impact(t, p)
+        mature(s)
+        change(false)
+        note(o.ready ? '喝饱水啦，还需 ' + Math.ceil((o.ready - Date.now()) / 1000) + ' 秒' : '长大啦！')
+      } else note(isPlant(o) ? '已经长大啦' : '给刚种下的幼苗浇水吧')
+    } else if (t === 'hammer') {
+      if (o?.id !== 'rocks') {
+        note('找一块岩石敲一敲')
+        return
+      }
+      if (o.refill) {
+        note('矿物正在恢复，稍后再来')
+        return
+      }
+      impact(t, p)
+      ui.shake = { x, z }
+      journal.record('ore')
+      o.hits = (o.hits || 0) + 1
+      reward(choose(['石材', '铁矿石', '黏土', '石材']))
+      if (o.hits >= 4) o.refill = Date.now() + 45000
+      change(false)
+    } else if (o?.ready)
+      note(namesFor(o) + '还需 ' + Math.max(1, Math.ceil((o.ready - Date.now()) / 1000)) + ' 秒长大')
+    else if (t === 'axe') {
+      if (!isTree(o)) {
+        note('靠近一棵树再挥斧')
+        return
+      }
+      impact(t, p)
+      ui.shake = { x, z }
+      o.cuts = (o.cuts || 0) + 1
+      journal.record('wood', o.cuts >= 3 ? 3 : 1)
+      if (o.cuts >= 3) {
+        put(a, 'stump', x, z)
+        reward('木材', 3)
+        change()
+      } else {
+        reward('木材')
+        note('木材 +1 · 砍树 ' + o.cuts + '/3')
+      }
+    } else if (isTree(o)) {
+      impact(t, p)
+      ui.shake = { x, z }
+      if (o.refill) {
+        note('等一会儿，树上会有新收获')
+        return
+      }
+      if (fruit[o.id]) journal.record('fruit')
+      reward(fruit[o.id] || '松果', fruit[o.id] ? 3 : 1)
+      o.refill = Date.now() + 45000
+      change(false)
+    } else if (isPlant(o) || o?.id === 'mushroom') {
+      reward(namesFor(o))
+      delete a.items[key(x, z)]
+      change()
+    } else if (o?.id === 'sign') panel('map')
+    else if (o?.id === 'mailbox') openJournal()
+    else note('靠近植物采摘，或从背包选择幼苗')
+  }
+  function click(p, kind) {
+    if (ui.panel || ui.crossing || ui.air) return
+    if (ui.fishing) {
+      action()
+      return
+    }
+    if (ui.mode === 'build') {
+      if (ui.tab === '植物' && ui.range) rangeTap(p)
+      else buildAt(p)
+      return
+    }
+    const a = areaOf(s)
+    if (kind === 'stairs' || onStair(s, p.x, p.z, true)) {
+      p = { ...stairLanding(s), kind: 'stairs' }
+      kind = 'stairs'
+    } else if (kind === 'door' || atHome(s, p.x, p.z) || dist(entry(s), p) < 0.1) {
+      p = { ...entry(s), kind: 'door' }
+      kind = 'door'
+    }
+    const o = itemAt(a, p.x, p.z),
+      id = ui.tool
+    let interact =
+      kind === 'door' ||
+      kind === 'stairs' ||
+      kind === 'bug' ||
+      (id === 'hand' && canUseFurniture(o)) ||
+      (!s.inside && id === 'shovel' && journal.spotAt(p.x, p.z)) ||
+      ui.seed ||
+      (!s.inside &&
+        ((id === 'rod' && ground(a, p.x, p.z) === 'water' && !o) ||
+          (id === 'shovel' && dist(p, s.player) < 2.43) ||
+          (o && (isPlant(o) || ['rocks', 'stump', 'mushroom', 'hole', 'sign', 'mailbox'].includes(o.id)))))
+    if (
+      interact &&
+      Math.abs(levelAt(a, p.x, p.z) - levelAt(a, s.player.x, s.player.z)) <= 1 &&
+      dist(s.player, p) < (kind === 'door' || kind === 'stairs' ? 0.72 : 2.21)
+    ) {
+      action(p)
+      return
+    }
+    const path = goNear(
+      s,
+      cell(p),
+      kind === 'door' || kind === 'stairs' ? 0 : interact ? 1.42 : walkable(s, p.x, p.z) ? 0 : 1,
+    )
+    if (!path) {
+      note('这里暂时走不过去')
+      return
+    }
+    clearRoute()
+    route = path
+    if (interact) arrival = () => action(p)
+    ui.go = cell(p)
+    if (!route.length) {
+      ui.go = null
+      arrival?.()
+      arrival = null
+    }
+  }
+  function categories() {
+    return s.inside
+      ? ['家具', '地面', '墙体', '移动', '拆除']
+      : ['地面', '家具', '地形', '植物', '庭院', '园林', '墙体', '移动', '拆除']
+  }
+  function choices() {
+    if (ui.tab === '地形') return landTools
+    if (ui.tab === '家具') {
+      const theme = themes.find((t) => t.name === ui.theme)
+      if (theme?.items) return theme.items
+      return ui.sub === '客厅' ? { ...journal.unlocked(), ...furniture[ui.sub] } : furniture[ui.sub]
+    }
+    if (ui.tab === '地面')
+      return Object.fromEntries(
+        Object.entries(floors)
+          .filter(([k]) => !(s.inside && k === 'water'))
+          .map(([k, v]) => [k, v[0]]),
+      )
+    return { 植物: plants, 墙体: walls, 园林: oriental, 庭院: { ...journal.unlocked(), ...garden } }[ui.tab] || {}
+  }
+  function clearRange() {
+    ui.range = false
+    ui.plantFrom = ui.plantTo = null
+    ui.plantCount = null
+  }
+  function tab(name, sub) {
+    ui.lifted = null
+    clearRange()
+    ui.tab = name
+    ui.rot = 0
+    // A room always belongs to the original set, so picking one leaves any theme.
+    if (sub) {
+      ui.sub = sub
+      ui.theme = themes[0].name
+    }
+    ui.pick = Object.keys(choices())[0] || 'erase'
+    ui.target = null
+    sound()
+  }
+  function theme(name) {
+    if (ui.theme === name) return
+    ui.theme = name
+    ui.lifted = null
+    clearRange()
+    ui.rot = 0
+    ui.pick = Object.keys(choices())[0] || 'erase'
+    ui.target = null
+    sound()
+  }
+  function furnish() {
+    if (ui.crossing) return
+    build()
+    tab('家具', '客厅')
+  }
+  function build(move = false) {
+    if (ui.crossing) return
+    panel()
+    clearRange()
+    ui.mode = 'build'
+    ui.tool = 'hand'
+    ui.seed = ''
+    history.length = 0
+    ui.undo = 0
+    const area = areaOf(s)
+    ui.pan = s.inside ? { x: (area.w - 1) / 2, z: (area.h - 1) / 2 } : cell(s.player)
+    if (move) {
+      ui.tab = '选址'
+      ui.pick = 'house'
+      ui.rot = 0
+      ui.target = null
+      ui.pan = { x: s.house.x, z: s.house.z }
+    } else tab(s.inside ? '家具' : '地面')
+  }
+  function finish() {
+    resetMove()
+    clearRange()
+    panel()
+    ui.mode = 'walk'
+    ui.lifted = null
+    history.length = 0
+    ui.undo = 0
+    ui.target = null
+    ui.toast = ''
+    save(true)
+    sound(2)
+  }
+  function snapshot() {
+    if (stroke) return
+    if (history.length >= 35) history.shift()
+    history.push(JSON.stringify([areaKey(s), areaOf(s), s.house]))
+    ui.undo = history.length
+  }
+  function undo() {
+    if (ui.lifted) {
+      tab('移动')
+      return
+    }
+    if (ui.plantFrom) {
+      range(false, '已取消范围种植')
+      return
+    }
+    if (!history.length) return
+    const [areaName, area, house] = JSON.parse(history.pop())
+    s[areaName] = area
+    s.house = house
+    ui.shapeRevision++
+    ui.undo = history.length
+    change()
+    sound(1)
+    ui.toast = ''
+  }
+  function reliefPlan(p) {
+    const goal = stroke && strokeLevel !== null ? strokeLevel : brushLevel(s.island, p, ui.pick)
+    const ids = reliefEdits(s, p, ui.brush, goal, ui.pick)
+    return { goal, ids }
+  }
+  function problem(p) {
+    const { x, z } = p,
+      a = areaOf(s),
+      id = ui.pick,
+      o = itemAt(a, x, z)
+    if (!inside(a, x, z)) return '超出可建范围了'
+    if (onStair(s, x, z, true)) return '请保留楼梯和落脚处'
+    if (ui.tab === '地形') {
+      const { goal, ids } = reliefPlan(p)
+      if (ids.length) return ''
+      if (atHome(s, x, z) || dist(entry(s), p) < 0.1) return '房子和门前台阶需要平地'
+      if (goal < 0 && (x === 0 || z === 0 || x === a.w - 1 || z === a.h - 1)) return '最外圈不能低于海面'
+      if (levelAt(a, x, z) === goal) return ui.pick === 'flatten' ? '这里已经是平地' : '已达高度限制'
+      return '请移动跨格物件或用更大的笔刷'
+    }
+    if (ui.tab === '移动' && !ui.lifted) {
+      if (atHome(s, x, z)) return '在房屋菜单中为小屋选址'
+      if (!o || o.id === 'hole') return '点击要移动的物件'
+      if (o.id === 'bridge' && dist(s.player, p) < 0.72) return '先从桥上走开吧'
+      return ''
+    }
+    if (ui.tab === '拆除') {
+      if (atHome(s, x, z)) return '在房屋菜单中为小屋选址'
+      if (o?.id === 'bridge' && dist(s.player, p) < 0.72) return '先从桥上走开吧'
+      return ''
+    }
+    if (ui.tab === '地面') {
+      if (id === 'water' && (o || atHome(s, x, z) || dist(s.player, p) < 0.72 || dist(entry(s), p) < 0.6))
+        return '水面需要空地'
+      if (o?.id === 'bridge' && id !== 'water') return '请先拆除栈桥'
+      return ''
+    }
+    return canBuild(s, id, x, z, ui.rot, ui.lifted)
+  }
+  function buildAt(p) {
+    const a = areaOf(s),
+      { x, z } = p,
+      id = ui.pick,
+      o = itemAt(a, x, z)
+    ui.target = cell(p)
+    if (handmade[id] && !ui.lifted && !s.journal.known.includes(id)) return false
+    const msg = problem(p)
+    if (msg) {
+      note(msg)
+      sound(3)
+      return false
+    }
+    if (ui.tab === '移动' && !ui.lifted) {
+      ui.lifted = o
+      ui.pick = o.id
+      ui.rot = o.rot || 0
+      sound()
+      ui.toast = ''
+      return true
+    }
+    if (ui.tab === '地面' && ground(a, x, z) === id) return false
+    snapshot()
+    if ((ui.tab === '地面' || (ui.tab === '拆除' && !o)) && (id === 'water' || ground(a, x, z) === 'water'))
+      ui.shapeRevision++
+    if (ui.tab === '地形') {
+      const { goal, ids } = reliefPlan(p)
+      for (const id of ids) a.heights[id] = goal
+      strokeLevel = goal
+      ui.shapeRevision++
+      change()
+      ui.toast = ''
+      sound(1)
+      return true
+    }
+    if (ui.lifted) {
+      const item = ui.lifted
+      delete a.items[key(item.x, item.z)]
+      put(a, id, x, z, ui.rot, { ...item, x, z, rot: ui.rot })
+      tab('移动')
+    } else if (ui.tab === '拆除') {
+      if (o) delete a.items[key(o.x, o.z)]
+      else paint(a, x, z, s.inside ? 'oak' : 'grass')
+    } else if (ui.tab === '地面') paint(a, x, z, id)
+    else if (id === 'house') {
+      s.house.x = x
+      s.house.z = z
+      change()
+      finish()
+      note('新家选址完成，地图可快速回家')
+      return true
+    } else {
+      put(a, id, x, z, ui.rot)
+    }
+    sound(0)
+    change()
+    ui.toast = ''
+    return true
+  }
+  // Batch planting on the plant page. A brush stroke plants every free cell it
+  // crosses and quietly passes over the rest, so one stroke is one undo step.
+  function plantAt(p) {
+    if (ui.tab !== '植物' || ui.range) return false
+    run ||= { planted: 0, skipped: 0 }
+    if (problem(p)) {
+      run.skipped++
+      return false
+    }
+    snapshot()
+    put(areaOf(s), ui.pick, p.x, p.z, ui.rot)
+    run.planted++
+    if (performance.now() - lastPlantSound > 90) {
+      lastPlantSound = performance.now()
+      sound(0)
+    }
+    change()
+    return true
+  }
+  // Range mode marks a rectangle between two taps and plants nothing until a
+  // third tap on the same cell confirms, so the preview can be adjusted freely.
+  function plantPlan(from, to) {
+    const cells = []
+    let planted = 0,
+      skipped = 0
+    for (let z = Math.min(from.z, to.z); z <= Math.max(from.z, to.z); z++)
+      for (let x = Math.min(from.x, to.x); x <= Math.max(from.x, to.x); x++) {
+        const ok = !problem({ x, z })
+        cells.push({ x, z, ok })
+        if (ok) planted++
+        else skipped++
+      }
+    return { cells, planted, skipped }
+  }
+  function range(on, text = '') {
+    clearRange()
+    ui.range = !!on
+    sound()
+    if (text) note(text)
+  }
+  function plantRange() {
+    const plan = plantPlan(ui.plantFrom, ui.plantTo),
+      a = areaOf(s)
+    if (plan.planted) {
+      snapshot()
+      for (const c of plan.cells) if (c.ok) put(a, ui.pick, c.x, c.z, ui.rot)
+      change()
+    }
+    range(false, plan.planted ? '种下 ' + plan.planted + ' 株' + (plan.skipped ? '，跳过 ' + plan.skipped + ' 格' : '') : '这一片没有能种的位置')
+    return plan.planted
+  }
+  function rangeTap(p) {
+    const c = cell(p),
+      from = ui.plantFrom
+    ui.target = c
+    if (from && c.x === from.x && c.z === from.z) return range(false, '已取消范围种植')
+    if (!from) ui.plantFrom = c
+    else if (!ui.plantTo || c.x !== ui.plantTo.x || c.z !== ui.plantTo.z) ui.plantTo = c
+    else return plantRange()
+    // The tray shows the next step and the counts, so no toast is needed here.
+    const plan = plantPlan(ui.plantFrom, ui.plantTo || ui.plantFrom)
+    ui.plantCount = { planted: plan.planted, skipped: plan.skipped }
+  }
+  function zoom(delta) {
+    ui.zoom = s.zoom = clamp(s.zoom + delta, 0.7, 1.55)
+    dirty = true
+  }
+  function pan(x, z) {
+    const a = areaOf(s)
+    ui.pan.x = clamp(ui.pan.x + x, 0, a.w - 1)
+    ui.pan.z = clamp(ui.pan.z + z, 0, a.h - 1)
+  }
+  function updateClock() {
+    const time = islandTime(s)
+    if (ui.season !== time.season) change()
+    Object.assign(ui, time)
+  }
+  function advanceTime() {
+    s.fastForward += 3
+    updateClock()
+    sound(1)
+    note('岛上时间快进了 3 小时')
+    save(true)
+  }
+  function tick(dt, now) {
+    // Resolve brief contacts on narrow fences even at low frame rates.
+    if (ui.air && dt > 0.021) {
+      const count = Math.ceil(dt / 0.02)
+      for (let i = 0; i < count; i++) tick(dt / count, now)
+      return
+    }
+    if (now > toastUntil) ui.toast = ''
+    if (ui.panel) return
+    elapsed += dt
+    ui.boost = Math.max(0, ui.boost - dt)
+    wait = Math.max(0, wait - dt)
+    const swingDuration = ui.tool === 'hand' ? 0.45 : ui.tool === 'can' ? 0.76 : 0.54
+    ui.swing = Math.max(0, ui.swing - dt / swingDuration)
+    if (!ui.swing) ui.shake = null
+    if (now - lastGrowth > 1000) {
+      lastGrowth = now
+      updateClock()
+      if (journal.renew()) {
+        ui.mapRevision++
+        dirty = true
+      }
+      if (mature(s)) change(false)
+    }
+    if (now - saveTime > 2300) {
+      saveTime = now
+      save()
+    }
+    for (const [i, b] of insects.entries()) {
+      b.x = b.home[0] + Math.sin(elapsed * 0.86 + i) * 0.593
+      b.z = b.home[1] + Math.cos(elapsed * 1.184 + i) * 0.479
+      b.y = 0.69 + Math.cos(elapsed * 2.4 + i) * 0.17
+    }
+    if (ui.fishing) {
+      if (now > ui.fishing.biteAt + 3000) {
+        ui.fishing = null
+        note('鱼跑了，再来一次吧')
+      } else if (!ui.fishing.bite && now > ui.fishing.biteAt) {
+        ui.fishing.bite = true
+        sound(2)
+        note('咬钩了！快收竿', 3)
+      }
+    }
+    const p = s.player
+    const crossing = ui.crossing
+    if (crossing) {
+      crossing.elapsed += dt
+      if (!crossing.switched) {
+        const dest = entry(s),
+          start = crossing.start
+        const t = Math.min(1, crossing.elapsed / 0.39)
+        p.x = start.x + (dest.x - start.x) * t
+        p.z = start.z + (dest.z - start.z) * t
+        ui.moving = true
+        ui.velocity = 1.86
+        if (crossing.elapsed >= 0.39) {
+          crossing.switched = true
+          door()
+          p.angle = s.inside ? Math.PI : 0
+          hint()
+        }
+      }
+      if (crossing.elapsed >= 0.68) {
+        resetMove()
+        ui.crossing = null
+      }
+      return
+    }
+    let { dx, dz } = movementInput()
+    const input = Math.hypot(dx, dz)
+    if (ui.mode === 'build') {
+      if (input > 0.06) pan(dx * dt * 8, dz * dt * 8)
+      return
+    }
+    if (input > 0.06) clearRoute()
+    else if (route.length) {
+      if (!walkable(s, route[0].x, route[0].z)) {
+        const replacement = goNear(s, route.at(-1))
+        if (!replacement?.length) clearRoute()
+        else route = replacement
+      }
+      if (route.length) {
+        dx = route[0].x - p.x
+        dz = route[0].z - p.z
+      }
+    }
+    const area = areaOf(s)
+    const air = ui.air
+    ui.landing = Math.max(0, ui.landing - 6 * dt)
+    if (air) {
+      air.age += dt
+      air.y += air.speed * dt - (air.gravity * dt * dt) / 2
+      air.speed -= air.gravity * dt
+      dx = air.vx
+      dz = air.vz
+    }
+    let step = dt * (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 2.75 : ui.boost > 0 ? 7 : 5.6)
+    const len = Math.hypot(dx, dz)
+    const prevX = p.x,
+      prevZ = p.z
+    if (len > 0.06) {
+      if (ui.fishing) ui.fishing = null
+      if (route.length) step = Math.min(step, len)
+      else if (air) step = dt * len
+      else step *= Math.min(1, len)
+      p.angle = Math.atan2(dx, dz)
+      const x = p.x + (dx * step) / len,
+        z = p.z + (dz * step) / len
+      const pass = (x, z) => {
+        const cx = round(x),
+          cz = round(z)
+        if (!inside(area, cx, cz)) return false
+        const floor = elevation(area, cx, cz)
+        if (!walkable(s, cx, cz)) {
+          if (!air || s.inside || atHome(s, cx, cz)) return false
+          const item = itemAt(area, cx, cz)
+          if (ground(area, cx, cz) === 'water') return air.y > floor + 0.05
+          return ['fence', 'rails', 'stonewall', 'hedge', 'stump'].includes(item?.id) && air.y > floor + 0.77
+        }
+        if (air) return air.y + 0.025 >= floor
+        return canStep(area, p, cx, cz)
+      }
+      if (route.length && pass(x, z)) {
+        p.x = x
+        p.z = z
+      } else {
+        if (pass(x + Math.sign(dx) * 0.139, p.z)) p.x = x
+        if (pass(p.x, z + Math.sign(dz) * 0.139)) p.z = z
+      }
+      dirty = true
+      const gate = entry(s)
+      const toward = s.inside ? 1 : -1
+      if (
+        !air &&
+        !s.upstairs &&
+        input > 0.06 &&
+        dz * toward > Math.abs(dx) * 0.65 &&
+        Math.abs(p.x - gate.x) < 0.51 &&
+        (p.z - gate.z) * toward >= (s.inside ? 0.065 : -0.26) &&
+        Math.abs(p.z - gate.z) < 0.51
+      ) {
+        crossDoor()
+        return
+      }
+    }
+    // Climbing takes a sustained push into the steps, never a sideways pass.
+    // A tap, or a stick still held from the last climb, would otherwise bounce
+    // between floors.
+    const onSteps = onStair(s, round(p.x), round(p.z), true) && p.z < area.h - 1.18
+    if (input <= 0.06) stairRest += dt
+    else stairRest = 0
+    if (stairRest >= 0.2) stairArmed = true
+    if (!onSteps) stairTold = false
+    if (onSteps && !air && input > 0.06 && dz < -Math.abs(dx) && stairArmed) stairPush += dt
+    else {
+      if (stairPush && onSteps && !air && !stairTold) {
+        stairTold = true
+        note('朝楼梯按住方向走，就能' + (s.upstairs ? '下楼' : '上楼'))
+      }
+      stairPush = 0
+    }
+    if (stairPush >= 0.3) {
+      stairPush = 0
+      stairRest = 0
+      stairArmed = false
+      changeFloor()
+      return
+    }
+    // The press itself plants one; holding on sows the next cell ahead as the
+    // player walks, so a row never waits for the swing of the previous sprout.
+    if (ui.seed && !s.inside && !air && (keys.has('KeyE') || actHeld)) sow()
+    if (air) {
+      const walk = walkable(s, round(p.x), round(p.z))
+      if (walk) air.safe = { x: p.x, z: p.z }
+      const floor = elevation(area, p.x, p.z)
+      if (air.speed < 0 && air.y <= floor + (walk ? 1e-6 : 0.05)) {
+        finishJump()
+        sound(1)
+      }
+    }
+    ui.velocity = Math.hypot(p.x - prevX, p.z - prevZ) / Math.max(dt, 0.001)
+    ui.moving = ui.velocity > 0.02
+    if (route.length && dist(p, route[0]) < 0.048) {
+      Object.assign(p, route.shift())
+      if (!route.length) {
+        ui.go = null
+        const fn = arrival
+        arrival = null
+        fn?.()
+      }
+    }
+    if (ui.pos.x !== round(p.x) || ui.pos.z !== round(p.z)) ui.pos = cell(p)
+    if (now - lastHint > 95) {
+      hint()
+      lastHint = now
+    }
+    if (walking && !ui.moving) save()
+    walking = ui.moving
+  }
+  function keydown(e) {
+    if (
+      e.target?.matches('input,textarea,select') ||
+      e.altKey ||
+      e.metaKey ||
+      window.matchMedia(
+        '(orientation:portrait) and (pointer:coarse), (orientation:portrait) and (max-width:760px)',
+      ).matches
+    )
+      return
+    const k = e.code
+    if (['Space', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'ArrowDown'].includes(k)) e.preventDefault()
+    if (ui.crossing || e.repeat) return
+    if (k === 'Escape') {
+      if (ui.panel) panel()
+      else if (ui.lifted) tab('移动')
+      else if (ui.mode === 'build') finish()
+      else if (ui.seed || ui.fishing) tool('hand')
+      else panel('settings')
+      return
+    }
+    if (ui.panel) return
+    keys.add(k)
+    if (ui.mode === 'build') {
+      if (k === 'KeyB') finish()
+      if (k === 'KeyR') ui.rot = (ui.rot + 1) % 4
+      if (k === 'KeyZ') undo()
+      if (k === 'KeyM' && !s.inside) panel('map')
+      return
+    }
+    if (/^Digit[1-7]$/.test(k)) tool(tools[Number(k.slice(-1)) - 1].id)
+    else if (k === 'Space') jump()
+    else if (k === 'KeyE') action()
+    else if (k === 'KeyB') build()
+    else if (k === 'KeyM') panel('map')
+    else if (k === 'KeyJ') openJournal()
+    else if (k === 'KeyI') panel('bag')
+    else if (k === 'KeyC' && !e.ctrlKey) panel('wardrobe')
+    else if (k === 'KeyF' && !e.ctrlKey) furnish()
+    else if (k === 'KeyH') panel('home')
+  }
+  return {
+    s,
+    ui,
+    keys,
+    stick,
+    insects,
+    journal,
+    openJournal,
+    freeHousing,
+    save,
+    change,
+    resetMove,
+    panel,
+    tool,
+    seed,
+    action,
+    toolArea,
+    jump,
+    click,
+    expand,
+    setStyle,
+    travel,
+    crossDoor,
+    stairs,
+    furnish,
+    door,
+    tab,
+    theme,
+    build,
+    finish,
+    categories,
+    choices,
+    undo,
+    problem,
+    buildAt,
+    plantAt,
+    plantPlan,
+    range,
+    hold(value) {
+      actHeld = !!value
+    },
+    zoom,
+    pan,
+    tick,
+    advanceTime,
+    keydown,
+    note,
+    sound,
+    stroke(value) {
+      if (!value) {
+        strokeLevel = null
+        if (run) {
+          if (run.planted && run.skipped) note('种下 ' + run.planted + ' 株，跳过 ' + run.skipped + ' 格')
+          else if (!run.planted) note('这一笔没有能种的位置')
+          run = null
+        }
+      }
+      stroke = value
+    },
+  }
+}

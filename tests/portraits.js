@@ -1,0 +1,162 @@
+import { Vector3 } from '@galacean/engine'
+import { stage } from '../src/scene/light.js'
+import { library } from '../src/scene/shapes.js'
+import { makeFace } from '../src/scene/face.js'
+import { outfitGroups, accessoryGroup, outfits } from '../src/game/outfits.js'
+import { clothingSample } from '../src/scene/clothing.js'
+import { sunHat } from '../src/scene/player.js'
+import { groups, defaultLook } from '../src/game/look.js'
+import {
+  oriental,
+  houseStyles,
+  rooms,
+  handmade,
+  furnitureNames,
+  walls,
+  plants,
+  garden,
+  floors,
+  isTree,
+} from '../src/game/catalog.js'
+import { craftModel } from '../src/scene/crafts.js'
+import { nature } from '../src/scene/nature.js'
+import { furnitureModel } from '../src/scene/furniture.js'
+import { gardenModel } from '../src/scene/garden.js'
+import { cottage, outdoor, partition } from '../src/scene/cottage.js'
+import { canvas2d } from '../src/scene/shapes.js'
+import { tile } from '../src/scene/ground.js'
+
+// Generate option thumbnails from the same Galacean meshes worn by the player.
+export async function render(selection) {
+  const canvas = document.createElement('canvas')
+  const { engine, root, camera, scene } = await stage(canvas)
+  scene.castShadows = false
+  engine.canvas.width = 192
+  engine.canvas.height = 176
+  const lib = library(engine)
+  const images = {}
+  camera.isOrthographic = true
+  camera.entity.transform.setPosition(0, 0.86, 3)
+  camera.entity.transform.lookAt(new Vector3(0, 0, 0))
+  if (!selection || selection === 'houses') {
+    camera.entity.transform.setPosition(0, 1.426, 4)
+    camera.entity.transform.lookAt(new Vector3())
+    for (const style of Object.keys(houseStyles)) {
+      for (let i = 0; i < rooms.length; i++) {
+        let mid
+        const model = lib.spawn(root, 'home', (p) => {
+          cottage(p, i, true, style)
+          const { min, max } = p.computeBounds()
+          mid = (min.y + max.y) / 2
+          camera.orthographicSize =
+            Math.max(
+              (max.y - min.y) * 0.97 + (max.z - min.z) * 0.29,
+              (max.x - min.x) * 0.969 + (max.z - min.z) * 0.253,
+            ) * 0.51
+        })
+        model.transform.setPosition(0, -mid, 0)
+        model.transform.setRotation(0, -15, 0)
+        engine.update()
+        images['home-' + i + '-' + style] = canvas.toDataURL('image/webp', 0.94).split(',')[1]
+        lib.release(model)
+      }
+    }
+    camera.entity.transform.setPosition(0, 0.86, 3)
+    camera.entity.transform.lookAt(new Vector3())
+  }
+  if (!selection || selection === 'clothes')
+    for (const { id: part, choices } of outfitGroups) {
+      for (const id in choices) {
+        if (id === 'none') continue
+        const outfit = part === 'set' ? outfits[id] : Object.values(outfits).find((o) => o[part] === id)
+        const wear = { ...outfit, [part]: id }
+        if (part === 'top') wear.bottom = 'shorts'
+        let mid, releasePrint
+        const model = lib.spawn(root, 'garment', (p) => {
+          releasePrint = clothingSample(p, wear, part, engine)
+          const { min, max } = p.computeBounds()
+          mid = (min.y + max.y) * 0.5
+          camera.orthographicSize =
+            Math.max(
+              (max.x - min.x) * 0.93 + (max.z - min.z) * 0.27,
+              (max.y - min.y) * 0.99 + (max.z - min.z) * 0.23,
+            ) * 0.52
+        })
+        model.transform.setPosition(0, -mid, 0)
+        model.transform.setRotation(0, part === 'bag' ? 192 : part === 'shoes' ? 32 : 14, 0)
+        engine.update()
+        images[part + '-' + id] = canvas.toDataURL('image/webp', 0.95).split(',')[1]
+        lib.release(model)
+        releasePrint?.()
+      }
+    }
+  if (selection === 'clothes') {
+    engine.destroy()
+    return images
+  }
+  camera.entity.transform.setPosition(0, 0.05, 3)
+  camera.entity.transform.lookAt(new Vector3(0, 0.045, 0))
+  if (!selection || selection === 'face')
+    for (const g of [...groups, accessoryGroup])
+      for (const choice of Object.keys(g.choices)) {
+        const look = { ...defaultLook(), extra: 'none', [g.id]: choice }
+        const hair = g.id === 'hair' || g.id === 'extra'
+        const braid = g.id === 'hair' && look.hair === 'breeze'
+        const tails = look.hair === 'twintails' || look.hair === 'ponytail'
+        camera.orthographicSize = braid ? 0.873 : tails ? 0.846 : choice === 'hat' ? 0.781 : hair ? 0.703 : 0.514
+        let face
+        const model = lib.spawn(root, 'option', (p) => {
+          face = makeFace(engine, p, look)
+          if (choice === 'hat') sunHat(p)
+        })
+        if (braid) model.transform.setPosition(0, 0.293, 0)
+        model.transform.setRotation(0, hair ? 9 : g.id === 'nose' ? 23 : 0, 0)
+        engine.update()
+        images[g.id + '-' + choice] = canvas.toDataURL('image/webp', 0.94).split(',')[1]
+        lib.release(model)
+        face.dispose()
+      }
+  if (selection === 'face') {
+    engine.destroy()
+    return images
+  }
+  camera.entity.transform.setPosition(0, 1.65, 3)
+  camera.entity.transform.lookAt(new Vector3(0, 0, 0))
+  for (const id of Object.keys(
+    selection === 'houses'
+      ? oriental
+      : { ...oriental, ...handmade, ...plants, ...garden, ...walls, ...furnitureNames },
+  )) {
+    let mid
+    const model = lib.spawn(root, 'option', (p) => {
+      const o = { id }
+      if (oriental[id]) gardenModel(p, id)
+      else if (handmade[id]) craftModel(p, id, true)
+      else if (furnitureNames[id]) furnitureModel(p, id)
+      else if (plants[id] || ['stump', 'mushroom', 'rocks'].includes(id)) nature(p, o)
+      else if (['plaster', 'screen', 'panel'].includes(id)) partition(p, id)
+      else outdoor(p, id)
+      const { min, max } = p.computeBounds()
+      camera.orthographicSize =
+        Math.max(
+          (max.y - min.y) * 0.923 + (max.z - min.z) * 0.441,
+          (max.x - min.x) * 0.953 + (max.z - min.z) * 0.316,
+        ) * 0.539
+      mid = (min.y + max.y) / 2
+    })
+    model.transform.setPosition(0, -mid, 0)
+    model.transform.setRotation(0, 23, 0)
+    engine.update()
+    images['object-' + id] = canvas.toDataURL('image/webp', 0.93).split(',')[1]
+    lib.release(model)
+  }
+  if (!selection)
+    for (const id of Object.keys(floors)) {
+      const ctx = canvas2d(128)
+      ctx.scale(128, 128)
+      tile(ctx, id)
+      images['object-' + id] = ctx.canvas.toDataURL('image/webp', 0.9).split(',')[1]
+    }
+  engine.destroy()
+  return images
+}

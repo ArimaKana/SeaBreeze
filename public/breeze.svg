@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 320" preserveAspectRatio="none">
+ <defs>
+  <linearGradient id="sky" x2="0" y2="1">
+   <stop stop-color="#67c5fa"/><stop offset=".69" stop-color="#c4f3fc"/><stop offset="1" stop-color="#e0f9fa"/>
+  </linearGradient>
+  <linearGradient id="puff" x2="0" y2="1">
+   <stop stop-color="#fffdf5"/><stop offset="1" stop-color="#edfbff" stop-opacity=".46"/>
+  </linearGradient>
+  <g id="bank">
+    <path fill="url(#puff)" d="M0 66Q4 42 37 46Q51 9 92 25C118 -17 174 -3 185 25Q222 14 230 46Q272 42 278 65Q162 73 0 66"/>
+    <path fill="#fff" opacity=".7" d="M40 82Q78 75 132 80T220 80Q217 87 104 85Z"/>
+  </g>
+ </defs>
+ <path fill="url(#sky)" d="M0 0h1440v320H0z"/>
+ <g opacity=".94">
+  <use href="#bank" transform="translate(-95 55) scale(1.16 1)"/>
+  <use href="#bank" transform="translate(255 25) scale(.52 .5)"/>
+  <use href="#bank" transform="translate(603 80) scale(.82 .65)"/>
+  <use href="#bank" transform="translate(892 28) scale(.95 .75)"/>
+  <use href="#bank" transform="translate(1265 72) scale(.8)"/>
+ </g>
+</svg>

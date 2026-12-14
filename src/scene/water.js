@@ -1,0 +1,314 @@
+import { Vector2, BaseMaterial, MeshRenderer, RenderFace, Shader } from '@galacean/engine'
+import { rand, isTree } from '../game/catalog.js'
+import { canvas2d } from './shapes.js'
+import { createCanvasTexture } from './geometry.js'
+import { borderPath } from './ground.js'
+
+// Reuse the bending terrain and ocean meshes, so wave highlights track the
+// banks at every zoom and elevation. Only the clock uniform changes each frame.
+const vertex = `
+  attribute vec3 POSITION;
+  uniform mat4 renderer_MVPMat;
+  uniform float u_tide;
+  varying vec2 v_world;
+  varying float v_depth;
+  void main(){
+    vec3 local=POSITION;
+    v_world=local.xz;
+    local.y += .018 + .008*sin(3.7*local.z+2.7*u_tide+local.x) + .004*sin(5.1*local.x-u_tide);
+    gl_Position=renderer_MVPMat*vec4(local,1.);
+    v_depth=gl_Position.w;
+  }
+`
+const fragment = `
+  uniform sampler2D u_shore;
+  uniform sampler2D u_reflect;
+  uniform vec2 u_sky;
+  uniform sampler2D u_bed;
+  uniform sampler2D u_caustics;
+  uniform float u_size;
+  uniform float u_tide;
+  uniform float u_ocean;
+  uniform float u_fade;
+  varying vec2 v_world;
+  varying float v_depth;
+
+  void main(){
+    vec2 p=v_world;
+    float t=u_tide;
+    vec2 uv=(p+.5)/u_size;
+    vec2 mapUV=vec2(uv.x,1.-uv.y);
+    vec3 shore=texture2D(u_shore,mapUV).rgb;
+    float edge=shore.r;
+    // Signed distance to the same rounded coastline on both meshes.
+    vec2 d=abs(p+.5-.5*u_size)-.5*u_size+.66;
+    float coast=length(max(d,0.))+min(max(d.x,d.y),0.)-.66;
+    if(u_ocean<.5 && edge<.02 && (shore.b<.01||coast<-.71))discard;
+    float sea=max(u_ocean,shore.b*smoothstep(-1.8,0.,coast));
+    float deep=mix(edge,smoothstep(.0,3.2,coast),sea);
+
+    // Sand at a flat outside edge gets a shallow wash without a foam line.
+    // Use the same coordinates either side of the join between the two meshes.
+    float tide=.29+.127*sin(t*1.38+sin((p.x+p.y)*.92))+.059*cos((p.x+p.y)*2.37+t*.42);
+    float beach=shore.g*(1.-smoothstep(-.32,0.,coast));
+    deep=mix(deep,0.,beach);
+    // Refract the pebble bed separately from the surface reflection. The
+    // crossing light patterns travel at different depths and wave speeds.
+    vec2 drift=vec2(.062,.142)*t;
+    vec2 q=p-drift;
+    vec2 wave=vec2(sin(3.5*q.y+t+sin(3.1*p.x-t))+.55*cos(6.7*p.x+t),
+                   cos(3.7*q.x-1.4*t)+.63*sin(5.1*q.y+.76*t));
+    vec2 bend=p+.058*wave;
+    vec3 bed=texture2D(u_bed,(p+.033*wave*(1.+deep))/6.).rgb;
+    float a=texture2D(u_caustics,(bend-.38*drift)/4.6).r;
+    float b=texture2D(u_caustics,(bend.yx+.33*drift)/3.6).r;
+    float focus=pow(.62*a+.55*b,2.);
+    // Still pools have a rich jade bed. Their quiet middle reflects the
+    // sky, with a darker, wind-broken image of the upstream bank.
+    vec2 ripple=vec2(wave.x*.027,wave.y*.011+sin(p.y*27.+t)*.012)/u_size;
+    float bank=texture2D(u_shore,mapUV+vec2(.46,.22)/u_size+ripple).r;
+    float occlusion=texture2D(u_reflect,mapUV+ripple*1.75).r;
+    float horizon=texture2D(u_shore,mapUV+vec2(-.1,.83)/u_size+ripple*2.).r*(1.-sea);
+    float shadow=(1.-smoothstep(.0,.25,bank))*.51+occlusion*.56;
+    shadow+=.21*(1.-smoothstep(.0,.12,edge));
+    shadow=clamp(shadow,0.,.85)*(1.-sea);
+    float sunset=u_sky.y;
+    float day=u_sky.x;
+    vec3 wade=mix(vec3(.024,.517,.31),vec3(.22,.785,.678),sea);
+    vec3 jade=mix(vec3(.004,.263,.242),vec3(.012,.398,.615),sea);
+    vec3 water=mix(wade,jade,smoothstep(.0,1.,deep));
+    water+=(bed-vec3(.77,.84,.72))*(.298-.174*deep);
+    water+=vec3(.005,.037,.036)*wave.x*.42+vec3(.061,.132,.127)*focus*(1.-deep*.6);
+    float sky=(.062+.24*(1.-horizon)+.046*wave.y)*(1.-shadow);
+    water=mix(water,vec3(.028,.433,.686),sky);
+    water=mix(water,vec3(.002,.133,.18),shadow);
+    float swell=.5+.5*sin(p.y*8.+wave.x*1.2+t);
+    // Let refracted colour and the bed carry the motion, including at shore.
+    water+=vec3(.002,.017,.013)*(swell-.5);
+    float wet=smoothstep(-tide-.147,-tide+.042,coast);
+    float pool=smoothstep(-tide,0.,coast);
+    vec3 shallows=mix(vec3(.872,.548,.262),vec3(.683,.798,.517),wet);
+    shallows=mix(shallows,vec3(.188,.737,.727)+.063*focus,pool);
+    water=mix(water,shallows,beach);
+    water=mix(water,vec3(.91,.433,.256),sunset*(.08+.15*swell+.24*sky)*(1.-shadow));
+    water=mix(water*vec3(.205,.251,.356)+vec3(.005,.021,.073),water,day);
+    float visibility=1.-smoothstep(u_fade*.65,u_fade,v_depth);
+    float coverage=max(smoothstep(.02,.055,edge),shore.b*smoothstep(-tide-.223,-tide+.045,coast));
+    float alpha=mix(coverage,1.,u_ocean)*visibility;
+    gl_FragColor=vec4(water,alpha*mix(.963,1.,sea));
+  }
+`
+// Periodic distance to the boundary of sunlit ripples, baked once. Sampling
+// a small texture keeps the moving refraction inexpensive on touch devices.
+function caustics() {
+  const ctx = canvas2d(256),
+    pixels = ctx.createImageData(256, 256),
+    random = rand(318)
+  const count = 7
+  const sites = Array.from({ length: count * count }, () => [0.14 + random() * 0.72, 0.14 + random() * 0.72])
+  for (let z = 0; z < 256; z++)
+    for (let x = 0; x < 256; x++) {
+      const u = (x * count) / 256,
+        v = (z * count) / 256
+      let first = 10,
+        second = 10
+      for (let i = Math.floor(u) - 1; i <= Math.floor(u) + 1; i++)
+        for (let j = Math.floor(v) - 1; j <= Math.floor(v) + 1; j++) {
+          const site = sites[((i + count) % count) + count * ((j + count) % count)]
+          const d = (i + site[0] - u) ** 2 + (j + site[1] - v) ** 2
+          if (d < first) {
+            second = first
+            first = d
+          } else if (d < second) second = d
+        }
+      const d = Math.sqrt(second) - Math.sqrt(first)
+      const index = 4 * (z * 256 + x)
+      pixels.data[index] = 255 * Math.exp(-5 * d)
+      pixels.data[index + 3] = 255
+    }
+  ctx.putImageData(pixels, 0, 0)
+  return ctx.canvas
+}
+function streamBed() {
+  const ctx = canvas2d(512),
+    r = rand(4441)
+  ctx.fillStyle = '#c4d6b8'
+  ctx.fillRect(0, 0, 512, 512)
+  for (let i = 0; i < 1250; i++) {
+    const x = r() * 512,
+      y = r() * 512,
+      size = i < 126 ? 3 + r() * 8 : 0.7 + r() * 1.4
+    if (x < size || y < size || 512 - x < size || 512 - y < size * 1.2) continue
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.rotate(r() * 1.68 - 0.84)
+    const stone = (dy, scale, color) => {
+      ctx.fillStyle = color
+      ctx.beginPath()
+      ctx.ellipse(0, dy * size, size * scale, size * 0.67 * scale, 0, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    stone(0.24, 1, '#698e88')
+    stone(0, 1, ['#a5b7a2', '#dfe5c7', '#90b2ab', '#92bab5'][i % 4])
+    stone(-0.24, 0.55, '#ffffe957')
+    ctx.restore()
+  }
+  return ctx.canvas
+}
+
+function reflection(ctx, a) {
+  const scale = ctx.canvas.width / a.w
+  ctx.setTransform(scale, 0, 0, scale, 0, 0)
+  ctx.fillStyle = '#000'
+  ctx.fillRect(0, 0, a.w, a.h)
+  for (const o of Object.values(a.items)) {
+    const x = o.x + 0.5,
+      z = o.z + 0.5
+    if (o.id === 'bridge') {
+      ctx.fillStyle = '#c8c8c8'
+      ctx.fillRect(x - 0.61, z - 0.47, 1.16, 1.31)
+    } else if ((isTree(o) && !o.ready) || o.id === 'bush' || o.id === 'hydrangea') {
+      const tree = isTree(o),
+        r = tree ? 1.46 : 0.72
+      ctx.save()
+      ctx.translate(x - r * 0.34, z + r * 1.2)
+      ctx.scale(1, 1.25)
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r)
+      g.addColorStop(0, '#ffffffea')
+      g.addColorStop(0.72, '#c0c0c0b0')
+      g.addColorStop(1, '#ffffff00')
+      ctx.fillStyle = g
+      ctx.fillRect(-r, -r, 2 * r, 2 * r)
+      ctx.restore()
+    }
+  }
+}
+function shoreline(ctx, a) {
+  const px = ctx.canvas.width / a.w
+  ctx.setTransform(px, 0, 0, px, 0, 0)
+  ctx.clearRect(0, 0, a.w, a.h)
+  ctx.save()
+  // R is depth, G is beach, B is the area the tide can cover. Keep the
+  // original path alpha while shading so strokes never build up on dry land.
+  const { path, edge } = borderPath(a, 'water')
+  ctx.fillStyle = '#f00'
+  ctx.fill(path)
+  ctx.globalCompositeOperation = 'source-atop'
+  ctx.lineJoin = ctx.lineCap = 'round'
+  for (let i = 28; i >= 0; i--) {
+    const shade = Math.round((255 * i) / 28)
+    ctx.strokeStyle = 'rgb(' + shade + ',0,0)'
+    ctx.lineWidth = 0.19 + i * 0.077
+    ctx.stroke(edge)
+  }
+  ctx.globalCompositeOperation = 'destination-over'
+  ctx.fillStyle = '#0f0'
+  const tidal = new Path2D()
+  for (let z = 0; z < a.h; z++)
+    for (let x = 0; x < a.w; x++) {
+      const i = z * a.w + x
+      const rim = Math.min(x, z, a.w - 1 - x, a.h - 1 - z)
+      if (rim > 1 || a.heights[i] !== 0) continue
+      if (rim === 0 && a.ground[i] === 'sand') ctx.fillRect(x, z, 1, 1)
+      else if (a.ground[i] !== 'water') continue
+      tidal.rect(x, z, 1, 1)
+    }
+  ctx.fillStyle = '#000'
+  ctx.fillRect(0, 0, a.w, a.h)
+  // Add only blue, leaving the curved depth and sand contours intact.
+  ctx.globalCompositeOperation = 'lighter'
+  ctx.fillStyle = '#00f'
+  ctx.fill(tidal)
+  ctx.restore()
+}
+export function flowingWater(engine, parent, ocean, size) {
+  const name = 'pomelo-flow'
+  const program = Shader.find(name) || Shader.create(name, vertex, fragment)
+  const ctx = canvas2d(size * 24)
+  const shade = canvas2d(size * 12)
+  const reflectionMap = createCanvasTexture(engine, shade.canvas, { mipmap: false, isSRGB: false })
+  const sky = new Vector2()
+  const mask = createCanvasTexture(engine, ctx.canvas, { mipmap: false, isSRGB: false })
+  const opts = { repeat: true, isSRGB: false }
+  const bed = createCanvasTexture(engine, streamBed(), opts)
+  const refraction = createCanvasTexture(engine, caustics(), opts)
+  const layers = [0, 1].map((sea) => {
+    const material = new BaseMaterial(engine, program)
+    material.isTransparent = true
+    material.renderFace = RenderFace.Double
+    const data = material.shaderData
+    data.setTexture('u_shore', mask)
+    data.setTexture('u_reflect', reflectionMap)
+    data.setTexture('u_bed', bed)
+    data.setTexture('u_caustics', refraction)
+    data.setFloat('u_size', size)
+    data.setFloat('u_ocean', sea)
+    const renderer = parent.createChild(sea ? 'Surf' : 'Currents').addComponent(MeshRenderer)
+    renderer.setMaterial(material)
+    renderer.castShadows = renderer.receiveShadows = false
+    return { renderer, data }
+  })
+  let last = -1
+  return function animate(plane, area, time, revision, far, light) {
+    if (last !== revision) {
+      last = revision
+      shoreline(ctx, area)
+      reflection(shade, area)
+      reflectionMap.setImageSource(shade.canvas, 0, true)
+      mask.setImageSource(ctx.canvas, 0, true)
+    }
+    if (layers[0].renderer.mesh !== plane.mesh) layers[0].renderer.mesh = plane.mesh
+    if (layers[1].renderer.mesh !== ocean.mesh) layers[1].renderer.mesh = ocean.mesh
+    for (const { data } of layers) {
+      data.setVector2('u_sky', sky.set(light.day, light.sunset))
+      data.setFloat('u_tide', time % 1024)
+      data.setFloat('u_fade', far)
+    }
+  }
+}
+export function cascadeMaterial(engine) {
+  const name = 'pomelo-falls'
+  const shader =
+    Shader.find(name) ||
+    Shader.create(
+      name,
+      `
+    attribute vec3 POSITION;
+    attribute vec2 TEXCOORD_0;
+    uniform mat4 renderer_MVPMat;
+    varying vec2 v_uv;
+    varying vec2 v_xz;
+    varying float v_depth;
+    void main(){
+      gl_Position=renderer_MVPMat*vec4(POSITION,1.);
+      v_depth=gl_Position.w;
+      v_uv=TEXCOORD_0;
+      v_xz=POSITION.xz;
+    }
+  `,
+      `
+    uniform float u_tide;
+    uniform vec4 scene_FogColor;
+    uniform float u_day;
+    uniform float u_fade;
+    varying vec2 v_uv;
+    varying vec2 v_xz;
+    varying float v_depth;
+    void main(){
+      float x=v_xz.x+v_xz.y;
+      float y=v_uv.y;
+      float t=u_tide;
+      float stream=.5+.5*sin(29.*x+sin(6.2*y+3.*t)*.36+sin(19.*x));
+      float spark=.5+.5*cos(12.*y+9.*t+sin(41.*x));
+      float chop=.084+.045*sin(18.*x-t*5.)+.04*sin(x*29.+t*3.);
+      float foam=1.-smoothstep(chop,chop+.06,y)+smoothstep(.91,1.,y)*.65;
+      vec3 col=mix(vec3(.018,.39,.44),vec3(.17,.693,.655),stream);
+      col=mix(col,vec3(.91,1.,1.),clamp(foam+spark*pow(stream,4.)*.76,0.,1.));
+      col*=mix(vec3(.26,.41,.64),vec3(1.),u_day);
+      gl_FragColor=vec4(mix(col,scene_FogColor.rgb,smoothstep(u_fade*.68,u_fade,v_depth)),1.);
+    }`,
+    )
+  const mat = new BaseMaterial(engine, shader)
+  mat.renderFace = RenderFace.Double
+  return mat
+}
