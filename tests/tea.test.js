@@ -319,6 +319,48 @@ test('a tea corner opens the panel, swaps tea and treats on the table, blocks de
   assert(!itemAt(s.island, 11, 11))
 })
 
+test('the tea entry finds the nearest table, guides an empty area and jumps to furniture placement', () => {
+  const g = setup()
+  const s = g.s
+  clear(s, 8, 8, 20, 20)
+  // Nothing to sit at yet: the entry still opens and explains what is missing.
+  assert(g.openTea())
+  assert.equal(g.ui.panel, 'party')
+  assert.equal(g.ui.partyRef, null)
+  assert.equal(g.partySetup(), null)
+  g.panel()
+
+  const far = put(s.island, 'teaTable', 18, 18)
+  const near = put(s.island, 'teaTable', 12, 12)
+  Object.assign(s.player, { x: 12, z: 14 })
+  assert(g.openTea())
+  assert.deepEqual(g.ui.partyRef, { area: 'island', x: 12, z: 12 })
+  assert.equal(g.ui.partyTab, '茶席')
+  assert.equal(g.partySetup().table, near)
+  assert.notEqual(g.partySetup().table, far)
+  g.panel()
+
+  // A stove opens the tea page and uses the nearest table instead of a blank panel.
+  put(s.island, 'teaStove', 11, 12)
+  Object.assign(s.player, { x: 11, z: 13 })
+  g.action({ x: 11, z: 12 })
+  assert.equal(g.ui.panel, 'party')
+  assert.equal(g.ui.partyTab, '茶点')
+  assert.equal(g.partySetup().table, near)
+  g.panel()
+
+  // The guide's buttons enter build mode with the right furniture preselected.
+  assert(g.buildTea())
+  assert.equal(g.ui.mode, 'build')
+  assert.equal(g.ui.tab, '家具')
+  assert.equal(g.ui.theme, '听雨茶寮')
+  assert.equal(g.ui.pick, 'teaTable')
+  g.finish()
+  assert(g.buildTea('cushion'))
+  assert.equal(g.ui.pick, 'cushion')
+  g.finish()
+})
+
 test('wishes are served once each, favorites add extra mood and heat, and the session ends on time or when everyone is happy', () => {
   const g = setup()
   const s = g.s

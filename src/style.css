@@ -608,6 +608,15 @@ kbd {
     top: 24%;
   }
 }
+@media (max-width: 540px) {
+  .quick {
+    gap: 0.55em;
+  }
+  .quick .cream {
+    width: 3.5em;
+    height: 3.5em;
+  }
+}
 @media (max-width: 520px) {
   .play.in-toy .quick {
     gap: 0.5em;

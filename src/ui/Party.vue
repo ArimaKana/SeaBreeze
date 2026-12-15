@@ -1,6 +1,18 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { Check, X, Coffee, Cookie, Flame, Heart, Users, Megaphone } from 'lucide-vue-next'
+import {
+  Check,
+  X,
+  Coffee,
+  Cookie,
+  Flame,
+  Heart,
+  Users,
+  Megaphone,
+  BookOpen,
+  Construction,
+  Armchair,
+} from 'lucide-vue-next'
 import {
   TEAS,
   TREATS,
@@ -82,6 +94,7 @@ function start() {
         {{ tab }}
         <small v-if="tab === '邀请'">{{ ui.partyGuests.length }}/4</small>
       </button>
+      <button class="journal-link" @click="game.openJournal('茶会')"><BookOpen />茶会手账</button>
     </div>
     <div class="paper" :key="ui.partyTab">
       <p class="report" v-if="report">{{ report }}</p>
@@ -100,6 +113,9 @@ function start() {
         <div class="seat-line">
           <b><Users />{{ setup.seats.length }} 个座位</b>
           <span>{{ setup.seats.length ? '茶桌 2.5 格内的椅子、坐垫和长凳都能入座' : '在茶桌 2.5 格内摆上座椅或坐垫吧' }}</span>
+          <button v-if="setup.seats.length < 2" class="pill" @click="game.buildTea('cushion')">
+            <Armchair />去摆座椅
+          </button>
         </div>
         <div class="comfort">
           <div class="score">
@@ -255,6 +271,21 @@ function start() {
       <button class="pill primary" :disabled="!!setup.error" @click="start">开始茶会</button>
     </footer>
   </div>
+  <div class="party empty" v-else>
+    <div class="empty-card">
+      <span class="empty-icon"><Coffee /></span>
+      <h3>先摆一张茶桌吧</h3>
+      <p>
+        当前区域还没有茶桌。在「建造 → 家具 → 听雨茶寮」摆一张矮茶桌，再在茶桌 2.5
+        格内放上椅子、坐垫、圆凳或长凳，就能在这里举办茶会。
+      </p>
+      <div class="empty-acts">
+        <button class="pill primary" @click="game.buildTea()"><Construction />去摆放矮茶桌</button>
+        <button class="pill" @click="game.openJournal('茶会')"><BookOpen />打开茶会手账</button>
+      </div>
+      <small>摆好茶桌后，点右上角「茶会」或按 T 就能直接回来。</small>
+    </div>
+  </div>
 </template>
 <style scoped>
 .party {
@@ -269,6 +300,7 @@ function start() {
 .tabs {
   gap: 0.45em;
   padding-bottom: 0.9em;
+  flex-wrap: wrap;
 }
 .tabs button {
   padding: 0.56em 1.05em;
@@ -277,6 +309,23 @@ function start() {
   font-size: 0.78em;
   margin-left: 0.2em;
   opacity: 0.75;
+}
+.tabs .journal-link {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  padding: 0.48em 0.85em;
+  border-radius: 2em;
+  background: #fff5dc;
+  color: #96622c;
+  font-size: 0.82em;
+  box-shadow: inset 0 0 0 2px #f0e3c2;
+  white-space: nowrap;
+}
+.tabs .journal-link svg {
+  width: 1.1em;
+  height: 1.1em;
 }
 .paper {
   flex: 1;
@@ -357,10 +406,24 @@ function start() {
 .seat-line {
   display: flex;
   align-items: baseline;
-  gap: 0.6em;
+  flex-wrap: wrap;
+  gap: 0.35em 0.6em;
   margin: 0.8em 0 0.5em;
   font-size: 0.9em;
   color: #936b49;
+}
+.seat-line .pill {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
+  padding: 0.35em 0.75em;
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+.seat-line .pill svg {
+  width: 1.05em;
+  height: 1.05em;
 }
 .seat-line b {
   display: flex;
@@ -679,6 +742,67 @@ function start() {
   box-shadow: none;
   color: #9e8769;
   background: #f2ebda;
+}
+.party.empty {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+}
+.empty-card {
+  max-width: 25em;
+  display: grid;
+  justify-items: center;
+  gap: 0.75em;
+  padding: 1.35em 1.25em 1.15em;
+  border-radius: 1.6em;
+  background: #fff9e9;
+  box-shadow: inset 0 0 0 2px #f0e3c2;
+  text-align: center;
+}
+.empty-icon {
+  display: grid;
+  place-items: center;
+  width: 3.4em;
+  height: 3.4em;
+  border-radius: 50%;
+  background: #e8f5e1;
+  color: #2f8e6f;
+}
+.empty-icon svg {
+  width: 1.9em;
+  height: 1.9em;
+}
+.empty-card h3 {
+  margin: 0;
+  font-size: 1.12em;
+  color: #3c8366;
+}
+.empty-card p {
+  margin: 0;
+  font-size: 0.88em;
+  line-height: 1.6;
+  color: #936b49;
+  font-weight: 600;
+}
+.empty-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5em;
+}
+.empty-acts .pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+}
+.empty-acts .pill svg {
+  width: 1.15em;
+  height: 1.15em;
+}
+.empty-card small {
+  font-size: 0.78em;
+  color: #a08b6a;
+  font-weight: 600;
 }
 @media (max-height: 490px), (max-width: 720px) {
   .tabs {

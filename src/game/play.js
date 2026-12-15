@@ -45,6 +45,7 @@ import {
   cell,
   round,
   dist,
+  center,
   inside,
   clamp,
 } from './catalog.js'
@@ -1187,9 +1188,43 @@ export function createGame(s, storage) {
       error: canStartParty(s, table, ui.partyGuests),
     }
   }
+  // The tea entry opens the nearest tea table in the current area, so it works
+  // without hunting for the table in the scene first.
+  function nearestTeaTable(area = areaOf(s)) {
+    let best = null,
+      near = Infinity
+    for (const o of Object.values(area?.items || {})) {
+      if (!isTeaTable(o.id)) continue
+      const c = center(o)
+      const d = Math.hypot(c.x - s.player.x, c.z - s.player.z)
+      if (d < near) {
+        near = d
+        best = o
+      }
+    }
+    return best
+  }
+  function openTea() {
+    if (ui.party || ui.crossing) return false
+    const table = nearestTeaTable()
+    ui.partyRef = table ? { area: areaKey(s), x: table.x, z: table.z } : null
+    ui.partyGuests = []
+    ui.partyTab = '茶席'
+    panel('party')
+    return true
+  }
+  function buildTea(pick = 'teaTable') {
+    if (ui.party || ui.crossing) return false
+    build()
+    theme('听雨茶寮')
+    tab('家具')
+    if (choices()[pick]) ui.pick = pick
+    return true
+  }
   function openParty(o) {
     if (!o || ui.party) return false
-    ui.partyRef = { area: areaKey(s), x: o.x, z: o.z }
+    const table = isTeaTable(o.id) ? o : nearestTeaTable()
+    ui.partyRef = table ? { area: areaKey(s), x: table.x, z: table.z } : null
     ui.partyGuests = []
     ui.partyTab = isStove(o.id) ? '茶点' : '茶席'
     panel('party')
@@ -2112,6 +2147,7 @@ export function createGame(s, storage) {
     else if (k === 'KeyC' && !e.ctrlKey) panel('wardrobe')
     else if (k === 'KeyF' && !e.ctrlKey) furnish()
     else if (k === 'KeyH') panel('home')
+    else if (k === 'KeyT') openTea()
     else if (k === 'KeyV') toggleView()
   }
   return {
@@ -2129,6 +2165,8 @@ export function createGame(s, storage) {
     freeHousing,
     partyTable,
     partySetup,
+    openTea,
+    buildTea,
     openParty,
     brew,
     placeTea,
