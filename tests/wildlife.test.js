@@ -21,7 +21,8 @@ import {
   round,
   dist,
 } from '../src/game/catalog.js'
-import { spawnInsects, stepInsects, spawnAnimals, stepAnimals, isNight, bugFlies } from '../src/game/wildlife.js'
+import { spawnInsects, stepInsects, spawnAnimals, stepAnimals, isNight, bugFlies, reachOf, ledgeLift } from '../src/game/wildlife.js'
+import { levelAt } from '../src/game/landform.js'
 import { catchFish, FRIEND, price } from '../src/game/journal.js'
 import { defaultLook } from '../src/game/look.js'
 
@@ -339,4 +340,189 @@ test('tapping an animal walks over on tiptoe and greets it on arrival', () => {
   assert.equal(g.ui.go, null)
   assert(s.journal.friends[cat.id] >= 1)
   assert.equal(s.journal.total.pet >= 1, true)
+})
+
+// Every tile an animal's body reaches into, by the same circle the game uses.
+function bodyTiles(a) {
+  const r = reachOf(a)
+  const list = []
+  for (let cx = round(a.x - r); cx <= round(a.x + r); cx++)
+    for (let cz = round(a.z - r); cz <= round(a.z + r); cz++) {
+      const dx = Math.max(0, Math.abs(a.x - cx) - 0.5),
+        dz = Math.max(0, Math.abs(a.z - cz) - 0.5)
+      if (Math.hypot(dx, dz) < r - 1e-6) list.push([cx, cz])
+    }
+  return list
+}
+function assertClear(s, a) {
+  for (const [cx, cz] of bodyTiles(a))
+    assert(walkable(s, cx, cz), `${a.id} pokes into ${cx},${cz} from ${a.x.toFixed(2)},${a.z.toFixed(2)}`)
+}
+function assertOnOneLevel(s, a) {
+  const level = levelAt(s.island, a.x, a.z)
+  for (const [cx, cz] of bodyTiles(a))
+    assert.equal(levelAt(s.island, cx, cz), level, `${a.id} overhangs a ledge at ${cx},${cz}`)
+}
+function lcg(seed) {
+  return () => {
+    seed = (Math.imul(1664525, seed) + 1013904223) | 0
+    return (seed >>> 0) / 4294967296
+  }
+}
+
+test('an animal keeps its whole body out of furniture, fences and water', () => {
+  const s = freshWorld()
+  const dog = spawnAnimals(s).find((a) => a.kind === 'dog')
+  clear(s, 5, 5, 17, 17)
+  put(s.island, 'table', 9, 9, 0)
+  put(s.island, 'fence', 11, 9)
+  put(s.island, 'rocks', 9, 12)
+  put(s.island, 'bench', 12, 11, 0)
+  for (const x of [6, 7, 8]) s.island.ground[13 * s.island.w + x] = 'water'
+  Object.assign(dog, { x: 9, z: 10, home: { x: 9, z: 10 } })
+  const random = lcg(11)
+  let moved = 0
+  // The player strolls a loop that drags the dog past every obstacle in turn.
+  for (let i = 0; i < 1200; i++) {
+    const t = i * 0.05
+    const walker = { x: 10 + Math.sin(t * 0.8) * 3.4, z: 10 + Math.cos(t * 0.6) * 2.8 }
+    const before = { x: dog.x, z: dog.z }
+    stepAnimals([dog], 0.05, s, walker, false, random)
+    moved += dist(dog, before)
+    assertClear(s, dog)
+  }
+  assert(moved > 8, 'the dog barely moved: ' + moved)
+})
+
+test('an animal that something was built on walks out to open ground', () => {
+  const s = freshWorld()
+  const dog = spawnAnimals(s).find((a) => a.kind === 'dog')
+  clear(s, 5, 5, 17, 17)
+  Object.assign(dog, { x: 9, z: 10, home: { x: 9, z: 10 } })
+  put(s.island, 'table', 9, 10, 0)
+  for (let i = 0; i < 120; i++) stepAnimals([dog], 0.05, s, { x: 16, z: 16 }, false, () => 0.5)
+  assertClear(s, dog)
+  assert(walkable(s, round(dog.x), round(dog.z)))
+  assert(dist(dog, { x: 9, z: 10 }) >= 0.5 + reachOf(dog) - 1e-6)
+})
+
+test('animals step aside for the player instead of being walked through', () => {
+  const s = freshWorld()
+  const rabbit = spawnAnimals(s).find((a) => a.kind === 'rabbit')
+  clear(s, 5, 5, 17, 17)
+  const spot = { x: 9, z: 10 }
+  Object.assign(rabbit, { ...spot, home: { ...spot }, goal: null, wait: 99 })
+  const walker = { x: 12, z: 10 }
+  let aside = 0
+  for (let i = 0; i < 40; i++) {
+    walker.x -= 0.1
+    stepAnimals([rabbit], 0.05, s, walker, false, () => 0.5)
+    assert(
+      dist(rabbit, walker) >= reachOf(rabbit) + 0.3 - 1e-6,
+      `the rabbit overlaps the player at ${dist(rabbit, walker)}`,
+    )
+    assertClear(s, rabbit)
+    aside = Math.max(aside, dist(rabbit, spot))
+  }
+  assert(aside > 1, 'the rabbit never stepped aside: ' + aside)
+})
+
+test('two animals heading for each other stop short instead of walking through', () => {
+  const s = freshWorld()
+  const [a, b] = spawnAnimals(s).filter((x) => x.kind === 'dog')
+  clear(s, 5, 5, 17, 17)
+  Object.assign(a, { x: 8, z: 10, home: { x: 8, z: 10 }, goal: { x: 13, z: 10 }, wait: 9 })
+  Object.assign(b, { x: 13, z: 10, home: { x: 13, z: 10 }, goal: { x: 8, z: 10 }, wait: 9 })
+  for (let i = 0; i < 60; i++) {
+    stepAnimals([a, b], 0.05, s, { x: 16, z: 16 }, false, () => 0.5)
+    assert(dist(a, b) >= 0.8 - 1e-6, `the dogs overlap at ${dist(a, b)}`)
+  }
+})
+
+test('a peacock folds its train near furniture and near the player, and spreads it in the open', () => {
+  const s = freshWorld()
+  const peacock = spawnAnimals(s).find((a) => a.kind === 'peacock')
+  clear(s, 5, 5, 17, 17)
+  Object.assign(peacock, { x: 7, z: 6, home: { x: 7, z: 6 }, goal: null, wait: 99 })
+  const far = { x: 16, z: 16 }
+  stepAnimals([peacock], 0.05, s, far, false, () => 0.5)
+  assert.equal(peacock.tight, false)
+  put(s.island, 'table', 8, 6, 0)
+  stepAnimals([peacock], 0.05, s, far, false, () => 0.5)
+  assert.equal(peacock.tight, true)
+  delete s.island.items[key(8, 6)]
+  stepAnimals([peacock], 0.05, s, far, false, () => 0.5)
+  assert.equal(peacock.tight, false)
+  stepAnimals([peacock], 0.05, s, { x: 7.9, z: 6 }, false, () => 0.5)
+  assert.equal(peacock.tight, true)
+  // Another animal close by is enough as well: the cat is nudged out of the
+  // fan, and the train is never left reaching into it.
+  const cat = spawnAnimals(s).find((a) => a.kind === 'cat')
+  Object.assign(cat, { x: 7, z: 14, home: { x: 7, z: 14 }, goal: null, wait: 99 })
+  stepAnimals([peacock, cat], 0.05, s, far, false, () => 0.5)
+  assert.equal(peacock.tight, false)
+  const fan = animalKinds.peacock.show + reachOf(cat)
+  cat.x = 7.8
+  cat.z = 6.4
+  for (let i = 0; i < 12; i++) {
+    stepAnimals([peacock, cat], 0.05, s, far, false, () => 0.5)
+    assert(dist(peacock, cat) >= fan - 1e-6 || peacock.tight, `the train reaches the cat at ${dist(peacock, cat)}`)
+  }
+  assert(dist(peacock, cat) >= fan - 1e-6, `the cat stayed in the train at ${dist(peacock, cat)}`)
+})
+
+test('animals cross a one-step terrace but never rest on its ledge', () => {
+  const s = freshWorld()
+  const dog = spawnAnimals(s).find((a) => a.kind === 'dog')
+  clear(s, 5, 5, 17, 17)
+  for (let z = 5; z <= 9; z++) for (let x = 5; x <= 17; x++) s.island.heights[z * s.island.w + x] = 1
+  const far = { x: 16, z: 16 }
+  // Straight up the step, then up at an angle, which takes a slide along it.
+  for (const [from, to] of [
+    [{ x: 9, z: 12 }, { x: 9, z: 7 }],
+    [{ x: 7, z: 13 }, { x: 11, z: 7 }],
+  ]) {
+    Object.assign(dog, { ...from, home: from, goal: to, wait: 99 })
+    let arrived = false
+    for (let i = 0; i < 200 && !arrived; i++) {
+      stepAnimals([dog], 0.05, s, far, false, () => 0.5)
+      if (!dog.moving) assertOnOneLevel(s, dog)
+      arrived = dist(dog, to) < 0.07
+    }
+    assert(arrived, `the dog stopped at ${dog.x.toFixed(2)},${dog.z.toFixed(2)}`)
+    assert.equal(levelAt(s.island, dog.x, dog.z), 1)
+  }
+  // A path along the foot of the terrace is refused while the body would hang
+  // over the ledge: the dog is pushed back onto its own tile first and only
+  // then walks past, a whole body clear of the wall.
+  Object.assign(dog, { x: 7, z: 9.8, home: { x: 7, z: 10 }, goal: { x: 13, z: 9.8 }, wait: 99 })
+  stepAnimals([dog], 0.05, s, far, false, () => 0.5)
+  assert(dog.x === 7 && dog.z >= 9.85 - 1e-6, `the dog stayed in the wall at ${dog.x.toFixed(2)},${dog.z.toFixed(2)}`)
+  // With its body clear of the wall the same walk is allowed, and it never
+  // hangs over the ledge on the way.
+  dog.goal = { x: 13, z: 9.8 }
+  for (let i = 0; i < 60; i++) {
+    stepAnimals([dog], 0.05, s, far, false, () => 0.5)
+    assertOnOneLevel(s, dog)
+  }
+  assert(dog.x > 11, `the dog never walked past the ledge: ${dog.x.toFixed(2)}`)
+})
+
+test('an animal stepping onto a terrace rises clear of the wall', () => {
+  const s = freshWorld()
+  const dog = spawnAnimals(s).find((a) => a.kind === 'dog')
+  clear(s, 5, 5, 17, 17)
+  for (let z = 5; z <= 9; z++) for (let x = 5; x <= 17; x++) s.island.heights[z * s.island.w + x] = 1
+  Object.assign(dog, { x: 9, z: 9.85 })
+  assert.equal(ledgeLift(dog, s.island), 0, 'a body-width from the wall it stands on the ground')
+  let last = 0
+  for (let i = 1; i <= 7; i++) {
+    dog.z = 9.85 - i * 0.05
+    const lift = ledgeLift(dog, s.island)
+    assert(lift >= last && lift <= 1, `the lift went backwards at ${dog.z.toFixed(2)}`)
+    last = lift
+  }
+  assert.equal(last, 1, 'the body is a whole step up by the time its centre reaches the wall')
+  dog.z = 9.45
+  assert.equal(ledgeLift(dog, s.island), 0, 'on the terrace it needs no lift')
 })

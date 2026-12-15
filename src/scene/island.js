@@ -30,7 +30,7 @@ import { wallMask, wallPath } from '../game/walls.js'
 import { landscape } from './ground.js'
 import { STEP, elevation, brushBounds } from '../game/landform.js'
 import { areaOf, ground, itemAt, entry } from '../game/world.js'
-import { bugFlies } from '../game/wildlife.js'
+import { bugFlies, ledgeLift } from '../game/wildlife.js'
 import {
   key,
   round,
@@ -754,13 +754,16 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       rig.entity.isActive = ((!s.inside && !build) || (seated && !build)) && visible(a.x, a.z)
       if (!rig.entity.isActive) return
       rig.tick(a, time, dt)
+      // Stepping onto a terrace lifts the body clear of the wall, the way the
+      // player lifts a foot, instead of letting it pass through the ledge.
+      const lift = seated ? 0 : STEP * smooth(0, 1, ledgeLift(a, s.island))
       place(
         curve,
         rig.entity,
         a.x,
         a.z,
         (a.angle * 180) / Math.PI,
-        seated ? seatLift(a.id) : 0,
+        (seated ? seatLift(a.id) : 0) + lift,
         seated ? Math.sin(time * 2.2 + i) * 2.4 : 0,
       )
     })

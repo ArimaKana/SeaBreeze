@@ -1,8 +1,9 @@
 // Insects and small animals that live outdoors. Pure game logic: the scene
 // only reads positions and draws whatever these lists contain.
-import { fauna, animalKinds, animalRoster, round, dist, inside, isTree, isPlant, passable } from './catalog.js'
+import { fauna, animalKinds, animalRoster, round, dist, inside, isTree, isPlant, passable, clamp } from './catalog.js'
 import { ground, itemAt } from './world.js'
 import { levelAt } from './landform.js'
+import { terraceLevel } from './terraces.js'
 
 export const isNight = (hour) => hour < 5 || hour >= 19.5
 // Wildlife stays on the island even while the player is indoors, where the
@@ -13,6 +14,45 @@ function open(s, x, z) {
   if (!inside(a, x, z) || inHouse(s, x, z)) return false
   const o = itemAt(a, x, z)
   return ground(a, x, z) === 'water' ? o?.id === 'bridge' : passable(o)
+}
+// Something an animal cannot walk through, as opposed to water it could
+// reach over: a peacock's train may hang out over a pond, not through a wall.
+const solid = (s, x, z) =>
+  inside(s.island, x, z) && (inHouse(s, x, z) || (ground(s.island, x, z) !== 'water' && !passable(itemAt(s.island, x, z))))
+
+// An animal is a body, not a point: its nose and tail reach as far as `reach`
+// from where it stands. It only moves where that whole circle stays on tiles
+// it can walk on, so no part of it pokes into furniture, a tree or the house.
+const BODY = 0.35
+const PLAYER = 0.3
+export const reachOf = (a) => animalKinds[a.kind]?.reach ?? BODY
+const shown = (a) => animalKinds[a.kind]?.show ?? reachOf(a)
+// Visit every tile whose square a circle of radius r at (x, z) reaches into,
+// with the distance from the centre to that square and whether the circle
+// only reaches it at a corner rather than along a face.
+function touches(x, z, r, visit) {
+  for (let cx = round(x - r); cx <= round(x + r); cx++)
+    for (let cz = round(z - r); cz <= round(z + r); cz++) {
+      const dx = Math.max(0, Math.abs(x - cx) - 0.5),
+        dz = Math.max(0, Math.abs(z - cz) - 0.5),
+        gap = Math.hypot(dx, dz)
+      if (gap < r) visit(cx, cz, gap, dx > 0 && dz > 0)
+    }
+}
+
+// How far an animal's body has pushed into a terrace above the ground it
+// stands on, from 0 to 1. Crossing a step necessarily carries the body over
+// the edge; the scene raises the model by this much so that it reads as a
+// hop up the ledge instead of a body passing through the wall.
+export function ledgeLift(a, island) {
+  const r = reachOf(a)
+  if (!r) return 0
+  const here = terraceLevel(island, a.x, a.z)
+  let depth = 0
+  touches(a.x, a.z, r, (cx, cz, gap) => {
+    if (levelAt(island, cx, cz) > here) depth = Math.max(depth, r - gap)
+  })
+  return Math.min(1, depth / (r * 0.5))
 }
 
 // How each kind of insect drifts around its home spot:
@@ -140,7 +180,7 @@ const REST_SPAN = 8
 const PLAYMATES = 2
 const KEEP = 1.55
 const KEEP_SLACK = 0.2
-function separate(s, list) {
+function separate(s, list, player) {
   // A few relaxation passes settle a whole crowd instead of only pairwise.
   for (let pass = 0; pass < 3; pass++) {
     let moved = false
@@ -148,14 +188,15 @@ function separate(s, list) {
       for (let j = i + 1; j < list.length; j++) {
         const a = list[i],
           b = list[j]
+        const gap = Math.max(GAP, shown(a) + shown(b))
         const dx = b.x - a.x,
           dz = b.z - a.z,
           d = Math.hypot(dx, dz)
-        if (d >= GAP) continue
+        if (d >= gap) continue
         const angle = d > 1e-4 ? Math.atan2(dz, dx) : (i * 3 + j) * 1.7
         const ux = Math.cos(angle),
           uz = Math.sin(angle),
-          push = (GAP - d) / 2
+          push = (gap - d) / 2
         const aX = a.x - ux * push,
           aZ = a.z - uz * push,
           bX = b.x + ux * push,
@@ -183,8 +224,82 @@ function separate(s, list) {
           moved = true
         }
       }
+    // The player never gives way, so an animal in their way steps aside.
+    if (player)
+      for (const a of list) {
+        const gap = reachOf(a) + PLAYER
+        const dx = a.x - player.x,
+          dz = a.z - player.z,
+          d = Math.hypot(dx, dz)
+        if (d >= gap) continue
+        const angle = d > 1e-4 ? Math.atan2(dz, dx) : 0
+        const nx = a.x + Math.cos(angle) * (gap - d),
+          nz = a.z + Math.sin(angle) * (gap - d)
+        if (free(s, a, nx, nz)) {
+          a.x = nx
+          a.z = nz
+          moved = true
+        } else if (free(s, a, nx, a.z)) {
+          a.x = nx
+          moved = true
+        } else if (free(s, a, a.x, nz)) {
+          a.z = nz
+          moved = true
+        }
+      }
     if (!moved) break
   }
+}
+// Whatever was built on top of an animal, or a ledge it stopped on, pushes it
+// back onto clear ground. Moving animals are left alone: stepping up or down a
+// terrace necessarily carries the body across the edge for a moment.
+function standClear(s, list, dt) {
+  for (const a of list) {
+    const r = reachOf(a)
+    let px = 0,
+      pz = 0
+    if (!open(s, round(a.x), round(a.z))) {
+      // Something was built right on top of it: head for the nearest open tile.
+      const spot = nearestOpen(s, a)
+      if (!spot) continue
+      const dx = spot.x - a.x,
+        dz = spot.z - a.z,
+        d = Math.hypot(dx, dz) || 1
+      px = dx / d
+      pz = dz / d
+    } else {
+      const level = levelAt(s.island, a.x, a.z)
+      touches(a.x, a.z, r, (cx, cz, gap) => {
+        const ledge = levelAt(s.island, cx, cz) !== level
+        if (open(s, cx, cz) && !(ledge && !a.moving)) return
+        const nx = a.x - clamp(a.x, cx - 0.5, cx + 0.5),
+          nz = a.z - clamp(a.z, cz - 0.5, cz + 0.5),
+          d = Math.hypot(nx, nz)
+        if (d > 1e-6) {
+          px += (nx / d) * (r - gap)
+          pz += (nz / d) * (r - gap)
+        }
+      })
+    }
+    const push = Math.hypot(px, pz)
+    if (push < 1e-4) continue
+    const step = Math.min(push, (animalKinds[a.kind]?.speed || 2) * dt)
+    a.x += (px / push) * step
+    a.z += (pz / push) * step
+    a.moving = true
+  }
+}
+// A peacock fans its train out only where nothing is close enough to be in it.
+function crowded(s, a, list, player) {
+  const show = animalKinds[a.kind]?.show
+  if (!show) return false
+  let tight = false
+  touches(a.x, a.z, show, (cx, cz) => {
+    if (solid(s, cx, cz)) tight = true
+  })
+  if (tight) return true
+  if (player && dist(a, player) < show + 0.5) return true
+  return list.some((b) => b !== a && dist(a, b) < show + reachOf(b) - 0.03)
 }
 function nearestOpen(s, p, taken = []) {
   const a = s.island
@@ -221,6 +336,8 @@ export function spawnAnimals(s) {
       rest: 0,
       fed: 0,
       greeted: 0,
+      // A peacock starts with its train folded and opens it once it has room.
+      tight: true,
     }
   })
 }
@@ -236,10 +353,29 @@ export function nearestAnimal(list, player, range = 2.1) {
   }
   return best
 }
-function free(s, a, x, z) {
-  x = round(x)
-  z = round(z)
-  return open(s, x, z) && Math.abs(levelAt(s.island, x, z) - levelAt(s.island, a.x, a.z)) <= 1
+// A spot is free when the whole body fits there: every tile the circle
+// reaches into is open ground, and none is more than one terrace from the
+// height the animal stands on. Stepping onto or off a terrace, or heading
+// for another height, carries the body over the edge, but only for as long
+// as the step heads straight at it: creeping along a ledge would leave the
+// body inside the wall for the whole walk. Anywhere else it may only step
+// away from a ledge, never rest against or along it.
+function free(s, a, x, z, ux = 0, uz = 0) {
+  const here = levelAt(s.island, a.x, a.z),
+    there = levelAt(s.island, x, z)
+  const crossing = there !== here || (!!a.goal && levelAt(s.island, a.goal.x, a.goal.z) !== here)
+  let ok = true
+  touches(x, z, reachOf(a), (cx, cz, gap, corner) => {
+    const level = levelAt(s.island, cx, cz)
+    if (!open(s, cx, cz) || Math.abs(level - here) > 1) ok = false
+    else if (level !== here && there === here) {
+      // How the step runs past the nearest point of that tile: the cosine of
+      // the angle between the step and the way out of the tile.
+      const along = (clamp(x, cx - 0.5, cx + 0.5) - x) * ux + (clamp(z, cz - 0.5, cz + 0.5) - z) * uz
+      if (crossing ? !corner && Math.abs(along) < 0.5 * gap : along >= 0) ok = false
+    }
+  })
+  return ok
 }
 function wander(s, a, random) {
   for (let i = 0; i < 8; i++) {
@@ -273,12 +409,24 @@ function leaveSpot(s, a, player, random) {
   }
   return flee(s, a, player)
 }
+// A step never carries an animal into the player or into another animal,
+// though it may always back away from one it is already touching.
+function room(a, list, player, x, z) {
+  const clear = (b, gap) => {
+    const now = dist({ x, z }, b)
+    return now >= gap - 1e-6 || now > dist(a, b)
+  }
+  if (player && !clear(player, reachOf(a) + PLAYER)) return false
+  return list.every((b) => b === a || clear(b, Math.max(GAP, shown(a) + shown(b))))
+}
 // `hurry` is true while the player is running. Shy animals run from that;
 // friendly ones come over to play for a moment, and anything that has been
 // greeted stays a little longer. When playtime ends an animal walks off and
 // the friendly group keeps away from the player for a rest.
 export function stepAnimals(list, dt, s, player, hurry, random = Math.random) {
   let playing = list.reduce((n, a) => n + (a.follow > 0 ? 1 : 0), 0)
+  // Nobody is standing on the island while the player is indoors.
+  const host = s.inside ? null : player
   for (const a of list) {
     const kind = animalKinds[a.kind]
     const d = dist(a, player)
@@ -325,20 +473,37 @@ export function stepAnimals(list, dt, s, player, hurry, random = Math.random) {
         a.wait = 1.2 + random() * 3.2
       } else {
         const step = Math.min(len, kind.speed * (a.run > 0 ? 1.9 : 1) * dt)
-        const nx = a.x + (dx / len) * step,
-          nz = a.z + (dz / len) * step
-        if (free(s, a, nx, nz)) {
+        const ux = dx / len,
+          uz = dz / len
+        const nx = a.x + ux * step,
+          nz = a.z + uz * step
+        if (free(s, a, nx, nz, ux, uz) && room(a, list, host, nx, nz)) {
           a.x = nx
           a.z = nz
           a.moving = true
-          face(a, Math.atan2(dx, dz), dt)
         } else {
-          a.goal = null
-          a.wait = 0.5
+          // Slide along whatever is in the way instead of stopping dead.
+          const sx = a.x + ux * step,
+            sz = a.z + uz * step
+          if (Math.abs(ux) > 0.05 && free(s, a, sx, a.z, Math.sign(ux), 0) && room(a, list, host, sx, a.z)) {
+            a.x = sx
+            a.moving = true
+          }
+          if (Math.abs(uz) > 0.05 && free(s, a, a.x, sz, 0, Math.sign(uz)) && room(a, list, host, a.x, sz)) {
+            a.z = sz
+            a.moving = true
+          }
+          if (!a.moving) {
+            a.goal = null
+            a.wait = 0.5
+          }
         }
+        if (a.moving) face(a, Math.atan2(dx, dz), dt)
       }
     }
     if (!a.moving && d < 3.2) face(a, Math.atan2(player.x - a.x, player.z - a.z), dt)
   }
-  separate(s, list)
+  separate(s, list, host)
+  standClear(s, list, dt)
+  for (const a of list) a.tight = crowded(s, a, list, host)
 }

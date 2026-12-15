@@ -344,18 +344,21 @@ Object.assign(names, displays)
 
 // Small animals that roam the island. Shy ones run from a running player;
 // friendly ones come over to play. `friend` is how many seconds they stay to
-// play after a greeting before heading off on their own.
+// play after a greeting before heading off on their own. `reach` is how far
+// the body extends from where the animal stands, in tiles: it keeps that much
+// clear of anything it cannot walk through. A peacock also has `show`, the
+// reach of its train once it fans it out.
 export const animalKinds = {
-  rabbit: { label: '兔子', speed: 2.5, shy: true, food: ['胡萝卜', '苹果'], gift: '胡萝卜', friend: 5 },
-  bird: { label: '小鸟', speed: 2.1, shy: true, food: ['小麦', '苹果'], gift: '星砂', friend: 4 },
-  cat: { label: '猫', speed: 1.9, shy: false, food: [], fish: true, gift: '珍珠', friend: 6 },
-  dog: { label: '狗', speed: 2.7, shy: false, food: ['苹果', '蜜桃', '柑橘'], gift: '木材', friend: 8 },
-  redpanda: { label: '小熊猫', speed: 1.7, shy: false, food: ['苹果', '蜜桃'], gift: '琥珀', friend: 6 },
-  deer: { label: '小鹿', speed: 2.4, shy: true, food: ['苹果', '胡萝卜'], gift: '琥珀', friend: 6 },
-  sheep: { label: '小羊', speed: 1.8, shy: false, food: ['小麦', '苹果'], gift: '星砂', friend: 6 },
-  alpaca: { label: '羊驼', speed: 1.9, shy: false, food: ['小麦', '蜜桃'], gift: '珍珠', friend: 7 },
-  peacock: { label: '孔雀', speed: 1.6, shy: true, food: ['小麦', '柑橘'], gift: '琥珀', friend: 6 },
-  squirrel: { label: '松鼠', speed: 2.6, shy: true, food: ['苹果', '胡萝卜'], gift: '木材', friend: 5 },
+  rabbit: { label: '兔子', speed: 2.5, shy: true, food: ['胡萝卜', '苹果'], gift: '胡萝卜', friend: 5, reach: 0.35 },
+  bird: { label: '小鸟', speed: 2.1, shy: true, food: ['小麦', '苹果'], gift: '星砂', friend: 4, reach: 0.35 },
+  cat: { label: '猫', speed: 1.9, shy: false, food: [], fish: true, gift: '珍珠', friend: 6, reach: 0.35 },
+  dog: { label: '狗', speed: 2.7, shy: false, food: ['苹果', '蜜桃', '柑橘'], gift: '木材', friend: 8, reach: 0.35 },
+  redpanda: { label: '小熊猫', speed: 1.7, shy: false, food: ['苹果', '蜜桃'], gift: '琥珀', friend: 6, reach: 0.35 },
+  deer: { label: '小鹿', speed: 2.4, shy: true, food: ['苹果', '胡萝卜'], gift: '琥珀', friend: 6, reach: 0.35 },
+  sheep: { label: '小羊', speed: 1.8, shy: false, food: ['小麦', '苹果'], gift: '星砂', friend: 6, reach: 0.35 },
+  alpaca: { label: '羊驼', speed: 1.9, shy: false, food: ['小麦', '蜜桃'], gift: '珍珠', friend: 7, reach: 0.35 },
+  peacock: { label: '孔雀', speed: 1.6, shy: true, food: ['小麦', '柑橘'], gift: '琥珀', friend: 6, reach: 0.46, show: 0.64 },
+  squirrel: { label: '松鼠', speed: 2.6, shy: true, food: ['苹果', '胡萝卜'], gift: '木材', friend: 5, reach: 0.35 },
 }
 export const animalRoster = [
   { id: 'rabbit-white', kind: 'rabbit', name: '白兔', look: 'white', home: [14, 30] },

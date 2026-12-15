@@ -907,46 +907,85 @@ function sheep(parts) {
 function alpaca(parts) {
   const { body, head, legs } = parts
   const wool = '#f8e7c9',
-    face = '#fff3e0',
-    nose = '#8a5a4a'
-  ball(parts.tail, wool, 0, 0.5, -0.27, 0.055, 0.055, 0.045, 8)
-  ball(body, wool, 0, 0.46, -0.04, 0.14, 0.135, 0.22, 12)
+    shade = '#ecd3a8',
+    face = '#fff6e8',
+    nose = '#8a5a4a',
+    hoof = '#7d5f4e',
+    earIn = '#ffc9b8'
+  // A short puff of a tail, carried high on the rump.
+  ball(parts.tail, wool, 0, 0.5, -0.275, 0.066, 0.066, 0.054, 8)
+  ball(parts.tail, shade, 0, 0.552, -0.302, 0.04, 0.04, 0.036, 8)
+  ball(body, wool, 0, 0.45, -0.04, 0.15, 0.14, 0.225, 12)
+  // Rings of tufts turn the body into a cloud of wool.
   for (const [x, y, z, r] of [
-    [0.09, 0.54, 0.04, 0.07],
-    [-0.09, 0.54, 0.03, 0.07],
-    [0.1, 0.53, -0.1, 0.07],
-    [-0.1, 0.53, -0.11, 0.07],
-    [0, 0.565, -0.04, 0.075],
-    [0, 0.555, -0.17, 0.07],
-    [0.125, 0.45, -0.03, 0.065],
-    [-0.125, 0.45, -0.04, 0.065],
-    [0.08, 0.45, -0.21, 0.065],
-    [-0.08, 0.45, -0.21, 0.065],
-    [0, 0.47, 0.14, 0.085],
+    [0, 0.565, -0.02, 0.08],
+    [0, 0.56, -0.14, 0.076],
+    [0.092, 0.54, 0.03, 0.072],
+    [-0.092, 0.54, 0.02, 0.072],
+    [0.1, 0.53, -0.1, 0.072],
+    [-0.1, 0.53, -0.11, 0.072],
+    [0.137, 0.45, -0.03, 0.07],
+    [-0.137, 0.45, -0.04, 0.07],
+    [0.11, 0.45, -0.2, 0.068],
+    [-0.11, 0.45, -0.2, 0.068],
+    [0, 0.47, -0.225, 0.075],
+    [0, 0.455, 0.135, 0.092],
+    [0.088, 0.42, 0.115, 0.07],
+    [-0.088, 0.42, 0.115, 0.07],
   ])
-    ball(body, wool, x, y, z, r, r * 0.9, r, 8)
+    ball(body, wool, x, y, z, r, r * 0.92, r, 8)
   for (const s of sides) {
     const front = legNode(legs, false, s),
       hind = legNode(legs, true, s)
-    cyl(front, wool, s * 0.08, 0.19, 0.13, 0.034, 0.36, 0.046, 8)
-    cyl(hind, wool, s * 0.085, 0.19, -0.19, 0.034, 0.36, 0.05, 8)
-    ball(body, wool, s * 0.08, 0.39, 0.13, 0.06, 0.075, 0.065, 8)
-    ball(body, wool, s * 0.085, 0.4, -0.19, 0.065, 0.085, 0.075, 8)
-    const ear = group(head, s * 0.06, 0.9, 0.16).setRotation(0, 0, -s * 0.35)
-    shape(ear, coneGeom(0.027, 0.075, 8), wool)
-    shape(ear, coneGeom(0.014, 0.045, 8), '#ffc9b8', 0, -0.008, 0.014)
-    ball(head, '#ffb6c1', s * 0.055, 0.805, 0.285, 0.02, 0.014, 0.012, 6)
+    // Woolly legs, a column of tufts ending in a small dark hoof.
+    for (const leg of [front, hind]) {
+      const x = s * (leg === front ? 0.08 : 0.085),
+        z = leg === front ? 0.13 : -0.19
+      cyl(leg, hoof, x, 0.026, z, 0.047, 0.052, 0.044, 8)
+      for (const [y, r] of [
+        [0.085, 0.046],
+        [0.155, 0.051],
+        [0.235, 0.057],
+        [0.32, 0.063],
+      ])
+        ball(leg, wool, x + s * 0.004, y, z, r, r * 1.08, r, 8)
+    }
+    ball(body, wool, s * 0.08, 0.385, 0.13, 0.068, 0.075, 0.07, 8)
+    ball(body, wool, s * 0.085, 0.39, -0.19, 0.07, 0.085, 0.078, 8)
+    // Spear-shaped ears, upright and tipped outward.
+    const ear = group(head, s * 0.094, 0.925, 0.15).setRotation(0, 0, -s * 0.55)
+    ball(ear, wool, 0, 0.05, 0, 0.047, 0.08, 0.032, 8)
+    ball(ear, earIn, 0, 0.045, 0.02, 0.029, 0.055, 0.014, 8)
+    ball(head, '#ffb6c1', s * 0.094, 0.812, 0.288, 0.027, 0.018, 0.014, 6)
   }
-  rod(head, wool, [0, 0.48, 0.11], [0, 0.8, 0.19], 0.08, 0.062, 10)
-  ball(head, wool, 0, 0.62, 0.16, 0.072, 0.085, 0.066, 8)
-  ball(head, wool, 0, 0.74, 0.185, 0.066, 0.07, 0.06, 8)
-  ball(head, wool, 0, 0.84, 0.2, 0.088, 0.082, 0.09, 12)
-  ball(head, face, 0, 0.82, 0.27, 0.054, 0.046, 0.055, 10)
-  ball(head, nose, 0, 0.83, 0.32, 0.02, 0.014, 0.012, 8)
-  ball(head, wool, 0, 0.905, 0.19, 0.062, 0.04, 0.058, 8)
-  ball(head, wool, 0.035, 0.915, 0.205, 0.036, 0.03, 0.036, 8)
-  ball(head, wool, -0.04, 0.91, 0.19, 0.036, 0.03, 0.036, 8)
-  animalEye(head, 0.05, 0.845, 0.268, 0.027)
+  // A thick neck wrapped in wool rather than a bare pole.
+  rod(head, wool, [0, 0.47, 0.11], [0, 0.8, 0.185], 0.102, 0.086, 10)
+  for (const [x, y, z, r] of [
+    [0, 0.56, 0.17, 0.096],
+    [0, 0.655, 0.2, 0.088],
+    [0, 0.745, 0.215, 0.08],
+    [0.07, 0.6, 0.105, 0.076],
+    [-0.07, 0.6, 0.105, 0.076],
+    [0.062, 0.7, 0.13, 0.07],
+    [-0.062, 0.7, 0.13, 0.07],
+    [0, 0.63, 0.055, 0.082],
+    [0, 0.73, 0.08, 0.076],
+  ])
+    ball(head, wool, x, y, z, r, r, r, 8)
+  // A round head under a fluffy topknot, with a short pale muzzle.
+  ball(head, wool, 0, 0.855, 0.2, 0.126, 0.116, 0.126, 12)
+  ball(head, face, 0, 0.822, 0.298, 0.074, 0.06, 0.064, 10)
+  ball(head, nose, 0, 0.846, 0.356, 0.025, 0.018, 0.015, 8)
+  ball(head, '#7a4a3f', 0, 0.808, 0.353, 0.013, 0.008, 0.008, 6)
+  for (const [x, y, z, r] of [
+    [0, 0.972, 0.19, 0.08],
+    [0.066, 0.952, 0.215, 0.057],
+    [-0.066, 0.952, 0.205, 0.057],
+    [0.024, 0.948, 0.266, 0.05],
+    [-0.034, 0.952, 0.258, 0.045],
+  ])
+    ball(head, wool, x, y, z, r, r * 0.9, r, 8)
+  animalEye(head, 0.071, 0.872, 0.297, 0.038)
 }
 function peacock(parts) {
   const { body, head, legs } = parts
@@ -1335,16 +1374,18 @@ export function animalRig(lib, parent, a, index = 0) {
         0,
       )
     }
-    // A peacock carries its train folded and low while it walks, and fans it
-    // out again when it stands still or is happy.
-    spread += ((g.fold ? Math.min(1, still + Math.min(1, a.joy || 0)) : 1) - spread) * ease(6)
+    // A peacock carries its train folded, short and low while it walks or
+    // while anything stands close enough to be in it, and fans it out again
+    // when it stands still with room to show off.
+    const shy = a.tight || a.seated ? 0 : 1
+    spread += ((g.fold ? Math.min(1, still + Math.min(1, a.joy || 0)) * shy : 1) - spread) * ease(a.tight ? 14 : 6)
     if (tail) {
       tail.transform.setRotation(
         -g.fold * (1 - spread),
         g.sway * (Math.sin(phase * g.wag) * gait + 0.3 * Math.sin(time * 1.6 + seed) * still),
         0,
       )
-      tail.transform.setScale(0.3 + 0.7 * spread, 1, 1)
+      tail.transform.setScale(0.3 + 0.7 * spread, 1 - 0.45 * (1 - spread), 1)
     }
     return phase
   }
