@@ -1,4 +1,4 @@
-import { UnlitMaterial } from '@galacean/engine'
+import { UnlitMaterial } from '@galacean/engine-core'
 import { createCanvasTexture } from './geometry.js'
 import { place } from './terrain.js'
 import { ground } from '../game/world.js'

@@ -1,24 +1,26 @@
 // Adapted from moyao/src/galacean/geometry.js for the island meshes.
 import {
   AmbientLight,
-  Color,
   DiffuseMode,
   DirectLight,
-  Matrix,
   MeshTopology,
   ModelMesh,
-  Quaternion,
   ShadowCascadesMode,
   ShadowResolution,
   ShadowType,
-  SphericalHarmonics3,
   Texture2D,
   TextureFilterMode,
   TextureFormat,
   TextureWrapMode,
+} from '@galacean/engine-core'
+import {
+  Color,
+  Matrix,
+  Quaternion,
+  SphericalHarmonics3,
   Vector2,
   Vector3,
-} from '@galacean/engine'
+} from '@galacean/engine-math'
 
 export const TAU = Math.PI * 2
 export const RAD = Math.PI / 180

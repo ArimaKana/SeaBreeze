@@ -1,4 +1,5 @@
-import { Vector3, MeshRenderer, PBRMaterial, RenderFace } from '@galacean/engine'
+import { MeshRenderer, PBRMaterial, RenderFace } from '@galacean/engine-core'
+import { Vector3 } from '@galacean/engine-math'
 import {
   GeomNode,
   sphereGeom,

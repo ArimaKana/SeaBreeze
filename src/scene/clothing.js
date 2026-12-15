@@ -1,4 +1,4 @@
-import { Vector3 } from '@galacean/engine'
+import { Vector3 } from '@galacean/engine-math'
 import { group, box, ball, lathe, rod, cyl, ring, turn, tau, shape } from './shapes.js'
 import { tintHex, lerp, smooth, computeVertexNormals, quatFromUnitVectors } from './geometry.js'
 import { rig, shirtProfile, shirtDepth, shirtMesh, shirtPanelArc } from './shirt.js'

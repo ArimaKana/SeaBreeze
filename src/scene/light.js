@@ -1,5 +1,7 @@
 import { skyLight } from '../game/clock.js'
-import { Camera, Vector3, WebGLEngine, Color, ShadowResolution, ShadowType } from '@galacean/engine'
+import { Camera, ShadowResolution, ShadowType } from '@galacean/engine-core'
+import { Vector3, Color } from '@galacean/engine-math'
+import { WebGLEngine } from '@galacean/engine-rhi-webgl'
 import { applyHemisphereAmbient, addDirectLight } from './geometry.js'
 export async function stage(canvas) {
   const engine = await WebGLEngine.create({

@@ -1,14 +1,11 @@
 import {
   PointLight,
-  Vector2,
-  Vector3,
-  Ray,
-  Color,
   FogMode,
   ShadowResolution,
   ShadowType,
   MSAASamples,
-} from '@galacean/engine'
+} from '@galacean/engine-core'
+import { Vector2, Vector3, Ray, Color } from '@galacean/engine-math'
 import { rollingSurface, place, cliffFaces } from './terrain.js'
 import { meadow } from './grass.js'
 import { nightSky } from './sky.js'

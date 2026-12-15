@@ -1,4 +1,5 @@
-import { Vector3, ShadowResolution, Color, FogMode, Matrix } from '@galacean/engine'
+import { ShadowResolution, FogMode } from '@galacean/engine-core'
+import { Vector3, Color, Matrix } from '@galacean/engine-math'
 import { stage } from './light.js'
 import { library, box, ball, cyl, group, tau, ring, turn, canvas2d, surface, picture } from './shapes.js'
 import { playerModel } from './player.js'

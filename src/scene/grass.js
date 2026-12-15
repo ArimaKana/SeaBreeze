@@ -5,10 +5,8 @@ import {
   ModelMesh,
   RenderFace,
   Shader,
-  Vector2,
-  Vector3,
-  Vector4,
-} from '@galacean/engine'
+} from '@galacean/engine-core'
+import { Vector2, Vector3, Vector4 } from '@galacean/engine-math'
 import { isPlant, rand, tiles } from '../game/catalog.js'
 import { STEP } from '../game/landform.js'
 import { terraceLevel } from '../game/terraces.js'

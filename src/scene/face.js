@@ -1,5 +1,5 @@
 // Adapted from the face painting, hair and head geometry in moyao/src/galacean/character.js.
-import { Color, Vector2, Vector3, Matrix } from '@galacean/engine'
+import { Color, Vector2, Vector3, Matrix } from '@galacean/engine-math'
 import {
   transformGeom,
   quatFromEulerXYZ,

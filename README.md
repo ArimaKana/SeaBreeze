@@ -157,4 +157,6 @@ node tests/fauna.mjs
 
 菜单缩略图已随项目提供。修改模型后运行 `node tests/portraits.mjs` 可重新从 Galacean 场景生成缩略图。
 
+引擎依赖按需从 `@galacean/engine-core`、`@galacean/engine-math`、`@galacean/engine-rhi-webgl` 引入，不要改回 `@galacean/engine` 主包：主包会带上未使用的 `@galacean/engine-loader`，其中的 KTX2/Basis 转码器默认请求 `mdn.alipayobjects.com`，会触发 B 站 Toy 审核的「外部服务访问」权限要求。
+
 `node tests/fauna.mjs [种类] [quarter|side|front|high]` 把每只小动物一个步幅内的姿态渲染成对照图（`node tests/fauna.mjs rabbit side` 只看兔子的侧面），用于调整步态。

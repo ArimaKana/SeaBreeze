@@ -1,5 +1,6 @@
 import { cascadeMaterial } from './water.js'
-import { MeshRenderer, ModelMesh, MeshTopology, Vector2, Vector3, Quaternion } from '@galacean/engine'
+import { MeshRenderer, ModelMesh, MeshTopology } from '@galacean/engine-core'
+import { Vector2, Vector3, Quaternion } from '@galacean/engine-math'
 import { quatFromEulerXYZ } from './geometry.js'
 import { canvas2d, surface } from './shapes.js'
 import { seasonColors } from './seasons.js'

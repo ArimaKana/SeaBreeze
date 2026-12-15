@@ -1,4 +1,5 @@
-import { Vector2, BaseMaterial, MeshRenderer, RenderFace, Shader } from '@galacean/engine'
+import { BaseMaterial, MeshRenderer, RenderFace, Shader } from '@galacean/engine-core'
+import { Vector2 } from '@galacean/engine-math'
 import { rand, isTree } from '../game/catalog.js'
 import { canvas2d } from './shapes.js'
 import { createCanvasTexture } from './geometry.js'

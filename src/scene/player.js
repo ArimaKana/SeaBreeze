@@ -1,4 +1,5 @@
-import { Matrix, Skin, SkinnedMeshRenderer, Vector3, Vector4 } from '@galacean/engine'
+import { Skin, SkinnedMeshRenderer } from '@galacean/engine-core'
+import { Matrix, Vector3, Vector4 } from '@galacean/engine-math'
 import { group, box, ball, lathe, rod, cyl, ring, turn, tau, canvas2d, surface, picture } from './shapes.js'
 import { body, sleeveCuff, forearm, thigh, shin, shoe } from './clothing.js'
 import { rig, shirtMesh } from './shirt.js'
