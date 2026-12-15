@@ -975,22 +975,22 @@ function peacock(parts) {
     rod(head, deep, [x * 0.3, 0.635, 0.145], [x, 0.7, 0.135], 0.005, 0.004, 5)
     ball(head, teal, x, 0.706, 0.135, 0.012, 0.014, 0.01, 6)
   }
-  // The train is a fan of eyed feathers hinged where it meets the body.
+  // The train is a fan of eyed feathers hinged where it meets the body. It
+  // stands well above the head and spreads to several times the body width.
+  // Each feather is a flat blade with an eye near its tip; the eye is thicker
+  // than the blade, so it shows from behind as well as from the front.
   const fan = group(parts.tail, 0, 0.34, -0.15).setRotation(-0.26, 0, 0)
-  for (let i = -4; i <= 4; i++) {
-    const len = 0.36 - Math.abs(i) * 0.016
-    const feather = group(fan, 0, 0, -0.012 - Math.abs(i) * 0.003).setRotation(0, 0, i * 0.37)
-    ball(feather, green, 0, len * 0.5, 0, 0.046, len * 0.5, 0.01, 8)
-    ball(feather, gold, 0, len * 0.9, 0.004, 0.034, 0.038, 0.011, 8)
-    ball(feather, '#2a5fc4', 0, len * 0.9, 0.008, 0.021, 0.025, 0.011, 8)
+  const feather = (angle, len, w, color, z) => {
+    const blade = group(fan, 0, 0, z).setRotation(0, 0, angle)
+    ball(blade, color, 0, len * 0.5, 0, w, len * 0.5, 0.011, 8)
+    ball(blade, gold, 0, len * 0.9, 0, w * 0.74, w * 0.8, 0.017, 8)
+    ball(blade, '#2a5fc4', 0, len * 0.9, 0, w * 0.46, w * 0.53, 0.021, 8)
   }
-  for (let i = -3; i <= 3; i++) {
-    const feather = group(fan, 0, 0, 0.012).setRotation(0, 0, (i + (i >= 0 ? 0.5 : -0.5)) * 0.37)
-    ball(feather, teal, 0, 0.1, 0, 0.042, 0.1, 0.01, 8)
-    ball(feather, gold, 0, 0.185, 0.004, 0.026, 0.028, 0.011, 8)
-    ball(feather, '#2a5fc4', 0, 0.185, 0.008, 0.015, 0.018, 0.011, 8)
-  }
-  ball(fan, green, 0, 0.05, 0.02, 0.09, 0.08, 0.03, 10)
+  // Long outer row, a shorter row set between those, and a short inner row.
+  for (let i = -6; i <= 6; i++) feather(i * 0.24, 0.56 - Math.abs(i) * 0.02, 0.058, green, -0.012 - Math.abs(i) * 0.003)
+  for (let i = -6; i <= 5; i++) feather((i + 0.5) * 0.24, 0.33 - Math.abs(i + 0.5) * 0.012, 0.046, teal, 0.012)
+  for (let i = -3; i <= 3; i++) feather(i * 0.36, 0.19 - Math.abs(i) * 0.006, 0.036, green, 0.026)
+  ball(fan, green, 0, 0.03, 0.02, 0.12, 0.07, 0.04, 10)
 }
 function squirrel(parts) {
   const { body, head, legs } = parts
@@ -1236,7 +1236,7 @@ const RIGS = {
     reach: 0.03,
     sway: 7,
     wag: 1,
-    fold: 50,
+    fold: 84,
   },
   squirrel: {
     build: squirrel,
