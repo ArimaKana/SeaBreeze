@@ -624,10 +624,10 @@ export function createGame(s, storage) {
     if (s.inside && s.loft && dist(player, stairLanding(s)) < 1.55) return { kind: 'stairs', ...stairLanding(s) }
     if (!s.upstairs && dist(player, entry(s)) < ((t === 'hand' && !ui.seed) || s.inside ? 1.61 : 0.68))
       return { kind: 'door', ...entry(s) }
-    // An animal right beside the player comes first; one farther away only
-    // when nothing else is in reach.
+    // Only an animal right underfoot comes before plants and furniture; one
+    // nearby is used when nothing else is in reach so it never blocks work.
     const near = t === 'hand' && !ui.seed && !s.inside ? nearestAnimal(animals, player, 1.9) : null
-    if (near && dist(near, player) < 1.3) return animalPoint(near)
+    if (near && dist(near, player) < 0.9) return animalPoint(near)
     if (t === 'net') return netTarget(f) || f
     if (s.inside && t !== 'hand') return f
     let best = null,

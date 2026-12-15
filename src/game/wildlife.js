@@ -130,6 +130,16 @@ export function stepInsects(list, elapsed, hour, s, now = Date.now(), random = M
 // Small animals crowd around the player and one another. Keep their bodies
 // apart so two friends never end up standing on the same spot.
 const GAP = 0.8
+// Friendly animals come over to play for a short while. They stop a little
+// way off instead of pressing against the player, then head off on their own
+// and leave the whole group alone for a while before visiting again.
+const PLAY_MIN = 3.2
+const PLAY_SPAN = 2.4
+const REST_MIN = 12
+const REST_SPAN = 8
+const PLAYMATES = 2
+const KEEP = 1.55
+const KEEP_SLACK = 0.2
 function separate(s, list) {
   // A few relaxation passes settle a whole crowd instead of only pairwise.
   for (let pass = 0; pass < 3; pass++) {
@@ -208,6 +218,7 @@ export function spawnAnimals(s) {
       joy: 0,
       calm: 0,
       follow: 0,
+      rest: 0,
       fed: 0,
       greeted: 0,
     }
@@ -252,24 +263,49 @@ function face(a, target, dt) {
   const turn = Math.atan2(Math.sin(target - a.angle), Math.cos(target - a.angle))
   a.angle += turn * Math.min(1, dt * 9)
 }
+// Where an animal heads when its playtime is over: somewhere near home that
+// is clear of the player, or simply away from the player if home is too close.
+function leaveSpot(s, a, player, random) {
+  for (let i = 0; i < 8; i++) {
+    const x = round(a.home.x + (random() * 2 - 1) * 3),
+      z = round(a.home.z + (random() * 2 - 1) * 3)
+    if (dist({ x, z }, a.home) <= 3.6 && free(s, a, x, z) && dist({ x, z }, player) >= 2.5) return { x, z }
+  }
+  return flee(s, a, player)
+}
 // `hurry` is true while the player is running. Shy animals run from that;
-// friendly ones come over, and anything that has been greeted follows for a while.
+// friendly ones come over to play for a moment, and anything that has been
+// greeted stays a little longer. When playtime ends an animal walks off and
+// the friendly group keeps away from the player for a rest.
 export function stepAnimals(list, dt, s, player, hurry, random = Math.random) {
+  let playing = list.reduce((n, a) => n + (a.follow > 0 ? 1 : 0), 0)
   for (const a of list) {
     const kind = animalKinds[a.kind]
     const d = dist(a, player)
     a.joy = Math.max(0, a.joy - dt)
     a.calm = Math.max(0, a.calm - dt)
     a.run = Math.max(0, a.run - dt)
+    a.rest = Math.max(0, a.rest - dt)
+    const wasPlaying = a.follow > 0
     a.follow = Math.max(0, a.follow - dt)
+    if (wasPlaying && a.follow <= 0) {
+      playing = Math.max(0, playing - 1)
+      a.goal = leaveSpot(s, a, player, random)
+      a.wait = a.goal ? 0 : 0.8
+      const rest = REST_MIN + random() * REST_SPAN
+      for (const other of list) if (!animalKinds[other.kind].shy) other.rest = Math.max(other.rest, rest)
+    }
     if (kind.shy && hurry && d < 2.4 && a.calm <= 0) {
       a.goal = flee(s, a, player)
       a.calm = 2.4
       a.run = 1.6
-    } else if (!kind.shy && d < 2.6 && a.follow < 2) a.follow = 2
+    } else if (!kind.shy && !a.follow && a.rest <= 0 && d < 2.6 && playing < PLAYMATES) {
+      a.follow = PLAY_MIN + random() * PLAY_SPAN
+      playing++
+    }
     if (a.follow > 0) {
-      if (d > 1.3) {
-        const k = (d - 1.15) / d
+      if (d > KEEP + KEEP_SLACK) {
+        const k = (d - KEEP) / d
         a.goal = { x: player.x + (a.x - player.x) * k, z: player.z + (a.z - player.z) * k }
       } else a.goal = null
     } else if (!a.goal) {

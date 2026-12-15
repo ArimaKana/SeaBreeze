@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createGame } from '../src/game/play.js'
-import { freshWorld, itemAt, walkable } from '../src/game/world.js'
+import { freshWorld, itemAt, walkable, put } from '../src/game/world.js'
 import {
   fish,
   seaFish,
@@ -151,11 +151,77 @@ test('animals spawn on open ground, shy ones flee a runner and friendly ones com
   clear(s, round(cat.x) - 5, round(cat.z) - 5, round(cat.x) + 5, round(cat.z) + 5)
   const walker = { x: cat.x + 2, z: cat.z }
   for (let i = 0; i < 60; i++) stepAnimals([cat], 0.05, s, walker, false, () => 0.5)
-  assert(dist(cat, walker) < 1.4)
+  // Friendly animals stop a step away instead of crowding the player.
+  assert(dist(cat, walker) >= 1.3 && dist(cat, walker) < 1.8)
   // An animal never walks into the house or onto water, even while following.
   const door = { x: s.house.x, z: s.house.z + 2 }
   for (let i = 0; i < 80; i++) stepAnimals([cat], 0.05, s, door, false, () => 0.5)
   assert(!(Math.abs(cat.x - s.house.x) <= 2 && Math.abs(cat.z - s.house.z) <= 1))
+})
+
+test('friendly animals play briefly, walk off on their own and rest before coming back', () => {
+  const s = freshWorld()
+  const list = spawnAnimals(s)
+  const cat = list.find((a) => a.kind === 'cat')
+  clear(s, round(cat.x) - 10, round(cat.z) - 10, round(cat.x) + 10, round(cat.z) + 10)
+  const walker = { x: cat.x + 2, z: cat.z }
+  const rand = () => 0.5
+  stepAnimals([cat], 0.05, s, walker, false, rand)
+  assert(cat.follow > 0 && cat.rest === 0)
+  for (let i = 0; i < 60; i++) stepAnimals([cat], 0.05, s, walker, false, rand)
+  assert(cat.follow > 0)
+  // Playtime ends, the cat heads away and will not come straight back.
+  for (let i = 0; i < 40; i++) stepAnimals([cat], 0.05, s, walker, false, rand)
+  assert.equal(cat.follow, 0)
+  assert(cat.rest > 0)
+  for (let i = 0; i < 40; i++) stepAnimals([cat], 0.05, s, walker, false, rand)
+  assert.equal(cat.follow, 0)
+  assert(dist(cat, walker) > 2.4, 'cat stayed close: ' + dist(cat, walker))
+  // Once the rest is over it will happily come over again.
+  cat.rest = 0
+  walker.x = cat.x + 2
+  walker.z = cat.z
+  stepAnimals([cat], 0.05, s, walker, false, rand)
+  assert(cat.follow > 0)
+})
+
+test('only two friendly animals play at once and the friendly group rests together', () => {
+  const s = freshWorld()
+  const list = spawnAnimals(s)
+  const friends = list.filter((a) => !animalKinds[a.kind].shy)
+  assert(friends.length >= 4)
+  clear(s, 8, 8, 36, 36)
+  const walker = { x: 20, z: 20 }
+  friends.forEach((a, i) => {
+    const angle = (i / friends.length) * Math.PI * 2
+    Object.assign(a, {
+      x: walker.x + Math.cos(angle) * 2.2,
+      z: walker.z + Math.sin(angle) * 2.2,
+      home: { x: walker.x + Math.cos(angle) * 2.2, z: walker.z + Math.sin(angle) * 2.2 },
+      goal: null,
+      wait: 0,
+    })
+  })
+  const rand = () => 0.5
+  for (let i = 0; i < 20; i++) stepAnimals(friends, 0.05, s, walker, false, rand)
+  assert.equal(friends.filter((a) => a.follow > 0).length, 2)
+  for (let i = 0; i < 100; i++) stepAnimals(friends, 0.05, s, walker, false, rand)
+  assert.equal(friends.filter((a) => a.follow > 0).length, 0)
+  assert(friends.every((a) => a.rest > 0))
+})
+
+test('a nearby animal does not take over empty-hand picking from a plant', () => {
+  const g = play()
+  const s = g.s
+  clear(s, 10, 36, 16, 42)
+  put(s.island, 'daisy', 13, 39, 0)
+  Object.assign(s.player, { x: 13, z: 40 })
+  const cat = g.animals.find((a) => a.kind === 'cat')
+  Object.assign(cat, { x: 12, z: 40, goal: null, wait: 4, follow: 0, rest: 999 })
+  const now = performance.now() + 500
+  g.tick(0.05, now)
+  assert(dist(cat, s.player) < 1.3 && dist(cat, s.player) >= 0.9)
+  assert.equal(g.ui.action, '采摘')
 })
 
 test('showcases take fish or insects from the bag, hand them back and block demolition while filled', () => {

@@ -343,13 +343,14 @@ export const accepts = (id, name) => {
 Object.assign(names, displays)
 
 // Small animals that roam the island. Shy ones run from a running player;
-// friendly ones come over. `friend` is how long they follow after a greeting.
+// friendly ones come over to play. `friend` is how many seconds they stay to
+// play after a greeting before heading off on their own.
 export const animalKinds = {
-  rabbit: { label: '兔子', speed: 2.5, shy: true, food: ['胡萝卜', '苹果'], gift: '胡萝卜', friend: 8 },
-  bird: { label: '小鸟', speed: 2.1, shy: true, food: ['小麦', '苹果'], gift: '星砂', friend: 6 },
-  cat: { label: '猫', speed: 1.9, shy: false, food: [], fish: true, gift: '珍珠', friend: 15 },
-  dog: { label: '狗', speed: 2.7, shy: false, food: ['苹果', '蜜桃', '柑橘'], gift: '木材', friend: 30 },
-  redpanda: { label: '小熊猫', speed: 1.7, shy: false, food: ['苹果', '蜜桃'], gift: '琥珀', friend: 12 },
+  rabbit: { label: '兔子', speed: 2.5, shy: true, food: ['胡萝卜', '苹果'], gift: '胡萝卜', friend: 5 },
+  bird: { label: '小鸟', speed: 2.1, shy: true, food: ['小麦', '苹果'], gift: '星砂', friend: 4 },
+  cat: { label: '猫', speed: 1.9, shy: false, food: [], fish: true, gift: '珍珠', friend: 6 },
+  dog: { label: '狗', speed: 2.7, shy: false, food: ['苹果', '蜜桃', '柑橘'], gift: '木材', friend: 8 },
+  redpanda: { label: '小熊猫', speed: 1.7, shy: false, food: ['苹果', '蜜桃'], gift: '琥珀', friend: 6 },
 }
 export const animalRoster = [
   { id: 'rabbit-white', kind: 'rabbit', name: '白兔', look: 'white', home: [14, 30] },
