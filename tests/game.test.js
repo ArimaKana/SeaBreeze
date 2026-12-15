@@ -194,6 +194,53 @@ test('plants grow offline, watering reduces remaining time, mature crops are har
   assert.equal(g.s.bag['南瓜'], 1)
   assert(!itemAt(g.s.island, p.x, p.z))
 })
+test('seedlings only sow on dirt or black soil', () => {
+  const g = play(),
+    s = g.s,
+    a = s.island
+  g.seed('pumpkin')
+  for (const [x, z, soil] of [
+    [24, 27, 'grass'],
+    [22, 27, 'sand'],
+  ]) {
+    delete a.items[key(x, z)]
+    a.ground[z * 50 + x] = soil
+    g.action({ x, z })
+    assert.equal(itemAt(a, x, z), undefined)
+    assert.match(g.ui.toast, /泥土/)
+    g.step(10)
+  }
+  // A hole on grass is still not soil.
+  delete a.items[key(24, 27)]
+  a.ground[27 * 50 + 24] = 'grass'
+  put(a, 'hole', 24, 27)
+  g.action({ x: 24, z: 27 })
+  assert.equal(itemAt(a, 24, 27).id, 'hole')
+  assert.match(g.ui.toast, /泥土/)
+  g.step(10)
+  g.action({ x: 23, z: 27 })
+  assert.equal(itemAt(a, 23, 27).id, 'pumpkin')
+  g.step(10)
+  delete a.items[key(22, 27)]
+  a.ground[27 * 50 + 22] = 'soil'
+  g.action({ x: 22, z: 27 })
+  assert.equal(itemAt(a, 22, 27).id, 'pumpkin')
+  g.step(10)
+  a.ground[27 * 50 + 24] = 'dirt'
+  assert.equal(canBuild(s, 'tulip', 24, 27), '')
+  a.ground[27 * 50 + 24] = 'grass'
+  assert.match(canBuild(s, 'tulip', 24, 27), /泥土/)
+  // Shovel holes follow the same rule.
+  delete a.items[key(24, 27)]
+  g.tool('shovel')
+  g.action({ x: 24, z: 27 })
+  assert.equal(itemAt(a, 24, 27), undefined)
+  assert.match(g.ui.toast, /泥土/)
+  g.step(10)
+  a.ground[27 * 50 + 24] = 'dirt'
+  g.action({ x: 24, z: 27 })
+  assert.equal(itemAt(a, 24, 27).id, 'hole')
+})
 test('hammer yields minerals and replenishes, bug net catches nearby butterfly', () => {
   const g = play()
   const o = put(g.s.island, 'rocks', 23, 27)

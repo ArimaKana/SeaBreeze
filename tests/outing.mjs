@@ -26,6 +26,13 @@ try {
     sound: false,
     bag: { 向日葵: 1, 木材: 9, 柑橘: 3, 锦鲤: 2, 蓝闪蝶: 1, 石材: 2, 铁矿石: 1, 小丑鱼: 1, 黏土: 2 },
   }
+  // Sowing needs soil, so reserve a cleared dirt field for the planting steps.
+  for (let x = 2; x <= 13; x++)
+    for (let z = 16; z <= 32; z++) {
+      delete old.island.items[x + ',' + z]
+      old.island.ground[z * 50 + x] = 'dirt'
+      old.island.heights[z * 50 + x] = 0
+    }
   await page.addInitScript(
     ([key, state]) => {
       if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(state))
@@ -110,12 +117,12 @@ try {
   const open = (() => {
     const a = state.island,
       free = (x, z) =>
-        ['grass', 'dirt', 'soil', 'sand'].includes(a.ground[z * 50 + x]) && !a.items[x + ',' + z] && !a.heights?.[z * 50 + x]
+        ['dirt', 'soil'].includes(a.ground[z * 50 + x]) && !a.items[x + ',' + z] && !a.heights?.[z * 50 + x]
     for (let w = 6; w >= 3; w--)
       for (let z = 6; z < 45; z++)
         for (let x = 4; x < 45 - w; x++) {
           let ok = Math.abs(x - state.house.x) > 5 || Math.abs(z - state.house.z) > 5
-          for (let i = -1; i <= w && ok; i++) for (let j = -1; j <= 1 && ok; j++) ok = free(x + i, z + j)
+          for (let i = -1; i <= w && ok; i++) for (let j = -4; j <= 4 && ok; j++) ok = free(x + i, z + j)
           if (ok && !state.journal.spots.some((p) => p.x > x - 3 && p.x < x + w + 3 && Math.abs(p.z - z) < 3)) return { x, z }
         }
   })()

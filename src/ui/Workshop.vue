@@ -378,7 +378,7 @@ const canFull = !!document.fullscreenEnabled
             </div>
           </template>
           <template v-if="bag === '幼苗'">
-            <p class="explain">{{ ui.inside ? '请到室外种植' : '任选幼苗，在空地上种下，浇水可以加快生长' }}</p>
+            <p class="explain">{{ ui.inside ? '请到室外种植' : '任选幼苗，在泥土或黑土上种下，浇水可以加快生长' }}</p>
             <div class="seeds">
               <button
                 v-for="(label, id) in plants"
@@ -555,7 +555,7 @@ const canFull = !!document.fullscreenEnabled
             </p>
             <h3>种植与采集</h3>
             <p>
-              在背包（I）选择幼苗，在附近空地种植。幼苗会一直拿在手里，可以连续种，按住动作键能边走边种。用水壶加速，空手采摘或摇树。斧子砍三次可伐倒树木，铲子能挖走树桩、植物或翻土。锤子能敲出矿物。挥网捉蝴蝶，水边抛竿后等提示收竿。
+              在背包（I）选择幼苗，在附近泥土或黑土上种植。幼苗会一直拿在手里，可以连续种，按住动作键能边走边种。用水壶加速，空手采摘或摇树。斧子砍三次可伐倒树木，铲子能挖走树桩、植物或在泥土上挖坑。锤子能敲出矿物。挥网捉蝴蝶，水边抛竿后等提示收竿。
             </p>
             <h3>小岛手账</h3>
             <p>

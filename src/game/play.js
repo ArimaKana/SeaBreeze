@@ -428,7 +428,7 @@ export function createGame(s, storage) {
     ui.seed = id
     sown = false
     sound()
-    note('选择脚边的空地种下' + plants[id])
+    note('选择脚边的泥土或黑土种下' + plants[id])
   }
   // Holding the action key sows the cell ahead as the player walks, so a row
   // takes one gesture instead of one press per sprout. Seedlings can be walked
@@ -705,7 +705,7 @@ export function createGame(s, storage) {
                   o?.id === 'hole' ||
                   o?.id === 'stump' ||
                   (!o &&
-                    ['dirt', 'grass', 'soil', 'sand'].includes(soil) &&
+                    ['dirt', 'soil'].includes(soil) &&
                     !atHome(s, x, z) &&
                     dist(entry(s), p) >= 0.5)
     return {
@@ -998,11 +998,11 @@ export function createGame(s, storage) {
         change()
       } else if (
         o ||
-        !['dirt', 'grass', 'soil', 'sand'].includes(soil) ||
+        !['dirt', 'soil'].includes(soil) ||
         atHome(s, x, z) ||
         dist(entry(s), p) < 0.5
       )
-        note('在空地上挖一个坑吧')
+        note('在泥土或黑土的空地上挖一个坑吧')
       else {
         put(a, 'hole', x, z)
         note('挖好了，从背包选一株幼苗吧')

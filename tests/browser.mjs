@@ -295,6 +295,7 @@ try {
     assert.equal((await read()).island.items['25,22'].id, 'stump')
     await click('铲子')
     await act()
+    await travel(23, 27)
     await click('背包')
     await click('幼苗')
     await click('南瓜')

@@ -388,7 +388,7 @@ export function canBuild(s, id, x, z, rot = 0, moving = null) {
       o = itemAt(a, cx, cz)
     if (id === 'bridge' && soil !== 'water') return '把栈桥架在水面上吧'
     if (id !== 'bridge' && soil === 'water') return '这里是水面，先铺一块地吧'
-    if (isPlant({ id }) && !['dirt', 'grass', 'soil', 'sand'].includes(soil)) return '植物需要柔软的土地'
+    if (isPlant({ id }) && !['dirt', 'soil'].includes(soil)) return '植物只能在泥土或黑土里播种'
     if (o && !(moving && o.x === moving.x && o.z === moving.z) && !(o.id === 'hole' && isPlant({ id })))
       return '这里已经有东西了'
   }

@@ -322,12 +322,12 @@ test('stairs change floors once per deliberate action: taps, a held stick and do
   assert.equal(s.upstairs, true, 'letting go and pushing again climbs')
 })
 
-// Flat, empty grass for the planting tests, away from the house and the shore.
+// Flat, empty dirt for the planting tests, away from the house and the shore.
 function meadow(s, x, z, w, h) {
   for (let i = 0; i < w; i++)
     for (let j = 0; j < h; j++) {
       delete s.island.items[key(x + i, z + j)]
-      s.island.ground[(z + j) * 50 + x + i] = 'grass'
+      s.island.ground[(z + j) * 50 + x + i] = 'dirt'
       s.island.heights[(z + j) * 50 + x + i] = 0
     }
 }
@@ -428,6 +428,7 @@ test('tool preview follows facing, matches the next action and closes on panels'
   const a = g.s.island
   a.items = {}
   a.ground.fill('grass')
+  a.ground[21 * 50 + 9] = 'dirt'
   a.heights.fill(0)
   Object.assign(g.s.player, { x: 9, z: 20, angle: 0 })
   assert.equal(g.toolArea(), null)
