@@ -105,6 +105,30 @@ test('insects keep their old spots, sleep by day or night and reappear elsewhere
   assert(walkable(s, round(butterfly.home[0]), round(butterfly.home[1])))
 })
 
+test('small animals keep their distance instead of stacking together', () => {
+  const s = freshWorld()
+  const list = spawnAnimals(s)
+  const overlap = (a, b) => dist(a, b)
+  for (let i = 0; i < list.length; i++)
+    for (let j = i + 1; j < list.length; j++)
+      assert(overlap(list[i], list[j]) >= 0.8, `${list[i].id} and ${list[j].id} spawned together`)
+  // All ten crowded on one spot with the player beside them: they spread out.
+  clear(s, 8, 8, 36, 36)
+  const spot = { x: 12, z: 12 }
+  list.forEach((a) => {
+    a.x = spot.x
+    a.z = spot.z
+    a.home = { ...spot }
+  })
+  const walker = { x: 13.4, z: 12 }
+  for (let i = 0; i < 300; i++) stepAnimals(list, 0.05, s, walker, false, () => 0.5)
+  for (let i = 0; i < list.length; i++)
+    for (let j = i + 1; j < list.length; j++)
+      assert(
+        overlap(list[i], list[j]) >= 0.75,
+        `${list[i].id} and ${list[j].id} still overlap at ${overlap(list[i], list[j])}`,
+      )
+})
 test('animals spawn on open ground, shy ones flee a runner and friendly ones come over', () => {
   const s = freshWorld()
   const list = spawnAnimals(s)

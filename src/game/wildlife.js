@@ -127,14 +127,63 @@ export function stepInsects(list, elapsed, hour, s, now = Date.now(), random = M
   }
 }
 
-function nearestOpen(s, p) {
+// Small animals crowd around the player and one another. Keep their bodies
+// apart so two friends never end up standing on the same spot.
+const GAP = 0.8
+function separate(s, list) {
+  // A few relaxation passes settle a whole crowd instead of only pairwise.
+  for (let pass = 0; pass < 3; pass++) {
+    let moved = false
+    for (let i = 0; i < list.length; i++)
+      for (let j = i + 1; j < list.length; j++) {
+        const a = list[i],
+          b = list[j]
+        const dx = b.x - a.x,
+          dz = b.z - a.z,
+          d = Math.hypot(dx, dz)
+        if (d >= GAP) continue
+        const angle = d > 1e-4 ? Math.atan2(dz, dx) : (i * 3 + j) * 1.7
+        const ux = Math.cos(angle),
+          uz = Math.sin(angle),
+          push = (GAP - d) / 2
+        const aX = a.x - ux * push,
+          aZ = a.z - uz * push,
+          bX = b.x + ux * push,
+          bZ = b.z + uz * push
+        const canA = free(s, a, aX, aZ),
+          canB = free(s, b, bX, bZ)
+        if (canA) {
+          a.x = aX
+          a.z = aZ
+          moved = true
+        }
+        if (canB) {
+          b.x = bX
+          b.z = bZ
+          moved = true
+        }
+        // Water or a tree on one side: the other one steps clear on its own.
+        if (canA && !canB && free(s, b, b.x + ux * push, b.z + uz * push)) {
+          b.x += ux * push
+          b.z += uz * push
+          moved = true
+        } else if (canB && !canA && free(s, a, a.x - ux * push, a.z - uz * push)) {
+          a.x -= ux * push
+          a.z -= uz * push
+          moved = true
+        }
+      }
+    if (!moved) break
+  }
+}
+function nearestOpen(s, p, taken = []) {
   const a = s.island
   let best = null,
     d = Infinity
   for (let z = 0; z < a.h; z++)
     for (let x = 0; x < a.w; x++) {
       const r = dist(p, { x, z })
-      if (r < d && open(s, x, z)) {
+      if (r < d && open(s, x, z) && taken.every((t) => dist(t, { x, z }) >= GAP)) {
         best = { x, z }
         d = r
       }
@@ -142,8 +191,10 @@ function nearestOpen(s, p) {
   return best
 }
 export function spawnAnimals(s) {
+  const taken = []
   return animalRoster.map((r, i) => {
-    const spot = nearestOpen(s, { x: r.home[0], z: r.home[1] }) || { x: r.home[0], z: r.home[1] }
+    const spot = nearestOpen(s, { x: r.home[0], z: r.home[1] }, taken) || { x: r.home[0], z: r.home[1] }
+    taken.push(spot)
     return {
       ...r,
       x: spot.x,
@@ -253,4 +304,5 @@ export function stepAnimals(list, dt, s, player, hurry, random = Math.random) {
     }
     if (!a.moving && d < 3.2) face(a, Math.atan2(player.x - a.x, player.z - a.z), dt)
   }
+  separate(s, list)
 }
