@@ -351,6 +351,11 @@ export const animalKinds = {
   cat: { label: '猫', speed: 1.9, shy: false, food: [], fish: true, gift: '珍珠', friend: 6 },
   dog: { label: '狗', speed: 2.7, shy: false, food: ['苹果', '蜜桃', '柑橘'], gift: '木材', friend: 8 },
   redpanda: { label: '小熊猫', speed: 1.7, shy: false, food: ['苹果', '蜜桃'], gift: '琥珀', friend: 6 },
+  deer: { label: '小鹿', speed: 2.4, shy: true, food: ['苹果', '胡萝卜'], gift: '琥珀', friend: 6 },
+  sheep: { label: '小羊', speed: 1.8, shy: false, food: ['小麦', '苹果'], gift: '星砂', friend: 6 },
+  alpaca: { label: '羊驼', speed: 1.9, shy: false, food: ['小麦', '蜜桃'], gift: '珍珠', friend: 7 },
+  peacock: { label: '孔雀', speed: 1.6, shy: true, food: ['小麦', '柑橘'], gift: '琥珀', friend: 6 },
+  squirrel: { label: '松鼠', speed: 2.6, shy: true, food: ['苹果', '胡萝卜'], gift: '木材', friend: 5 },
 }
 export const animalRoster = [
   { id: 'rabbit-white', kind: 'rabbit', name: '白兔', look: 'white', home: [14, 30] },
@@ -363,6 +368,11 @@ export const animalRoster = [
   { id: 'dog-shiba', kind: 'dog', name: '柴犬', look: 'shiba', home: [19, 25] },
   { id: 'dog-white', kind: 'dog', name: '小白狗', look: 'white', home: [26, 27] },
   { id: 'redpanda', kind: 'redpanda', name: '小熊猫', look: 'red', home: [34, 31] },
+  { id: 'deer', kind: 'deer', name: '小鹿', look: 'fawn', home: [28, 21] },
+  { id: 'sheep', kind: 'sheep', name: '小羊', look: 'white', home: [16, 25] },
+  { id: 'alpaca', kind: 'alpaca', name: '羊驼', look: 'cream', home: [30, 27] },
+  { id: 'peacock', kind: 'peacock', name: '孔雀', look: 'blue', home: [23, 31] },
+  { id: 'squirrel', kind: 'squirrel', name: '松鼠', look: 'red', home: [32, 24] },
 ]
 export const small = [
   'daisy',

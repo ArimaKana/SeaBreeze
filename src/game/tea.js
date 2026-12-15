@@ -61,14 +61,35 @@ export const FAVORITES = {
   'dog-shiba': { tea: 'citrus', treat: 'pumpkinPie' },
   'dog-white': { tea: 'apple', treat: 'applePie' },
   redpanda: { tea: 'peach', treat: 'peachTart' },
+  deer: { tea: 'citrus', treat: 'carrotCake' },
+  sheep: { tea: 'wheat', treat: 'pumpkinPie' },
+  alpaca: { tea: 'peach', treat: 'peachTart' },
+  peacock: { tea: 'daisy', treat: 'sunflowerCrisp' },
+  squirrel: { tea: 'apple', treat: 'applePie' },
 }
-export const RETURN_GIFTS = { rabbit: '胡萝卜', bird: '小麦', cat: '鲫鱼', dog: '苹果', redpanda: '蜜桃' }
+export const RETURN_GIFTS = {
+  rabbit: '胡萝卜',
+  bird: '小麦',
+  cat: '鲫鱼',
+  dog: '苹果',
+  redpanda: '蜜桃',
+  deer: '苹果',
+  sheep: '小麦',
+  alpaca: '蜜桃',
+  peacock: '向日葵',
+  squirrel: '柑橘',
+}
 export const CHATS = {
   rabbit: ['今天的风软软的。', '茶点闻起来好香呀。', '下次还想来喝茶～'],
   bird: ['这壶茶香香的！', '花和茶最配啦。', '我刚才听见风铃响啦。'],
   cat: ['晒太阳喝茶最舒服了。', '这点心真不错。', '嗯…茶温刚刚好。'],
   dog: ['和大家一起喝茶真开心！', '我能再来一块吗？', '茶会真好玩！'],
   redpanda: ['刚摘的果子最甜。', '慢慢喝茶才香呢。', '谢谢你的邀请呀。'],
+  deer: ['林子里的叶子落下来了。', '这茶真暖和。', '下次我带朋友一起来～'],
+  sheep: ['毛茸茸的，喝茶最舒服。', '这个点心软软的！', '咩～今天也很开心。'],
+  alpaca: ['我一直在找好喝的茶呢。', '慢慢喝，不着急。', '你的茶会真热闹呀。'],
+  peacock: ['今天我的羽毛好看吗？', '花茶和我的尾巴最配啦。', '走起路来我会把尾巴收好。'],
+  squirrel: ['我藏的坚果可多了！', '茶点留一块给我好吗？', '树上的风景最好啦。'],
 }
 
 export const TEA_TABLES = ['teaTable', 'tea']

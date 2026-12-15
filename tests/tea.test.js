@@ -111,7 +111,7 @@ test('tea recipes, seasonal teas, treats and animal tastes are complete', () => 
     assert(fav && TEAS[fav.tea] && TREATS[fav.treat], a.id + ' has a tea and a treat')
     assert(CHATS[a.kind]?.length, a.kind + ' has chat lines')
   }
-  assert.deepEqual(Object.keys(RETURN_GIFTS).sort(), ['bird', 'cat', 'dog', 'rabbit', 'redpanda'])
+  assert.deepEqual(Object.keys(RETURN_GIFTS).sort(), Object.keys(animalKinds).sort())
   for (const id of RECIPE_IDS) assert(learnText(id), id + ' explains how to unlock')
   for (const season of ['spring', 'summer', 'autumn', 'winter']) assert.equal(TEAS[season].season, { spring: '春', summer: '夏', autumn: '秋', winter: '冬' }[season])
   assert.equal(recipeIdByName('雏菊清茶'), 'daisy')

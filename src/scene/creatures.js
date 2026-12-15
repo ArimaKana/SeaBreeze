@@ -812,6 +812,220 @@ function redpanda(parts) {
   ball(head, '#4a2f2a', 0, 0.355, 0.275, 0.016, 0.008, 0.008, 6)
   animalEye(head, 0.082, 0.43, 0.235, 0.036)
 }
+function deer(parts) {
+  const { body, head, legs } = parts
+  const fur = '#cf9050',
+    cream = '#fff2dc',
+    hoof = '#4a3526',
+    antler = '#f3e2c4',
+    earIn = '#ffc9b8'
+  ball(parts.tail, fur, 0, 0.505, -0.265, 0.032, 0.045, 0.04, 8)
+  ball(parts.tail, cream, 0, 0.49, -0.285, 0.028, 0.04, 0.03, 8)
+  ball(body, fur, 0, 0.44, -0.05, 0.115, 0.125, 0.21, 12)
+  ball(body, '#b87a40', 0, 0.47, -0.06, 0.085, 0.105, 0.19, 10)
+  ball(body, cream, 0, 0.4, -0.04, 0.092, 0.095, 0.18, 10)
+  ball(body, cream, 0, 0.41, 0.115, 0.07, 0.085, 0.07, 10)
+  for (const [x, y, z] of [
+    [0.064, 0.534, 0.024],
+    [-0.074, 0.534, -0.027],
+    [0.058, 0.535, -0.135],
+    [-0.057, 0.533, -0.144],
+    [0.012, 0.564, -0.072],
+    [0.096, 0.505, -0.072],
+    [-0.096, 0.505, -0.017],
+  ])
+    ball(body, cream, x, y, z, 0.02, 0.012, 0.02, 6)
+  for (const s of sides) {
+    const front = legNode(legs, false, s),
+      hind = legNode(legs, true, s)
+    cyl(front, fur, s * 0.07, 0.19, 0.11, 0.024, 0.32, 0.036, 8)
+    cyl(front, hoof, s * 0.07, 0.02, 0.11, 0.028, 0.04, 0.025, 8)
+    cyl(hind, fur, s * 0.078, 0.19, -0.17, 0.024, 0.32, 0.04, 8)
+    cyl(hind, hoof, s * 0.078, 0.02, -0.17, 0.028, 0.04, 0.025, 8)
+    ball(front, fur, s * 0.07, 0.35, 0.11, 0.045, 0.07, 0.055, 8)
+    ball(hind, fur, s * 0.078, 0.36, -0.17, 0.05, 0.085, 0.07, 8)
+    const ear = group(head, s * 0.085, 0.735, 0.17).setRotation(0, -s * 0.35, s * 0.55)
+    ball(ear, fur, s * 0.03, 0, 0, 0.065, 0.03, 0.022, 8)
+    ball(ear, earIn, s * 0.032, 0.003, 0.014, 0.046, 0.017, 0.012, 8)
+    rod(head, antler, [s * 0.035, 0.76, 0.18], [s * 0.07, 0.86, 0.15], 0.014, 0.008, 6)
+    rod(head, antler, [s * 0.052, 0.81, 0.165], [s * 0.105, 0.835, 0.175], 0.01, 0.006, 6)
+  }
+  rod(head, fur, [0, 0.45, 0.08], [0, 0.66, 0.19], 0.075, 0.052, 10)
+  ball(head, fur, 0, 0.69, 0.2, 0.088, 0.086, 0.095, 12)
+  ball(head, fur, 0, 0.675, 0.275, 0.058, 0.05, 0.07, 10)
+  ball(head, cream, 0, 0.655, 0.3, 0.048, 0.036, 0.05, 10)
+  ball(head, '#3a2a22', 0, 0.682, 0.34, 0.026, 0.02, 0.018, 8)
+  animalEye(head, 0.058, 0.705, 0.262, 0.03)
+}
+function sheep(parts) {
+  const { body, head, legs } = parts
+  const wool = '#fffaf0',
+    face = '#ffe8d2',
+    earIn = '#ffc4b4',
+    leg = '#6b564a',
+    hoof = '#3d2f29'
+  ball(parts.tail, wool, 0, 0.37, -0.25, 0.055, 0.05, 0.045, 8)
+  ball(body, wool, 0, 0.34, -0.03, 0.16, 0.15, 0.2, 12)
+  // A ring of tufts turns the body into a cloud of wool.
+  for (const [x, y, z, r] of [
+    [0.105, 0.42, 0.05, 0.075],
+    [-0.105, 0.42, 0.04, 0.075],
+    [0.11, 0.42, -0.09, 0.08],
+    [-0.11, 0.42, -0.1, 0.08],
+    [0, 0.46, -0.02, 0.08],
+    [0, 0.455, -0.14, 0.08],
+    [0.135, 0.32, -0.02, 0.075],
+    [-0.135, 0.32, -0.03, 0.075],
+    [0.09, 0.33, -0.18, 0.07],
+    [-0.09, 0.33, -0.18, 0.07],
+    [0, 0.3, -0.21, 0.07],
+    [0, 0.33, 0.13, 0.085],
+    [0.09, 0.3, 0.1, 0.07],
+    [-0.09, 0.3, 0.1, 0.07],
+  ])
+    ball(body, wool, x, y, z, r, r * 0.92, r, 8)
+  for (const s of sides) {
+    const front = legNode(legs, false, s),
+      hind = legNode(legs, true, s)
+    cyl(front, leg, s * 0.085, 0.1, 0.1, 0.03, 0.2, 0.036, 8)
+    cyl(front, hoof, s * 0.085, 0.02, 0.1, 0.033, 0.04, 0.03, 8)
+    cyl(hind, leg, s * 0.09, 0.1, -0.15, 0.03, 0.2, 0.038, 8)
+    cyl(hind, hoof, s * 0.09, 0.02, -0.15, 0.033, 0.04, 0.03, 8)
+    const ear = group(head, s * 0.095, 0.47, 0.17).setRotation(0, -s * 0.3, -s * 0.45)
+    ball(ear, face, s * 0.035, 0, 0, 0.055, 0.026, 0.018, 8)
+    ball(ear, earIn, s * 0.037, 0.002, 0.012, 0.038, 0.014, 0.01, 8)
+    ball(head, '#ffb6c1', s * 0.066, 0.395, 0.268, 0.022, 0.016, 0.014, 6)
+  }
+  ball(head, face, 0, 0.43, 0.2, 0.095, 0.1, 0.1, 12)
+  ball(head, face, 0, 0.405, 0.275, 0.068, 0.056, 0.055, 10)
+  ball(head, '#f29a9a', 0, 0.415, 0.325, 0.022, 0.015, 0.012, 8)
+  ball(head, wool, 0, 0.515, 0.155, 0.095, 0.06, 0.085, 10)
+  ball(head, wool, 0.065, 0.52, 0.175, 0.052, 0.045, 0.052, 8)
+  ball(head, wool, -0.065, 0.52, 0.175, 0.052, 0.045, 0.052, 8)
+  animalEye(head, 0.055, 0.445, 0.272, 0.028)
+}
+function alpaca(parts) {
+  const { body, head, legs } = parts
+  const wool = '#f8e7c9',
+    face = '#fff3e0',
+    nose = '#8a5a4a'
+  ball(parts.tail, wool, 0, 0.5, -0.27, 0.055, 0.055, 0.045, 8)
+  ball(body, wool, 0, 0.46, -0.04, 0.14, 0.135, 0.22, 12)
+  for (const [x, y, z, r] of [
+    [0.09, 0.54, 0.04, 0.07],
+    [-0.09, 0.54, 0.03, 0.07],
+    [0.1, 0.53, -0.1, 0.07],
+    [-0.1, 0.53, -0.11, 0.07],
+    [0, 0.565, -0.04, 0.075],
+    [0, 0.555, -0.17, 0.07],
+    [0.125, 0.45, -0.03, 0.065],
+    [-0.125, 0.45, -0.04, 0.065],
+    [0.08, 0.45, -0.21, 0.065],
+    [-0.08, 0.45, -0.21, 0.065],
+    [0, 0.47, 0.14, 0.085],
+  ])
+    ball(body, wool, x, y, z, r, r * 0.9, r, 8)
+  for (const s of sides) {
+    const front = legNode(legs, false, s),
+      hind = legNode(legs, true, s)
+    cyl(front, wool, s * 0.08, 0.19, 0.13, 0.034, 0.36, 0.046, 8)
+    cyl(hind, wool, s * 0.085, 0.19, -0.19, 0.034, 0.36, 0.05, 8)
+    ball(body, wool, s * 0.08, 0.39, 0.13, 0.06, 0.075, 0.065, 8)
+    ball(body, wool, s * 0.085, 0.4, -0.19, 0.065, 0.085, 0.075, 8)
+    const ear = group(head, s * 0.06, 0.9, 0.16).setRotation(0, 0, -s * 0.35)
+    shape(ear, coneGeom(0.027, 0.075, 8), wool)
+    shape(ear, coneGeom(0.014, 0.045, 8), '#ffc9b8', 0, -0.008, 0.014)
+    ball(head, '#ffb6c1', s * 0.055, 0.805, 0.285, 0.02, 0.014, 0.012, 6)
+  }
+  rod(head, wool, [0, 0.48, 0.11], [0, 0.8, 0.19], 0.08, 0.062, 10)
+  ball(head, wool, 0, 0.62, 0.16, 0.072, 0.085, 0.066, 8)
+  ball(head, wool, 0, 0.74, 0.185, 0.066, 0.07, 0.06, 8)
+  ball(head, wool, 0, 0.84, 0.2, 0.088, 0.082, 0.09, 12)
+  ball(head, face, 0, 0.82, 0.27, 0.054, 0.046, 0.055, 10)
+  ball(head, nose, 0, 0.83, 0.32, 0.02, 0.014, 0.012, 8)
+  ball(head, wool, 0, 0.905, 0.19, 0.062, 0.04, 0.058, 8)
+  ball(head, wool, 0.035, 0.915, 0.205, 0.036, 0.03, 0.036, 8)
+  ball(head, wool, -0.04, 0.91, 0.19, 0.036, 0.03, 0.036, 8)
+  animalEye(head, 0.05, 0.845, 0.268, 0.027)
+}
+function peacock(parts) {
+  const { body, head, legs } = parts
+  const blue = '#2473d6',
+    deep = '#1b57ad',
+    teal = '#1f93a3',
+    green = '#2f9d6b',
+    gold = '#e3ad42',
+    beak = '#f2b84b',
+    leg = '#c9a26b'
+  for (const s of sides) {
+    const foot = legNode(legs, false, s)
+    cyl(foot, leg, s * 0.05, 0.1, 0.01, 0.013, 0.2, 0.018, 8)
+    ball(foot, leg, s * 0.052, 0.012, 0.035, 0.028, 0.012, 0.05, 8)
+    ball(body, deep, s * 0.095, 0.315, -0.035, 0.035, 0.075, 0.12, 10).rotation.z = -s * 0.15
+    ball(body, '#f3e6c4', s * 0.108, 0.285, -0.02, 0.014, 0.04, 0.055, 8).rotation.z = -s * 0.15
+    ball(head, '#fff6e6', s * 0.036, 0.588, 0.196, 0.024, 0.028, 0.02, 8)
+  }
+  ball(body, blue, 0, 0.31, 0, 0.105, 0.11, 0.15, 12)
+  ball(body, teal, 0, 0.28, 0.065, 0.08, 0.085, 0.095, 10)
+  rod(head, blue, [0, 0.35, 0.085], [0, 0.565, 0.15], 0.042, 0.03, 10)
+  ball(head, blue, 0, 0.59, 0.155, 0.058, 0.055, 0.062, 12)
+  shape(head, coneGeom(0.022, 0.06, 8), beak, 0, 0.582, 0.225).rotation.x = turn
+  animalEye(head, 0.04, 0.595, 0.2, 0.02)
+  for (const x of [-0.04, -0.02, 0, 0.02, 0.04]) {
+    rod(head, deep, [x * 0.3, 0.635, 0.145], [x, 0.7, 0.135], 0.005, 0.004, 5)
+    ball(head, teal, x, 0.706, 0.135, 0.012, 0.014, 0.01, 6)
+  }
+  // The train is a fan of eyed feathers hinged where it meets the body.
+  const fan = group(parts.tail, 0, 0.34, -0.15).setRotation(-0.26, 0, 0)
+  for (let i = -4; i <= 4; i++) {
+    const len = 0.36 - Math.abs(i) * 0.016
+    const feather = group(fan, 0, 0, -0.012 - Math.abs(i) * 0.003).setRotation(0, 0, i * 0.37)
+    ball(feather, green, 0, len * 0.5, 0, 0.046, len * 0.5, 0.01, 8)
+    ball(feather, gold, 0, len * 0.9, 0.004, 0.034, 0.038, 0.011, 8)
+    ball(feather, '#2a5fc4', 0, len * 0.9, 0.008, 0.021, 0.025, 0.011, 8)
+  }
+  for (let i = -3; i <= 3; i++) {
+    const feather = group(fan, 0, 0, 0.012).setRotation(0, 0, (i + (i >= 0 ? 0.5 : -0.5)) * 0.37)
+    ball(feather, teal, 0, 0.1, 0, 0.042, 0.1, 0.01, 8)
+    ball(feather, gold, 0, 0.185, 0.004, 0.026, 0.028, 0.011, 8)
+    ball(feather, '#2a5fc4', 0, 0.185, 0.008, 0.015, 0.018, 0.011, 8)
+  }
+  ball(fan, green, 0, 0.05, 0.02, 0.09, 0.08, 0.03, 10)
+}
+function squirrel(parts) {
+  const { body, head, legs } = parts
+  const fur = '#d9743a',
+    dark = '#b85a28',
+    cream = '#fff0d8',
+    tail = '#c9682f',
+    tailTip = '#f2b070'
+  // The tail is nearly as big as the squirrel and curls up over its back.
+  const curl = [
+    [0, 0.14, -0.13, 0.055],
+    [0, 0.23, -0.2, 0.075],
+    [0, 0.34, -0.225, 0.09],
+    [0, 0.45, -0.2, 0.09],
+    [0, 0.52, -0.13, 0.075],
+    [0, 0.54, -0.05, 0.055],
+  ]
+  curl.forEach(([x, y, z, r], i) => ball(parts.tail, i > 3 ? tailTip : tail, x, y, z, r, r, r * 1.05, 10))
+  ball(body, fur, 0, 0.2, -0.02, 0.1, 0.125, 0.115, 12)
+  ball(body, cream, 0, 0.17, 0.045, 0.075, 0.09, 0.07, 10)
+  for (const s of sides) {
+    ball(legNode(legs, false, s), fur, s * 0.06, 0.07, 0.085, 0.03, 0.07, 0.035, 8)
+    ball(legNode(legs, false, s), dark, s * 0.06, 0.02, 0.1, 0.032, 0.02, 0.045, 8)
+    ball(legNode(legs, true, s), fur, s * 0.08, 0.09, -0.07, 0.05, 0.09, 0.075, 10)
+    ball(legNode(legs, true, s), dark, s * 0.082, 0.022, -0.03, 0.036, 0.022, 0.07, 8)
+    ball(head, cream, s * 0.055, 0.305, 0.115, 0.055, 0.045, 0.045, 8)
+    const ear = group(head, s * 0.07, 0.415, 0.03).setRotation(0, 0, -s * 0.2)
+    shape(ear, coneGeom(0.032, 0.06, 8), fur)
+    shape(ear, coneGeom(0.018, 0.035, 8), '#ffc9b8', 0, -0.006, 0.016)
+  }
+  ball(head, fur, 0, 0.335, 0.055, 0.105, 0.095, 0.095, 12)
+  ball(head, cream, 0, 0.305, 0.125, 0.05, 0.04, 0.04, 8)
+  ball(head, '#4a2f2a', 0, 0.32, 0.162, 0.018, 0.013, 0.012, 6)
+  animalEye(head, 0.055, 0.35, 0.125, 0.03)
+}
 // Hinges in model space (`at`) and how each kind moves.
 //   stride  leg swing in degrees           lift   how far a swinging foot rises
 //   bob     body bounce per step            lean   nose-down tilt at a run
@@ -819,6 +1033,8 @@ function redpanda(parts) {
 //   nod     head bob
 //   rock    nose pitch of a hopping rabbit  reach  head thrust, for birds
 //   sway    tail sway in degrees            wag    tail sways per stride
+//   pace    legs on the same side step together, as an alpaca does
+//   fold    degrees a peacock lowers its train while it walks
 // A rabbit bounds: its front pair and hind pair move together, half a step
 // apart. Everything else trots on diagonal pairs.
 const RIGS = {
@@ -929,13 +1145,128 @@ const RIGS = {
     sway: 15,
     wag: 0.9,
   },
+  deer: {
+    build: deer,
+    at: {
+      body: [0, 0.44, -0.05],
+      head: [0, 0.5, 0.12],
+      legs: [
+        [-0.07, 0.33, 0.11],
+        [0.07, 0.33, 0.11],
+        [-0.078, 0.33, -0.17],
+        [0.078, 0.33, -0.17],
+      ],
+      tail: [0, 0.5, -0.26],
+    },
+    stride: 30,
+    lift: 0.05,
+    bob: 0.04,
+    lean: 6,
+    waddle: 3,
+    twist: 5,
+    nod: 8,
+    sway: 22,
+    wag: 1.5,
+  },
+  sheep: {
+    build: sheep,
+    at: {
+      body: [0, 0.34, -0.03],
+      head: [0, 0.4, 0.15],
+      legs: [
+        [-0.085, 0.2, 0.1],
+        [0.085, 0.2, 0.1],
+        [-0.09, 0.2, -0.15],
+        [0.09, 0.2, -0.15],
+      ],
+      tail: [0, 0.36, -0.22],
+    },
+    stride: 30,
+    lift: 0.03,
+    bob: 0.036,
+    lean: 5,
+    waddle: 4,
+    twist: 6,
+    nod: 7,
+    sway: 14,
+    wag: 1.6,
+  },
+  alpaca: {
+    build: alpaca,
+    at: {
+      body: [0, 0.46, -0.04],
+      head: [0, 0.52, 0.14],
+      legs: [
+        [-0.08, 0.36, 0.13],
+        [0.08, 0.36, 0.13],
+        [-0.085, 0.36, -0.19],
+        [0.085, 0.36, -0.19],
+      ],
+      tail: [0, 0.5, -0.24],
+    },
+    pace: true,
+    stride: 26,
+    lift: 0.045,
+    bob: 0.035,
+    lean: 4,
+    waddle: 6,
+    twist: 4,
+    nod: 5,
+    sway: 12,
+    wag: 1,
+  },
+  peacock: {
+    build: peacock,
+    at: {
+      body: [0, 0.31, 0],
+      head: [0, 0.38, 0.07],
+      legs: [
+        [-0.05, 0.19, 0.01],
+        [0.05, 0.19, 0.01],
+      ],
+      tail: [0, 0.34, -0.15],
+    },
+    stride: 30,
+    lift: 0.03,
+    bob: 0.02,
+    lean: 6,
+    waddle: 5,
+    twist: 6,
+    nod: 10,
+    reach: 0.03,
+    sway: 7,
+    wag: 1,
+    fold: 50,
+  },
+  squirrel: {
+    build: squirrel,
+    at: {
+      body: [0, 0.2, -0.02],
+      head: [0, 0.27, 0.04],
+      legs: [
+        [-0.06, 0.12, 0.09],
+        [0.06, 0.12, 0.09],
+        [-0.075, 0.15, -0.08],
+        [0.075, 0.15, -0.08],
+      ],
+      tail: [0, 0.17, -0.15],
+    },
+    bound: true,
+    stride: 32,
+    lift: 0.03,
+    bob: 0.05,
+    rock: 8,
+    nod: 5,
+    sway: 10,
+    wag: 1,
+  },
 }
 // One root entity per animal with every part as a child mesh hinged at its
 // pivot. `tick` plays the stride from the distance the animal really covers,
 // so wandering, fleeing and walking to a tea seat all move the legs. It
 // returns the stride phase, which the contact sheet spaces its frames by.
 export function animalRig(lib, parent, a, index = 0) {
-  const g = { waddle: 0, twist: 0, lean: 0, rock: 0, reach: 0, sway: 0, wag: 1, ...(RIGS[a.kind] || RIGS.rabbit) }
+  const g = { waddle: 0, twist: 0, lean: 0, rock: 0, reach: 0, sway: 0, wag: 1, pace: false, fold: 0, ...(RIGS[a.kind] || RIGS.rabbit) }
   const at = g.at
   const parts = { body: group(), head: group(), legs: at.legs.map(() => group()), tail: at.tail ? group() : null }
   g.build(parts, a.look)
@@ -959,6 +1290,7 @@ export function animalRig(lib, parent, a, index = 0) {
   let phase = seed,
     gait = 0,
     sprint = 0,
+    spread = 1,
     seen = false,
     lastX = 0,
     lastZ = 0
@@ -992,7 +1324,7 @@ export function animalRig(lib, parent, a, index = 0) {
       const leg = legs[i]
       if (!leg) continue
       const hind = i >= 2
-      const phi = phase + (g.bound ? (hind ? 0 : PI) : i === 0 || i === 3 ? 0 : PI)
+      const phi = phase + (g.bound ? (hind ? 0 : PI) : g.pace ? (i % 2 ? PI : 0) : i === 0 || i === 3 ? 0 : PI)
       // The foot is in the air while it swings forward and planted while it
       // travels back under the body.
       const forward = Math.max(0, Math.cos(phi))
@@ -1003,7 +1335,17 @@ export function animalRig(lib, parent, a, index = 0) {
         0,
       )
     }
-    if (tail) tail.transform.setRotation(0, g.sway * (Math.sin(phase * g.wag) * gait + 0.3 * Math.sin(time * 1.6 + seed) * still), 0)
+    // A peacock carries its train folded and low while it walks, and fans it
+    // out again when it stands still or is happy.
+    spread += ((g.fold ? Math.min(1, still + Math.min(1, a.joy || 0)) : 1) - spread) * ease(6)
+    if (tail) {
+      tail.transform.setRotation(
+        -g.fold * (1 - spread),
+        g.sway * (Math.sin(phase * g.wag) * gait + 0.3 * Math.sin(time * 1.6 + seed) * still),
+        0,
+      )
+      tail.transform.setScale(0.3 + 0.7 * spread, 1, 1)
+    }
     return phase
   }
   tick(a, 0, 0)

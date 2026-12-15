@@ -16,9 +16,10 @@ export async function render({ mode = 'walk', only = null, cell = 150, frames = 
   const lib = library(engine)
   const eye = { quarter: [2.5, 0.95, 1.35], side: [3, 0.42, 0.01], front: [0.01, 0.55, 3], high: [0.9, 2.6, 2.0] }[view] || [2.5, 0.95, 1.35]
   camera.isOrthographic = true
-  camera.orthographicSize = 0.44
+  // Framed for the tallest of them, the alpaca, so sizes compare across rows.
+  camera.orthographicSize = 0.6
   camera.entity.transform.setPosition(eye[0], eye[1], eye[2])
-  camera.entity.transform.lookAt(new Vector3(0, 0.24, 0))
+  camera.entity.transform.lookAt(new Vector3(0, 0.38, 0))
   lib.spawn(root, 'floor', (p) => cyl(p, '#a8d48a', 0, -0.011, 0, 0.8, 0.02, 0.8, 40), false, true)
   const list = animalRoster.filter((a) => !only || a.kind === only)
   const sheet = document.createElement('canvas')

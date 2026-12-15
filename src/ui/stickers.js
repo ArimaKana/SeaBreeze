@@ -154,6 +154,156 @@ function redPanda() {
   </g>`
 }
 
+function deer() {
+  const fur = '#d4975a',
+    dark = '#b87a40',
+    cream = '#fff2dc',
+    hoof = '#4a3526'
+  const body = 'M14 34Q14 25 31 24.5Q47 25 49 33Q50 42 32 43Q15 43 14 34Z'
+  return inkGroup(`
+    <clipPath id="deer-body"><path d="${body}"/></clipPath>
+    <path d="M15 30Q8 26 7 32Q9 37 16 36Z" fill="${cream}"/>
+    <path d="M20 40V55h4.6V40Z" fill="${dark}"/><path d="M39 40V55h4.6V40Z" fill="${dark}"/>
+    <path d="M26 41V56.5h4.8V41Z" fill="${fur}"/><path d="M45 40V56.5h4.8V40Z" fill="${fur}"/>
+    <path d="M20 52.4h4.6V55H20ZM39 52.4h4.6V55H39ZM26 53.9h4.8v2.6H26ZM45 53.9h4.8v2.6H45Z" fill="${hoof}" stroke="none"/>
+    <path d="M39 32Q42 21 46 13L57 15Q56 26 49 37Z" fill="${fur}"/>
+    <path d="${body}" fill="${fur}"/>
+    <g clip-path="url(#deer-body)" stroke="none">
+      <path d="M12 38.5Q32 42 51 37V46H12Z" fill="${cream}"/>
+      ${dots(cream, [[22, 29.5, 1.4], [29, 28, 1.4], [36, 29, 1.4], [25, 34, 1.4], [32, 33.5, 1.4], [40, 32.5, 1.4], [19, 34, 1.4]])}
+    </g>
+    <path d="${body}" fill="none"/>
+    <path d="M45 10Q38 2 35 5Q37 12 44 14Z" fill="${fur}"/>
+    <path d="M57 7Q61 0 66 2Q65 8 60 11Z" fill="${fur}"/>
+    <path d="M43.5 10.5Q39.5 5.5 38 6.5Q39.5 10.5 43 12Z" fill="#ffc9b8" stroke="none"/>
+    <path d="M58.5 7.5Q61 3.5 63.5 4Q63 7 60.5 9Z" fill="#ffc9b8" stroke="none"/>
+    ${line('M49 6Q48 3 45 1.5M49 4Q51 2.5 52 1M55.5 5.5Q56.5 3 59 1.5', INK, 1.8)}
+    <ellipse cx="53" cy="14" rx="10" ry="8.5" fill="${fur}"/>
+    <ellipse cx="62" cy="17" rx="5.6" ry="4.3" fill="${cream}"/>
+    <ellipse cx="66" cy="15.6" rx="2.4" ry="1.8" fill="#3a2a1e" stroke="none"/>
+    ${eye(56, 12.5, 2.7)}
+    <ellipse cx="53.5" cy="19" rx="2.5" ry="1.5" fill="#ff9aa2" opacity=".6" stroke="none"/>
+    ${line('M64.5 20Q63 22 61 21', INK, 1.4)}
+  `)
+}
+
+function sheep() {
+  const wool = '#fffaf0',
+    shade = '#e6d9c4',
+    face = '#ffe8d2',
+    leg = '#6b564a',
+    hoof = '#3d2f29'
+  const body = 'M13 37a7 7 0 0 1 2-12a8 8 0 0 1 12-7a9 9 0 0 1 15 1a7.5 7.5 0 0 1 9 9a7 7 0 0 1-3 12a8 8 0 0 1-13 4a8.5 8.5 0 0 1-14-1a7 7 0 0 1-8-6Z'
+  return inkGroup(`
+    <path d="M19 41V55h5V41Z" fill="${leg}"/><path d="M37 41V55h5V41Z" fill="${leg}"/>
+    <path d="M26 42V56.5h5.2V42Z" fill="${leg}"/><path d="M43 40V56.5h5.2V40Z" fill="${leg}"/>
+    <path d="M19 52.4h5V55h-5ZM37 52.4h5V55h-5ZM26 53.9h5.2v2.6H26ZM43 53.9h5.2v2.6H43Z" fill="${hoof}" stroke="none"/>
+    <path d="${body}" fill="${wool}"/>
+    ${line('M21 31q3-3 6 0M30 27q3-3 6 0M27 38q3-3 6 0M37 36q3-3 6 0', shade, 1.8)}
+    <path d="M47 26Q40 26 40 32Q43 35 48 32Z" fill="${face}"/>
+    <path d="M64 26Q71 26 71 32Q68 35 63 32Z" fill="${face}"/>
+    <path d="M45.5 28.5Q42.5 28.5 42.5 31Q44.5 32.5 46.5 31Z" fill="#ffc4b4" stroke="none"/>
+    <path d="M65.5 28.5Q68.5 28.5 68.5 31Q66.5 32.5 64.5 31Z" fill="#ffc4b4" stroke="none"/>
+    <ellipse cx="55.5" cy="31" rx="9" ry="9.5" fill="${face}"/>
+    <path d="M45.5 26a5 5 0 0 1 5-7.5a6.5 6.5 0 0 1 11 0.5a5 5 0 0 1 3.5 8Q58 24.5 55.5 25.5Q52 24 45.5 26Z" fill="${wool}"/>
+    ${eye(51.3, 32, 2.5)}${eye(59.7, 32, 2.5)}
+    <ellipse cx="55.5" cy="36" rx="2.2" ry="1.5" fill="#f29a9a" stroke-width="1.2"/>
+    ${line('M55.5 37.5Q54 39.6 52.2 38.8M55.5 37.5Q57 39.6 58.8 38.8', INK, 1.4)}
+    <ellipse cx="48.5" cy="36.5" rx="2.3" ry="1.4" fill="#ff9aa2" opacity=".6" stroke="none"/>
+    <ellipse cx="62.5" cy="36.5" rx="2.3" ry="1.4" fill="#ff9aa2" opacity=".6" stroke="none"/>
+  `)
+}
+
+function alpaca() {
+  const wool = '#f8e7c9',
+    shade = '#e3cba2',
+    face = '#fff3e0'
+  const body = 'M13 37a6 6 0 0 1 3-10a7 7 0 0 1 10-5a8 8 0 0 1 12 0a7 7 0 0 1 9 7a7 7 0 0 1-2 12a8 8 0 0 1-12 4a9 9 0 0 1-13-1a7 7 0 0 1-7-7Z'
+  return inkGroup(`
+    <circle cx="12.5" cy="34" r="4.6" fill="${wool}"/>
+    <path d="M18 42V56h5V42Z" fill="${shade}"/><path d="M34 42V56h5V42Z" fill="${shade}"/>
+    <path d="M25 43V57.5h5.2V43Z" fill="${wool}"/><path d="M40 42V57.5h5.2V42Z" fill="${wool}"/>
+    <path d="M38 33Q40 19 45 10L56 11Q55 25 46 38Z" fill="${wool}"/>
+    <path d="${body}" fill="${wool}"/>
+    ${line('M20 31q3-3 6 0M29 28q3-3 6 0M26 38q3-3 6 0M35 37q3-3 6 0', shade, 1.8)}
+    <path d="M45 7L44 0.5L50 4.5Z" fill="${wool}"/>
+    <path d="M54 4.5L60 0.5L59.5 7.5Z" fill="${wool}"/>
+    <path d="M46 6L45.6 3L48.3 5Z" fill="#ffc9b8" stroke="none"/>
+    <path d="M55.6 5L58.5 3L58.3 6Z" fill="#ffc9b8" stroke="none"/>
+    <ellipse cx="52" cy="12" rx="9.5" ry="7.5" fill="${wool}"/>
+    <path d="M46.5 7.5a3.5 3.5 0 0 1 4-4.5a4 4 0 0 1 6.5 1a3 3 0 0 1 1 5Q52 7 46.5 7.5Z" fill="${wool}"/>
+    <ellipse cx="60.5" cy="14.5" rx="5" ry="4" fill="${face}"/>
+    <ellipse cx="64" cy="13.3" rx="1.6" ry="1.2" fill="#8a5a4a" stroke="none"/>
+    ${eye(55.5, 11.5, 2.5)}
+    <ellipse cx="52.5" cy="16.5" rx="2.4" ry="1.4" fill="#ff9aa2" opacity=".6" stroke="none"/>
+    ${line('M63 16.8Q61.6 18.6 60 17.6', INK, 1.4)}
+  `)
+}
+
+function peacock() {
+  const blue = '#2f7fe0',
+    deep = '#1b57ad',
+    teal = '#1f93a3',
+    green = '#2f9d6b',
+    gold = '#e3ad42',
+    beak = '#f2b84b',
+    leg = '#c9a26b'
+  // One feather is drawn pointing up from the fan's hinge and rotated into place.
+  const feather = (angle, len, w, r) =>
+    `<g transform="rotate(${angle} 40 42)"><ellipse cx="40" cy="${42 - len / 2}" rx="${w}" ry="${len / 2}" fill="${green}"/><circle cx="40" cy="${43.5 - len + r}" r="${r}" fill="${gold}"/><circle cx="40" cy="${43.5 - len + r}" r="${r * 0.55}" fill="#2a5fc4" stroke="none"/></g>`
+  const fan = [-80, -60, -40, -20, 0, 20, 40, 60, 80].map((a) => feather(a, 29, 5.6, 3.8)).join('')
+  const inner = [-70, -50, -30, -10, 10, 30, 50, 70].map((a) => feather(a, 19, 4.8, 2.6)).join('')
+  return inkGroup(`
+    <g stroke-width="1.6">${fan}${inner}</g>
+    <path d="M37 49V56.5M43 49V56.5M37 56.5l-2.6 1M37 56.5l2.6 1M43 56.5l-2.6 1M43 56.5l2.6 1" fill="none" stroke="${leg}" stroke-width="2"/>
+    <path d="M33 36Q29 43 34 49M47 36Q51 43 46 49" fill="none" stroke="${deep}" stroke-width="2"/>
+    <path d="M36.5 37V24h7V37Z" fill="${blue}"/>
+    <ellipse cx="40" cy="41" rx="8.5" ry="9.5" fill="${blue}"/>
+    <path d="M32.5 43Q40 50 47.5 43Q46 50.5 40 50.5Q34 50.5 32.5 43Z" fill="${teal}" stroke="none"/>
+    <circle cx="40" cy="20.5" r="6.2" fill="${blue}"/>
+    <path d="M37.7 22h4.6L40 26.8Z" fill="${beak}" stroke-width="1.6"/>
+    ${eye(36.9, 19.6, 2.2)}${eye(43.1, 19.6, 2.2)}
+    <path d="M40 14.5V9.8M37 15L35.4 10.8M43 15L44.6 10.8" fill="none" stroke="${deep}" stroke-width="1.5"/>
+    ${dots(teal, [[40, 8.9, 1.5], [35, 9.9, 1.4], [45, 9.9, 1.4]])}
+    <ellipse cx="34.2" cy="23.6" rx="1.8" ry="1.1" fill="#ff9aa2" opacity=".6" stroke="none"/>
+    <ellipse cx="45.8" cy="23.6" rx="1.8" ry="1.1" fill="#ff9aa2" opacity=".6" stroke="none"/>
+  `)
+}
+
+function squirrel() {
+  const fur = '#d9743a',
+    dark = '#b85a28',
+    cream = '#fff0d8',
+    tail = '#c9682f',
+    tip = '#f2b070'
+  const tailPath = 'M28 52Q10 55 6 40Q3 24 14 15Q24 9 29 17Q32 25 26 30Q20 34 22 41Q23 46 29 45Z'
+  const body = 'M25 55Q20 41 31 35Q42 32 46 43Q48 51 45 55Z'
+  return inkGroup(`
+    <clipPath id="squirrel-tail"><path d="${tailPath}"/></clipPath>
+    <clipPath id="squirrel-body"><path d="${body}"/></clipPath>
+    <path d="${tailPath}" fill="${tail}"/>
+    <g clip-path="url(#squirrel-tail)" stroke="none"><circle cx="22" cy="16" r="8.5" fill="${tip}"/></g>
+    <path d="${tailPath}" fill="none"/>
+    ${line('M25 31Q17 32 16 40', INK, 1.6)}
+    <path d="${body}" fill="${fur}"/>
+    <g clip-path="url(#squirrel-body)" stroke="none"><path d="M31 57Q32 44 41 43Q47 46 47 57Z" fill="${cream}"/></g>
+    <path d="${body}" fill="none"/>
+    <path d="M38 22L36 9L46 17Z" fill="${fur}"/>
+    <path d="M51 17L60 8L60 22Z" fill="${fur}"/>
+    <path d="M39.5 18.5L38.5 12.5L43.5 16.5Z" fill="#ffc9b8" stroke="none"/>
+    <path d="M53.5 16.5L58 11.5L58 18.5Z" fill="#ffc9b8" stroke="none"/>
+    <circle cx="48" cy="30" r="12.5" fill="${fur}"/>
+    <ellipse cx="49" cy="36" rx="9" ry="6.2" fill="${cream}" stroke="none"/>
+    ${eye(43.2, 29.5, 2.9)}${eye(53.2, 29.2, 3)}
+    <ellipse cx="48.8" cy="33.8" rx="2.7" ry="1.9" fill="#3a2a1e" stroke="none"/>
+    ${line('M48.8 35.7Q47.3 38.3 44.8 37.4M48.8 35.7Q50.3 38.3 52.8 37.4', INK, 1.5)}
+    <ellipse cx="39.5" cy="35.5" rx="2.4" ry="1.4" fill="#ff9aa2" opacity=".65" stroke="none"/>
+    <ellipse cx="57.5" cy="35.5" rx="2.4" ry="1.4" fill="#ff9aa2" opacity=".65" stroke="none"/>
+    <ellipse cx="33" cy="55" rx="8" ry="3.6" fill="${dark}"/>
+    <ellipse cx="45.5" cy="51" rx="3.6" ry="5" fill="${fur}"/>
+  `)
+}
+
 // ── Insects (top view) ──────────────────────────────────────────────
 function ladybug() {
   return inkGroup(`
@@ -694,4 +844,9 @@ export const stickers = {
     tail: '<path d="M20 48Q10 45 8 36Q10 32 14 36Q14 42 23 41Z" fill="#fbf7ef"/>',
   }),
   小熊猫: redPanda(),
+  小鹿: deer(),
+  小羊: sheep(),
+  羊驼: alpaca(),
+  孔雀: peacock(),
+  松鼠: squirrel(),
 }

@@ -4,7 +4,8 @@ import { createServer } from 'vite'
 
 // Renders the stride sheets in tests/fauna.js to .checks/fauna-*.png.
 // Usage: node tests/fauna.mjs [kind] [quarter|side|front|high]
-// Pass a kind (rabbit, bird, cat, dog, redpanda) to zoom in on one of them.
+// Pass a kind (rabbit, bird, cat, dog, redpanda, deer, sheep, alpaca, peacock,
+// squirrel) to zoom in on one of them.
 const server = await createServer({ server: { host: '127.0.0.1', port: 5188 } })
 await server.listen()
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-swiftshader'] })
