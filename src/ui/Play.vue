@@ -7,6 +7,7 @@ import {
   Sunset,
   Layers,
   Hand,
+  Camera,
   DoorOpen,
   ChevronsUp,
   Flower2,
@@ -125,9 +126,20 @@ function press() {
             <button @click="game.door()"><DoorOpen /> 出门</button>
             <button v-if="ui.hasLoft" @click="game.stairs()"><Layers />{{ ui.upstairs ? '下楼' : '上楼' }}</button>
           </div>
-          <button v-else class="minimap cream" title="地图 (M)" aria-label="地图" @click="game.panel('map')">
-            <MapView :game="game" /><i><MapIcon /></i>
-          </button>
+          <div v-else class="corner">
+            <button class="minimap cream" title="地图 (M)" aria-label="地图" @click="game.panel('map')">
+              <MapView :game="game" /><i><MapIcon /></i>
+            </button>
+            <button
+              class="view-switch cream"
+              :class="{ on: ui.chase }"
+              :aria-pressed="ui.chase"
+              :title="ui.chase ? '切换为俯瞰视角 (V)' : '切换为第三人称追尾视角 (V)'"
+              @click="game.toggleView()"
+            >
+              <Camera />追尾视角
+            </button>
+          </div>
         </div>
         <nav class="quick">
           <button
@@ -157,7 +169,9 @@ function press() {
         </div>
         <div class="actions">
           <b v-if="ui.boost > 0" class="rush">汽水加速 {{ Math.ceil(ui.boost) }}s</b>
-          <div class="movement"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 跑步</div>
+          <div class="movement">
+            <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> {{ ui.chase ? '前进 · 转向' : '跑步' }}
+          </div>
           <button
             class="jump"
             aria-label="跳跃"

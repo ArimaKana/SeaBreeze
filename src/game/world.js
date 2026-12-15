@@ -335,6 +335,7 @@ export function freshWorld() {
     bag: {},
     sound: true,
     zoom: 1,
+    chase: false,
   }
   initRelief(state)
   return state
@@ -465,6 +466,7 @@ export function parseWorld(raw) {
     if (upper && !s.loft) s.loft = newArea(upper.w, upper.h, 'wood')
     s.upstairs = !!(s.inside && s.loft && s.upstairs)
     s.zoom = clamp(s.zoom || 1, 0.7, 1.55)
+    s.chase = !!s.chase
     initRelief(s)
     if (!s.island.waterwaysUpdated) {
       migratePondBridge(s.island)

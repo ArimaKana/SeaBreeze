@@ -238,7 +238,7 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
     const walk = clamp(speed, 0, 1) * (1 - flying),
       run = smooth(0.86, 1.44, speed) * (1 - flying)
     const previous = phase
-    phase += dt * (9.2 + 3.4 * walk + 4.9 * run) * Math.min(1, speed * 3.8) * (1 - flying)
+    phase += dt * (9.2 + 3.4 * walk + 4.9 * run) * Math.min(1, speed * 3.8) * (1 - flying) * (ui.backing ? -1 : 1)
     const contact = Math.floor(phase / Math.PI)
     update.strike = walk > 0.25 && contact !== Math.floor(previous / Math.PI) ? (contact % 2 ? 1 : -1) : 0
     const cycle = Math.cos(phase),

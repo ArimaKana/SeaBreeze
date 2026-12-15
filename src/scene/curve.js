@@ -9,12 +9,16 @@ export class Horizon {
   }
   follow(x, z, span, flat) {
     const depth = flat ? 0 : 0.195 / span
-    if (this.depth === depth && (flat || (Math.abs(x - this.x) < 0.0005 && Math.abs(z - this.z) < 0.0005))) return
+    const moved = Math.abs(x - this.x) >= 0.0005 || Math.abs(z - this.z) >= 0.0005
+    if (this.depth === depth && !moved) return
+    const reshape = this.depth !== depth
     this.x = x
     this.z = z
     this.depth = depth
     this.side = depth * 0.29
-    this.version++
+    // A flat world has no curvature to re-upload, but its centre still has
+    // to follow the camera for grass fading and picking.
+    if (reshape || depth) this.version++
   }
   height(x, z) {
     return -this.depth * (z - this.z) ** 2 - this.side * (x - this.x) ** 2

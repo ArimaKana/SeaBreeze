@@ -36,6 +36,7 @@ import {
   Equal,
   Move,
   Backpack,
+  Camera,
 } from 'lucide-vue-next'
 import { tools, plants, rooms, houseStyles, furniture, themes, floors, names, size } from '../game/catalog.js'
 import { DAYS_PER_SEASON } from '../game/clock.js'
@@ -459,6 +460,9 @@ const canFull = !!document.fullscreenEnabled
                 <Plus />
               </button>
             </div>
+            <button v-if="!ui.inside && ui.mode === 'walk'" class="pill" :aria-pressed="ui.chase" @click="game.toggleView()">
+              <Camera />{{ ui.chase ? '切换回俯瞰视角 (V)' : '切换为追尾视角 (V)' }}
+            </button>
             <button v-if="canFull" class="pill" @click="fullscreen">
               <component :is="full ? Minimize : Maximize" />{{ full ? '退出全屏' : '全屏游玩' }}
             </button>
@@ -475,6 +479,10 @@ const canFull = !!document.fullscreenEnabled
               点击地面自动寻路，点击物件靠近并互动。用 WASD 或方向键移动，默认跑步，按住 Shift 慢走。空格跳跃，1–7
               切换工具，E
               互动。触屏可用摇杆和右下角的跳跃、动作键。拿起工具或选好幼苗后，前方绿色实线表示可以操作，橙色虚线表示需要换个位置或朝向。
+            </p>
+            <p>
+              按 V 或点左下角的「追尾视角」可切换为第三人称追尾镜头。追尾时 W/S
+              前进后退，A/D 转向，拖动画面环视，滚轮或双指缩放；进屋或建造时会自动回到俯瞰视角。
             </p>
             <h3>岛上时间</h3>
             <p>

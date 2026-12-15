@@ -122,6 +122,8 @@ export function createGame(s, storage) {
     hasLoft: !!s.loft,
     sound: s.sound,
     zoom: s.zoom,
+    chase: !!s.chase,
+    backing: false,
     tick: 0,
     pos: cell(s.player),
     shake: null,
@@ -231,7 +233,12 @@ export function createGame(s, storage) {
     const { x, z } = s.player
     const a = areaOf(s),
       y = elevation(a, x, z)
-    const { dx, dz } = movementInput()
+    let { dx, dz } = movementInput()
+    if (ui.chase && !s.inside) {
+      const drive = clamp(-dz, -1, 1)
+      dx = Math.sin(s.player.angle) * drive
+      dz = Math.cos(s.player.angle) * drive
+    }
     const len = Math.max(1, Math.hypot(dx, dz))
     const step = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 2.75 : 5.35
     // Commit to the take-off direction. Only give extra clearance for an
@@ -264,8 +271,28 @@ export function createGame(s, storage) {
     stick.x = stick.z = 0
     ui.moving = false
     ui.velocity = 0
+    ui.backing = false
     ui.impact = null
     clearRoute()
+  }
+  function toggleView() {
+    if (ui.crossing) return false
+    if (ui.mode === 'build') {
+      note('建造时请使用俯瞰视角')
+      return false
+    }
+    if (s.inside) {
+      note('出门后可以使用追尾视角')
+      return false
+    }
+    ui.chase = !ui.chase
+    s.chase = ui.chase
+    ui.backing = false
+    ui.tick++
+    save(true)
+    sound()
+    note(ui.chase ? '第三人称追尾视角 · W/S 前进后退 · A/D 转向' : '已切换回俯瞰视角')
+    return true
   }
   function panel(name = '') {
     if (name && ui.crossing) return
@@ -1174,10 +1201,13 @@ export function createGame(s, storage) {
     let { dx, dz } = movementInput()
     const input = Math.hypot(dx, dz)
     if (ui.mode === 'build') {
+      ui.backing = false
       if (input > 0.06) pan(dx * dt * 8, dz * dt * 8)
       return
     }
-    if (input > 0.06) clearRoute()
+    const chase = ui.chase && !s.inside
+    const manual = input > 0.06
+    if (manual) clearRoute()
     else if (route.length) {
       if (!walkable(s, route[0].x, route[0].z)) {
         const replacement = goNear(s, route.at(-1))
@@ -1199,6 +1229,17 @@ export function createGame(s, storage) {
       dx = air.vx
       dz = air.vz
     }
+    // In chase view the character steers like a runner seen from behind:
+    // A/D turn the heading, W/S run forward or back up along it.
+    if (chase && manual && !air) {
+      const turn = clamp(dx, -1, 1)
+      const drive = clamp(-dz, -1, 1)
+      p.angle -= turn * 2.85 * dt
+      const pace = drive < 0 ? 0.62 : 1
+      dx = Math.sin(p.angle) * drive * pace
+      dz = Math.cos(p.angle) * drive * pace
+      ui.backing = drive < -0.06
+    } else ui.backing = false
     let step = dt * (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 2.75 : ui.boost > 0 ? 7 : 5.6)
     const len = Math.hypot(dx, dz)
     const prevX = p.x,
@@ -1208,7 +1249,7 @@ export function createGame(s, storage) {
       if (route.length) step = Math.min(step, len)
       else if (air) step = dt * len
       else step *= Math.min(1, len)
-      p.angle = Math.atan2(dx, dz)
+      if (!chase || !manual) p.angle = Math.atan2(dx, dz)
       const x = p.x + (dx * step) / len,
         z = p.z + (dz * step) / len
       const pass = (x, z) => {
@@ -1342,6 +1383,7 @@ export function createGame(s, storage) {
     else if (k === 'KeyC' && !e.ctrlKey) panel('wardrobe')
     else if (k === 'KeyF' && !e.ctrlKey) furnish()
     else if (k === 'KeyH') panel('home')
+    else if (k === 'KeyV') toggleView()
   }
   return {
     s,
@@ -1386,6 +1428,7 @@ export function createGame(s, storage) {
     },
     zoom,
     pan,
+    toggleView,
     tick,
     advanceTime,
     keydown,

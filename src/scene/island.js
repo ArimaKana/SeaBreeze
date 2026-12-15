@@ -343,7 +343,49 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     showingHome = false,
     eyeHeight = 0,
     footHeight = 0
-  const camPos = new Vector3()
+  const CHASE_FOV = 44,
+    CHASE_DISTANCE = 6.2,
+    CHASE_PITCH = (15 * Math.PI) / 180
+  let wasChase = false,
+    chaseYaw = s.player.angle || 0,
+    chaseClear = 1,
+    avoidYaw = 0,
+    avoidSide = 1,
+    orbitYaw = 0,
+    orbitPitch = 0,
+    orbitAt = -Infinity
+  const chaseInfo = { active: false, x: 0, z: 0, fx: 0, fz: 1, tan: 1, range: 34 }
+  const camPos = new Vector3(),
+    chaseTarget = new Vector3()
+  const angleDelta = (d) => Math.atan2(Math.sin(d), Math.cos(d))
+  // Slide the chase camera around the cottage instead of pushing the lens
+  // through its walls. Returns the yaw offset that clears the nearest facade.
+  function houseAvoid(x, z, yaw, reach, side) {
+    const hx = s.house.x,
+      hz = s.house.z,
+      x0 = hx - 2.58,
+      x1 = hx + 2.58,
+      z0 = hz - 1.82,
+      z1 = hz + 1.95
+    const dx = Math.max(x0 - x, 0, x - x1),
+      dz = Math.max(z0 - z, 0, z - z1)
+    if (dx * dx + dz * dz >= reach * reach) return 0
+    const away = Math.atan2(x - hx, z - hz)
+    let lo = 0,
+      hi = 0
+    for (const [cx, cz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) {
+      const a = angleDelta(Math.atan2(x - cx, z - cz) - away)
+      if (a < lo) lo = a
+      if (a > hi) hi = a
+    }
+    const margin = 0.12,
+      rel = angleDelta(yaw - away)
+    if (rel < lo - margin || rel > hi + margin) return 0
+    const low = lo - margin - rel,
+      high = hi + margin - rel
+    if (side && Math.abs(Math.abs(low) - Math.abs(high)) < 0.2) return side < 0 ? low : high
+    return Math.abs(low) <= Math.abs(high) ? low : high
+  }
   function view(shot) {
     const w = canvas.clientWidth,
       h = canvas.clientHeight
@@ -402,39 +444,137 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       )
       footHeight += (floor + lift - footHeight) * (1 - Math.exp(-34 * dt))
     }
-    const degrees = preview ? 24 : build ? (ui.tab === '地形' ? 68 : 61) : s.inside ? 45 : 37
-    const pitch = ((shot?.pitch ?? degrees) * Math.PI) / 180
-    const nearHome =
-      build || s.inside ? 0 : Math.max(s.house.level - 1, 0) * (1 - smooth(5.7, 10, dist(follow, s.house)))
-    const y = preview ? homeHeight * 0.448 : s.inside ? 0.59 : build ? 0.13 : 0.88 + eyeHeight + nearHome * 0.172
-    span = preview
-      ? previewSpan
-      : (build
-          ? Math.max(10.6, 16 / aspect, s.inside ? a.h * 1.54 + 1 : 0)
-          : s.inside
-            ? Math.max(Math.min(11.8, a.h * 0.878 + 2.66), Math.min(a.w + 1.83, 16) / aspect)
-            : Math.max(8.45, 13.49 / aspect) + nearHome * 0.435) / s.zoom
-    // Allow a close-up without tightening the curvature or clipping the backdrop.
-    if (shot) span = Math.max(shot.span, 7)
-    const framing = shot?.span ?? span
-    camera.isOrthographic = s.inside || build
-    camera.orthographicSize = framing / 2
-    camera.fieldOfView = 32
-    const distance = camera.isOrthographic ? 21 : (framing * 0.5) / Math.tan((Math.PI * 16) / 180)
-    const z = follow.z + (build ? span * (s.inside ? 0.073 : 0.12) : s.inside ? -0.18 : -0.235)
-    camPos.set(follow.x, shot?.y ?? y, shot?.z ?? z)
-    const yaw = ((shot?.yaw ?? 0) * Math.PI) / 180
-    const reach = Math.cos(pitch) * distance
-    camera.entity.transform.setPosition(
-      camPos.x + Math.sin(yaw) * reach,
-      camPos.y + Math.sin(pitch) * distance,
-      camPos.z + Math.cos(yaw) * reach,
-    )
-    camera.entity.transform.lookAt(camPos)
-    scene.shadowDistance = distance + span * 1.32
-    scene.fogStart = distance + span * 0.68
-    scene.fogEnd = distance + span * 1.87
-    curve.follow(follow.x, follow.z, span, camera.isOrthographic)
+    const chase = !!ui.chase && !s.inside && !build && !preview && !shot
+    chaseInfo.active = chase
+    if (chase) {
+      if (!wasChase || instant) {
+        chaseClear = 1
+        orbitYaw = 0
+        orbitPitch = 0
+      } else if (ui.moving && performance.now() - orbitAt > 750) {
+        orbitYaw *= Math.exp(-2.6 * dt)
+        orbitPitch *= Math.exp(-2.6 * dt)
+      }
+      const pitch = clamp(CHASE_PITCH + orbitPitch, 0.1, 0.62)
+      const distance = CHASE_DISTANCE / s.zoom
+      const fov = CHASE_FOV
+      // Match the top view's convention: span is the visible height at the
+      // character, so picking thresholds and grass offsets remain coherent.
+      span = 2 * distance * Math.tan((fov * Math.PI) / 360)
+      const tx = follow.x,
+        tz = follow.z,
+        ty = (ui.air ? ui.air.y : footHeight) + 1.18
+      chaseTarget.set(tx, ty, tz)
+      const reach = Math.cos(pitch) * distance
+      const desiredYaw = s.player.angle + orbitYaw
+      if (!wasChase || instant) {
+        avoidYaw = houseAvoid(tx, tz, desiredYaw, reach, avoidSide)
+        avoidSide = Math.sign(avoidYaw) || avoidSide
+        chaseYaw = desiredYaw + avoidYaw
+      } else {
+        const offset = houseAvoid(tx, tz, desiredYaw, reach, avoidSide)
+        if (offset) avoidSide = Math.sign(offset)
+        avoidYaw += (offset - avoidYaw) * (1 - Math.exp(-(offset ? 12 : 7) * dt))
+        chaseYaw += angleDelta(desiredYaw + avoidYaw - chaseYaw) * (1 - Math.exp(-10 * dt))
+      }
+      const fx = Math.sin(chaseYaw),
+        fz = Math.cos(chaseYaw)
+      let cx = tx - fx * reach,
+        cz = tz - fz * reach
+      let cy = Math.max(ty + Math.sin(pitch) * distance, terraceLevel(a, cx, cz) * STEP + 0.58)
+      let limit = 1
+      for (let i = 1; i <= 16; i++) {
+        const t = i / 16,
+          sx = tx + (cx - tx) * t,
+          sy = ty + (cy - ty) * t,
+          sz = tz + (cz - tz) * t
+        if (sy < terraceLevel(a, sx, sz) * STEP + 0.34) {
+          limit = Math.max(0.18, (i - 1) / 16)
+          break
+        }
+      }
+      // Keep tall trees and garden pieces from engulfing the lens. Test the
+      // ground-plane segment against each nearby vertical cylinder once.
+      const sx = cx - tx,
+        sz = cz - tz,
+        seg2 = sx * sx + sz * sz
+      if (seg2 > 1e-4)
+        for (const { o, x, z } of entries.values()) {
+          let radius = 0
+          if (isTree(o) && !o.ready) radius = 1.16
+          else if (handmade[o.id]) radius = 0.62
+          else if (oriental[o.id]) radius = 0.95
+          if (!radius || Math.abs(x - tx) > 9 || Math.abs(z - tz) > 9) continue
+          const px = x - tx,
+            pz = z - tz,
+            t = (px * sx + pz * sz) / seg2
+          if (t <= 0.04) continue
+          const d2 = (px - sx * t) ** 2 + (pz - sz * t) ** 2
+          if (d2 >= radius * radius) continue
+          const height = isTree(o) ? 3.55 : handmade[o.id] ? 2.4 : 2.2
+          if (ty + (cy - ty) * Math.min(1, t) > terraceLevel(a, x, z) * STEP + height) continue
+          const enter = t - Math.sqrt(radius * radius - d2) / Math.sqrt(seg2)
+          if (enter >= limit) continue
+          limit = Math.max(0.16, enter - 0.012)
+        }
+      if (instant || !wasChase) chaseClear = limit
+      else if (limit < chaseClear) chaseClear = limit
+      else chaseClear += (limit - chaseClear) * (1 - Math.exp(-9 * dt))
+      const t = Math.min(limit, chaseClear)
+      cx = tx + (cx - tx) * t
+      cy = ty + (cy - ty) * t
+      cz = tz + (cz - tz) * t
+      camera.isOrthographic = false
+      camera.orthographicSize = span / 2
+      camera.fieldOfView = fov
+      camera.entity.transform.setPosition(cx, cy, cz)
+      camera.entity.transform.lookAt(chaseTarget)
+      scene.shadowDistance = 30
+      scene.fogStart = 15
+      scene.fogEnd = 34
+      curve.follow(follow.x, follow.z, span, true)
+      chaseInfo.x = cx
+      chaseInfo.z = cz
+      chaseInfo.fx = fx
+      chaseInfo.fz = fz
+      chaseInfo.tan = Math.tan((fov * Math.PI) / 360) * aspect
+      chaseInfo.range = 34
+    } else {
+      const degrees = preview ? 24 : build ? (ui.tab === '地形' ? 68 : 61) : s.inside ? 45 : 37
+      const pitch = ((shot?.pitch ?? degrees) * Math.PI) / 180
+      const nearHome =
+        build || s.inside ? 0 : Math.max(s.house.level - 1, 0) * (1 - smooth(5.7, 10, dist(follow, s.house)))
+      const y = preview ? homeHeight * 0.448 : s.inside ? 0.59 : build ? 0.13 : 0.88 + eyeHeight + nearHome * 0.172
+      span = preview
+        ? previewSpan
+        : (build
+            ? Math.max(10.6, 16 / aspect, s.inside ? a.h * 1.54 + 1 : 0)
+            : s.inside
+              ? Math.max(Math.min(11.8, a.h * 0.878 + 2.66), Math.min(a.w + 1.83, 16) / aspect)
+              : Math.max(8.45, 13.49 / aspect) + nearHome * 0.435) / s.zoom
+      // Allow a close-up without tightening the curvature or clipping the backdrop.
+      if (shot) span = Math.max(shot.span, 7)
+      const framing = shot?.span ?? span
+      camera.isOrthographic = s.inside || build
+      camera.orthographicSize = framing / 2
+      camera.fieldOfView = 32
+      const distance = camera.isOrthographic ? 21 : (framing * 0.5) / Math.tan((Math.PI * 16) / 180)
+      const z = follow.z + (build ? span * (s.inside ? 0.073 : 0.12) : s.inside ? -0.18 : -0.235)
+      camPos.set(follow.x, shot?.y ?? y, shot?.z ?? z)
+      const yaw = ((shot?.yaw ?? 0) * Math.PI) / 180
+      const reach = Math.cos(pitch) * distance
+      camera.entity.transform.setPosition(
+        camPos.x + Math.sin(yaw) * reach,
+        camPos.y + Math.sin(pitch) * distance,
+        camPos.z + Math.cos(yaw) * reach,
+      )
+      camera.entity.transform.lookAt(camPos)
+      scene.shadowDistance = distance + span * 1.32
+      scene.fogStart = distance + span * 0.68
+      scene.fogEnd = distance + span * 1.87
+      curve.follow(follow.x, follow.z, span, camera.isOrthographic)
+    }
+    wasChase = chase
     const daylight = illuminate(ui.hour, s.inside)
     stars(daylight, time, w, h)
     const warm = s.inside ? 0 : smooth(0.42, 0.92, 1 - daylight.day)
@@ -483,8 +623,16 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       p = s.player,
       build = ui.mode === 'build'
     const maxX = span * aspect * 0.93 + 2.1,
-      maxZ = span * 1.65 + 3
+      maxZ = span * 1.65 + 3,
+      view3d = chaseInfo
     function visible(x, z) {
+      if (view3d.active) {
+        const dx = x - view3d.x,
+          dz = z - view3d.z,
+          along = dx * view3d.fx + dz * view3d.fz
+        if (along < -2.6 || along > view3d.range) return false
+        return Math.abs(dx * view3d.fz - dz * view3d.fx) < Math.max(0, along) * view3d.tan + 3.6
+      }
       return Math.abs(x - follow.x) < maxX && z - follow.z < 0.981 * span + 1 && follow.z - z < maxZ
     }
     home.isActive = !s.inside
@@ -564,7 +712,11 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     if (!s.inside)
       for (const pt of waterSpots) {
         if (!visible(pt.x, pt.z) || ground(a, round(pt.x), round(pt.z)) !== 'water') continue
-        if (Math.abs(pt.x - follow.x) > span * aspect * 0.562 || Math.abs(pt.z - follow.z) > span * 0.94) continue
+        if (
+          !view3d.active &&
+          (Math.abs(pt.x - follow.x) > span * aspect * 0.562 || Math.abs(pt.z - follow.z) > span * 0.94)
+        )
+          continue
         const x = round(pt.x),
           z = round(pt.z),
           inland = inside(a, x, z)
@@ -694,7 +846,8 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
   function tap(e) {
     const hit = locate(e)
     const floor = hit && cell(hit),
-      screen = { x: e.clientX, z: e.clientY }
+      screen = { x: e.clientX, z: e.clientY },
+      hitScale = chaseInfo.active ? Math.max(8.45, 13.49 / aspect) / (span * s.zoom) : 1
     if (ui.mode === 'build') {
       if (floor) game.click(floor)
       return
@@ -711,7 +864,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       for (const { entity, o } of entries.values()) {
         if (o.id !== 'closet' || !entity.isActive) continue
         for (const [x, z] of tiles(o)) {
-          if (dist(screen, project(x, z, 0.96)) < height * 0.082 * s.zoom) {
+          if (dist(screen, project(x, z, 0.96)) < height * 0.082 * s.zoom * hitScale) {
             game.click({ x, z })
             return
           }
@@ -721,7 +874,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     if (!s.inside) {
       if (ui.tool === 'net')
         for (const b of game.insects) {
-          if (b.until <= Date.now() && dist(project(b.x, b.z, b.y), screen) < height * 0.045) {
+          if (b.until <= Date.now() && dist(project(b.x, b.z, b.y), screen) < height * 0.045 * hitScale) {
             game.click(b, 'bug')
             return
           }
@@ -740,7 +893,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       if (ui.tool === 'shovel') {
         const spot = game.journal
           .spots()
-          .find((t) => dist(screen, project(t.x, t.z, 0.25)) < height * 0.049 * s.zoom)
+          .find((t) => dist(screen, project(t.x, t.z, 0.25)) < height * 0.049 * s.zoom * hitScale)
         if (spot) {
           game.click(cell(spot))
           return
@@ -760,7 +913,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
               : 0.321
         const projected = project(x, z, h)
         const d = dist(projected, screen)
-        if (d < height * (handmade[o.id] ? 0.093 : h > 1.6 ? 0.127 : 0.047) * s.zoom) candidates.push({ o, d })
+        if (d < height * (handmade[o.id] ? 0.093 : h > 1.6 ? 0.127 : 0.047) * s.zoom * hitScale) candidates.push({ o, d })
       }
       if (candidates.length && !ui.seed && ui.tool !== 'rod') {
         const o = candidates.sort((x, y) => x.d - y.d)[0].o
@@ -817,6 +970,14 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     if (build) ui.target = t
     if (!drag || !contacts.has(e.pointerId)) return
     if (dist(drag, coords) > 6) drag.moved = true
+    const chase = ui.chase && !s.inside && !build
+    if (chase && drag.moved) {
+      const dx = coords.x - drag.last.x,
+        dy = coords.z - drag.last.z
+      orbitYaw = clamp(orbitYaw - dx * 0.006, -Math.PI, Math.PI)
+      orbitPitch = clamp(orbitPitch + dy * 0.0038, -0.16, 0.34)
+      orbitAt = performance.now()
+    }
     if (build && drag.moved && t) {
       const painting = ['地面', '地形', '拆除', '墙体'].includes(ui.tab)
       const planting = ui.tab === '植物' && !ui.range
