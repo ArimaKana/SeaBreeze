@@ -514,8 +514,8 @@ function ship(name, n) {
 }
 .pals {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.55em 0.5em;
-  padding: 0.75em 0.65em 0.9em;
+  gap: 0.85em 0.7em;
+  padding: 1em 0.85em 1.1em;
 }
 .pal {
   transform: none;
@@ -523,9 +523,9 @@ function ship(name, n) {
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   justify-items: stretch;
-  gap: 0.3em 0.42em;
-  padding: 0.5em 0.62em 0.52em 0.35em;
-  border-radius: 1.05em;
+  gap: 0.42em 0.55em;
+  padding: 0.7em 0.85em 0.7em 0.5em;
+  border-radius: 1.2em;
   background: #fff8e8;
   box-shadow:
     inset 0 0 0 2px #f2e4c4,
@@ -540,7 +540,7 @@ function ship(name, n) {
 }
 .pal figcaption {
   justify-items: start;
-  gap: 0.12em;
+  gap: 0.25em;
   min-width: 0;
 }
 .pal-head {
@@ -549,7 +549,7 @@ function ship(name, n) {
   justify-content: space-between;
   gap: 0.3em;
   width: 100%;
-  margin-bottom: 0.08em;
+  margin-bottom: 0.12em;
 }
 .pal-head b {
   flex: none;
@@ -559,7 +559,7 @@ function ship(name, n) {
 }
 .pal small {
   font-size: 0.7em;
-  line-height: 1.32;
+  line-height: 1.45;
   color: #8f6a48;
 }
 .hearts {
@@ -772,8 +772,8 @@ function ship(name, n) {
     width: 4.4em;
   }
   .pal {
-    padding: 0.42em 0.5em 0.44em 0.3em;
-    gap: 0.24em 0.32em;
+    padding: 0.58em 0.65em 0.58em 0.4em;
+    gap: 0.34em 0.42em;
   }
   .pal .slot {
     width: 4.1em;
@@ -782,8 +782,8 @@ function ship(name, n) {
     width: 4.7em;
   }
   .pals {
-    gap: 0.45em 0.4em;
-    padding: 0.55em 0.5em 0.65em;
+    gap: 0.65em 0.5em;
+    padding: 0.7em 0.6em 0.8em;
   }
 }
 </style>
