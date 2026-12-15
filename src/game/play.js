@@ -174,7 +174,8 @@ export function createGame(s, storage) {
     sound: s.sound,
     zoom: s.zoom,
     chase: !!s.chase,
-    backing: false,
+    camYaw: s.player.angle || 0,
+    camPitch: 0,
     tick: 0,
     pos: cell(s.player),
     shake: null,
@@ -275,6 +276,25 @@ export function createGame(s, storage) {
       Number(keys.has('KeyS') || keys.has('ArrowDown')) - Number(keys.has('KeyW') || keys.has('ArrowUp')) + stick.z
     return { dx, dz }
   }
+  const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a))
+  // The chase camera owns its heading: dragging only turns the view, and the
+  // character moves relative to what the player is looking at.
+  function resetCamera() {
+    ui.camYaw = s.player.angle || 0
+    ui.camPitch = 0
+  }
+  function chaseMove(dx, dz) {
+    const yaw = ui.camYaw || 0,
+      c = Math.cos(yaw),
+      sin = Math.sin(yaw)
+    return { x: dx * c - dz * sin, z: -dx * sin - dz * c }
+  }
+  function look(dx, dy) {
+    if (!ui.chase || s.inside || ui.mode !== 'walk' || ui.crossing || ui.panel) return false
+    ui.camYaw = wrapAngle((ui.camYaw || 0) + dx * 0.0055)
+    ui.camPitch = clamp((ui.camPitch || 0) + dy * 0.0032, -0.16, 0.34)
+    return true
+  }
   function jump() {
     if (ui.mode !== 'walk' || ui.air || ui.panel || ui.crossing || ui.fishing) return false
     clearRoute()
@@ -285,9 +305,9 @@ export function createGame(s, storage) {
       y = elevation(a, x, z)
     let { dx, dz } = movementInput()
     if (ui.chase && !s.inside) {
-      const drive = clamp(-dz, -1, 1)
-      dx = Math.sin(s.player.angle) * drive
-      dz = Math.cos(s.player.angle) * drive
+      const move = chaseMove(dx, dz)
+      dx = move.x
+      dz = move.z
     }
     const len = Math.max(1, Math.hypot(dx, dz))
     const step = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 2.75 : 5.35
@@ -321,7 +341,6 @@ export function createGame(s, storage) {
     stick.x = stick.z = 0
     ui.moving = false
     ui.velocity = 0
-    ui.backing = false
     ui.impact = null
     clearRoute()
   }
@@ -337,11 +356,18 @@ export function createGame(s, storage) {
     }
     ui.chase = !ui.chase
     s.chase = ui.chase
-    ui.backing = false
+    if (ui.chase) resetCamera()
     ui.tick++
     save(true)
     sound()
-    note(ui.chase ? '第三人称追尾视角 · W/S 前进后退 · A/D 转向' : '已切换回俯瞰视角')
+    const touch = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches
+    note(
+      ui.chase
+        ? touch
+          ? '追尾视角 · 摇杆移动 · 拖动屏幕转视角'
+          : '追尾视角 · WASD 移动 · 拖动鼠标转视角'
+        : '已切换回俯瞰视角',
+    )
     return true
   }
   function panel(name = '') {
@@ -380,7 +406,7 @@ export function createGame(s, storage) {
   function sow() {
     const a = areaOf(s),
       p = s.player,
-      f = front()
+      f = front(ui.moving ? s.player.angle : aimYaw())
     if (Math.abs(levelAt(a, f.x, f.z) - levelAt(a, p.x, p.z)) > 1 || canBuild(s, ui.seed, f.x, f.z)) return false
     const soil = ground(a, f.x, f.z)
     put(a, ui.seed, f.x, f.z, 0, { ready: Date.now() + duration(ui.seed) * (soil === 'soil' ? 0.66 : 1) })
@@ -413,6 +439,7 @@ export function createGame(s, storage) {
     if (!t) return
     resetMove()
     Object.assign(s.player, t, { angle: 0 })
+    resetCamera()
     ui.pan = { ...t }
     ui.pos = { ...t }
     ui.fishing = null
@@ -507,8 +534,13 @@ export function createGame(s, storage) {
       return true
     }
   }
-  function front() {
-    const { x, z, angle } = s.player
+  // In chase view tools aim along the camera, so the player can look at a
+  // target and act without walking sideways to change their facing first.
+  function aimYaw() {
+    return ui.chase && !s.inside && ui.mode === 'walk' ? ui.camYaw || 0 : s.player.angle
+  }
+  function front(angle = s.player.angle) {
+    const { x, z } = s.player
     return cell({ x: x + Math.sin(angle) * 0.94, z: z + Math.cos(angle) * 0.94 })
   }
   function netTarget(p) {
@@ -539,8 +571,8 @@ export function createGame(s, storage) {
     }, MUSIC_SONG.length * 200 + 100)
     return true
   }
-  function ahead(p) {
-    const { x, z, angle } = s.player
+  function ahead(p, angle = aimYaw()) {
+    const { x, z } = s.player
     return (p.x - x) * Math.sin(angle) + (p.z - z) * Math.cos(angle) >= -0.02
   }
   const animalPoint = (a) => ({ kind: 'animal', animal: a, x: a.x, z: a.z })
@@ -555,7 +587,8 @@ export function createGame(s, storage) {
   function target() {
     const a = areaOf(s),
       player = s.player,
-      f = front(),
+      angle = aimYaw(),
+      f = front(angle),
       t = ui.tool
     if (s.inside && s.loft && dist(player, stairLanding(s)) < 1.55) return { kind: 'stairs', ...stairLanding(s) }
     if (!s.upstairs && dist(player, entry(s)) < ((t === 'hand' && !ui.seed) || s.inside ? 1.61 : 0.68))
@@ -577,7 +610,7 @@ export function createGame(s, storage) {
         if (d > (t === 'rod' ? 2.41 : 1.91) || Math.abs(levelAt(a, x, z) - levelAt(a, player.x, player.z)) > 1)
           continue
         const treasure = t === 'shovel' && !s.inside && journal.spotAt(x, z)
-        if ((ui.seed || t !== 'hand') && !ahead(p)) continue
+        if ((ui.seed || t !== 'hand') && !ahead(p, angle)) continue
         const feature = t === 'hand' && canUseFurniture(o)
         if (s.inside && !feature) continue
         const ok = ui.seed
@@ -1158,6 +1191,7 @@ export function createGame(s, storage) {
     clearRange()
     panel()
     ui.mode = 'walk'
+    if (ui.chase) resetCamera()
     ui.lifted = null
     history.length = 0
     ui.undo = 0
@@ -1446,7 +1480,6 @@ export function createGame(s, storage) {
     let { dx, dz } = movementInput()
     const input = Math.hypot(dx, dz)
     if (ui.mode === 'build') {
-      ui.backing = false
       if (input > 0.06) pan(dx * dt * 8, dz * dt * 8)
       return
     }
@@ -1474,17 +1507,13 @@ export function createGame(s, storage) {
       dx = air.vx
       dz = air.vz
     }
-    // In chase view the character steers like a runner seen from behind:
-    // A/D turn the heading, W/S run forward or back up along it.
+    // Chase view uses camera-relative movement: WASD and the stick pick a
+    // direction on screen, and the character turns to face where it walks.
     if (chase && manual && !air) {
-      const turn = clamp(dx, -1, 1)
-      const drive = clamp(-dz, -1, 1)
-      p.angle -= turn * 2.85 * dt
-      const pace = drive < 0 ? 0.62 : 1
-      dx = Math.sin(p.angle) * drive * pace
-      dz = Math.cos(p.angle) * drive * pace
-      ui.backing = drive < -0.06
-    } else ui.backing = false
+      const move = chaseMove(dx, dz)
+      dx = move.x
+      dz = move.z
+    }
     const slow = ui.gentle || keys.has('ShiftLeft') || keys.has('ShiftRight')
     let step = dt * (slow ? 2.75 : ui.boost > 0 ? 7 : 5.6)
     const len = Math.hypot(dx, dz)
@@ -1495,7 +1524,7 @@ export function createGame(s, storage) {
       if (route.length) step = Math.min(step, len)
       else if (air) step = dt * len
       else step *= Math.min(1, len)
-      if (!chase || !manual) p.angle = Math.atan2(dx, dz)
+      p.angle = Math.atan2(dx, dz)
       const x = p.x + (dx * step) / len,
         z = p.z + (dz * step) / len
       const pass = (x, z) => {
@@ -1679,6 +1708,7 @@ export function createGame(s, storage) {
     zoom,
     pan,
     toggleView,
+    look,
     tick,
     advanceTime,
     keydown,

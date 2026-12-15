@@ -369,10 +369,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     chaseYaw = s.player.angle || 0,
     chaseClear = 1,
     avoidYaw = 0,
-    avoidSide = 1,
-    orbitYaw = 0,
-    orbitPitch = 0,
-    orbitAt = -Infinity
+    avoidSide = 1
   const chaseInfo = { active: false, x: 0, z: 0, fx: 0, fz: 1, tan: 1, range: 34 }
   const camPos = new Vector3(),
     chaseTarget = new Vector3()
@@ -467,14 +464,11 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     chaseInfo.active = chase
     if (chase) {
       if (!wasChase || instant) {
+        ui.camYaw = s.player.angle || 0
+        ui.camPitch = 0
         chaseClear = 1
-        orbitYaw = 0
-        orbitPitch = 0
-      } else if (ui.moving && performance.now() - orbitAt > 750) {
-        orbitYaw *= Math.exp(-2.6 * dt)
-        orbitPitch *= Math.exp(-2.6 * dt)
       }
-      const pitch = clamp(CHASE_PITCH + orbitPitch, 0.1, 0.62)
+      const pitch = clamp(CHASE_PITCH + (ui.camPitch || 0), 0.1, 0.62)
       const distance = CHASE_DISTANCE / s.zoom
       const fov = CHASE_FOV
       // Match the top view's convention: span is the visible height at the
@@ -485,17 +479,16 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
         ty = (ui.air ? ui.air.y : footHeight) + 1.18
       chaseTarget.set(tx, ty, tz)
       const reach = Math.cos(pitch) * distance
-      const desiredYaw = s.player.angle + orbitYaw
+      const desiredYaw = ui.camYaw || 0
       if (!wasChase || instant) {
         avoidYaw = houseAvoid(tx, tz, desiredYaw, reach, avoidSide)
         avoidSide = Math.sign(avoidYaw) || avoidSide
-        chaseYaw = desiredYaw + avoidYaw
       } else {
         const offset = houseAvoid(tx, tz, desiredYaw, reach, avoidSide)
         if (offset) avoidSide = Math.sign(offset)
         avoidYaw += (offset - avoidYaw) * (1 - Math.exp(-(offset ? 12 : 7) * dt))
-        chaseYaw += angleDelta(desiredYaw + avoidYaw - chaseYaw) * (1 - Math.exp(-10 * dt))
       }
+      chaseYaw = desiredYaw + avoidYaw
       const fx = Math.sin(chaseYaw),
         fz = Math.cos(chaseYaw)
       let cx = tx - fx * reach,
@@ -1023,13 +1016,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     if (!drag || !contacts.has(e.pointerId)) return
     if (dist(drag, coords) > 6) drag.moved = true
     const chase = ui.chase && !s.inside && !build
-    if (chase && drag.moved) {
-      const dx = coords.x - drag.last.x,
-        dy = coords.z - drag.last.z
-      orbitYaw = clamp(orbitYaw - dx * 0.006, -Math.PI, Math.PI)
-      orbitPitch = clamp(orbitPitch + dy * 0.0038, -0.16, 0.34)
-      orbitAt = performance.now()
-    }
+    if (chase && drag.moved) game.look(coords.x - drag.last.x, coords.z - drag.last.z)
     if (build && drag.moved && t) {
       const painting = ['地面', '地形', '拆除', '墙体'].includes(ui.tab)
       const planting = ui.tab === '植物' && !ui.range

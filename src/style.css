@@ -163,6 +163,12 @@ button.round {
   width: 100%;
   height: 100%;
 }
+.world.look {
+  cursor: grab;
+}
+.world.look:active {
+  cursor: grabbing;
+}
 .loading {
   position: absolute;
   inset: 0;

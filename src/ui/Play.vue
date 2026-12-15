@@ -100,7 +100,12 @@ function press() {
 <template>
   <main class="play" :class="{ 'in-toy': inToy }">
     <canvas ref="sky" class="sky" aria-hidden="true"></canvas>
-    <canvas class="world" ref="canvas" aria-label="3D 海岛场景"></canvas>
+    <canvas
+      class="world"
+      :class="{ look: ui.chase && !ui.inside && ui.mode === 'walk' }"
+      ref="canvas"
+      aria-label="3D 海岛场景"
+    ></canvas>
     <div v-if="!loaded" class="loading"><img src="/isle.svg" width="77" />正在上岛…</div>
     <template v-else>
       <template v-if="ui.mode === 'walk' && ui.panel !== 'home'">
@@ -170,7 +175,7 @@ function press() {
         <div class="actions">
           <b v-if="ui.boost > 0" class="rush">汽水加速 {{ Math.ceil(ui.boost) }}s</b>
           <div class="movement">
-            <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> {{ ui.chase ? '前进 · 转向' : '跑步' }}
+            <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> {{ ui.chase ? '移动 · 拖动鼠标转视角' : '跑步' }}
           </div>
           <button
             class="jump"
