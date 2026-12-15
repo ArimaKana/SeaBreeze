@@ -1,7 +1,8 @@
 import { islandTime } from './clock.js'
 import { landTools, initRelief, elevation, levelAt, canStep, brushLevel, reliefEdits } from './landform.js'
 import { reactive } from 'vue'
-import { createJournal, catchFish, housingCosts } from './journal.js'
+import { createJournal, catchFish, housingCosts, rollSize, price, FRIEND } from './journal.js'
+import { spawnInsects, stepInsects, spawnAnimals, stepAnimals, nearestAnimal } from './wildlife.js'
 import {
   tools,
   plants,
@@ -16,7 +17,12 @@ import {
   names,
   fruit,
   handmade,
-  bugs,
+  displays,
+  showcase,
+  accepts,
+  isDisplay,
+  animalKinds,
+  isFish,
   isPlant,
   isTree,
   key,
@@ -48,8 +54,10 @@ import {
 
 const choose = (list) => list[Math.floor(Math.random() * list.length)]
 const duration = (id) => (isTree({ id }) ? 90000 : 35000)
-const canUseFurniture = (o) => o?.id === 'closet' || !!handmade[o?.id]
+const canUseFurniture = (o) => o?.id === 'closet' || !!handmade[o?.id] || isDisplay(o)
 const namesFor = (obj) => names[obj.id] || obj.id
+const FULL = 45000
+const GREET = 20000
 let audio
 export function chime(n = 0) {
   try {
@@ -130,6 +138,9 @@ export function createGame(s, storage) {
     impact: null,
     go: null,
     flash: '',
+    display: null,
+    heart: null,
+    gentle: false,
   })
   const journal = createJournal(s, () => {
     save(true)
@@ -147,14 +158,8 @@ export function createGame(s, storage) {
   const keys = new Set(),
     stick = { x: 0, z: 0 },
     history = []
-  const insects = Array.from({ length: 19 }, (_, i) => ({
-    x: 0,
-    z: 0,
-    y: 0,
-    home: i === 0 ? [24.68, 25.9] : i === 1 ? [19.9, 26.7] : [3 + ((i * 17) % 44), 3 + ((i * 13) % 44)],
-    index: i % 3,
-    until: 0,
-  }))
+  const insects = spawnInsects(s),
+    animals = spawnAnimals(s)
   let route = [],
     arrival = null,
     walking = false,
@@ -207,6 +212,7 @@ export function createGame(s, storage) {
     route = []
     arrival = null
     ui.go = null
+    ui.gentle = false
   }
   function finishJump() {
     if (!ui.air) return
@@ -464,12 +470,23 @@ export function createGame(s, storage) {
   function netTarget(p) {
     if (s.inside) return null
     return insects
-      .filter((i) => i.until <= Date.now() && ahead(i) && dist(i, s.player) < 2.41 && dist(i, p) < 1.46)
+      .filter(
+        (i) => i.until <= Date.now() && !i.asleep && ahead(i) && dist(i, s.player) < 2.41 && dist(i, p) < 1.46,
+      )
       .sort((a, b) => dist(a, p) - dist(b, p))[0]
   }
   function ahead(p) {
     const { x, z, angle } = s.player
     return (p.x - x) * Math.sin(angle) + (p.z - z) * Math.cos(angle) >= -0.02
+  }
+  const animalPoint = (a) => ({ kind: 'animal', animal: a, x: a.x, z: a.z })
+  // The food in the bag this animal would eat right now, cheapest first.
+  function foodFor(a) {
+    if (!a || Date.now() - a.fed < FULL) return ''
+    const kind = animalKinds[a.kind]
+    const have = kind.food.filter((name) => s.bag[name] > 0)
+    if (kind.fish) for (const name of Object.keys(s.bag)) if (isFish(name)) have.push(name)
+    return have.sort((x, y) => price(x) - price(y))[0] || ''
   }
   function target() {
     const a = areaOf(s),
@@ -479,6 +496,10 @@ export function createGame(s, storage) {
     if (s.inside && s.loft && dist(player, stairLanding(s)) < 1.55) return { kind: 'stairs', ...stairLanding(s) }
     if (!s.upstairs && dist(player, entry(s)) < ((t === 'hand' && !ui.seed) || s.inside ? 1.61 : 0.68))
       return { kind: 'door', ...entry(s) }
+    // An animal right beside the player comes first; one farther away only
+    // when nothing else is in reach.
+    const near = t === 'hand' && !ui.seed && !s.inside ? nearestAnimal(animals, player, 1.9) : null
+    if (near && dist(near, player) < 1.3) return animalPoint(near)
     if (t === 'net') return netTarget(f) || f
     if (s.inside && t !== 'hand') return f
     let best = null,
@@ -514,7 +535,7 @@ export function createGame(s, storage) {
           score = rank
         }
       }
-    return best || f
+    return best || (near ? animalPoint(near) : f)
   }
   function toolArea() {
     const t = ui.tool
@@ -574,8 +595,10 @@ export function createGame(s, storage) {
     else if (ui.fishing) label = ui.fishing.bite ? '收竿!' : '等待'
     else if (p.kind === 'stairs') label = s.upstairs ? '下楼' : '上楼'
     else if (p.kind === 'door') label = s.inside ? '出门' : '进屋'
+    else if (p.kind === 'animal') label = foodFor(p.animal) ? '喂食' : '抚摸'
     else if (t === 'hand') {
       if (handmade[o?.id]) label = { mill: '转动', juice: '汽水', tank: '观察', lighthouse: '地图' }[o.id]
+      else if (isDisplay(o)) label = '陈列'
       else if (o?.id === 'closet') label = '换装'
       else if (isTree(o) && !o.ready) label = '摇树'
       else if (o?.ready) label = '查看'
@@ -589,6 +612,70 @@ export function createGame(s, storage) {
   }
   function impact(kind, p) {
     ui.impact = { kind, x: p.x, z: p.z }
+  }
+  // Petting always works. A hungry animal with its food in the bag eats first.
+  function greet(a) {
+    if (!a || dist(a, s.player) > 2.6) {
+      note('再靠近一点吧')
+      return
+    }
+    turnTo(a)
+    ui.swing = 1
+    wait = 0.41
+    sound(1)
+    const kind = animalKinds[a.kind]
+    const food = foodFor(a)
+    const now = Date.now()
+    const fresh = now - a.greeted > GREET
+    a.greeted = now
+    a.joy = 1.2
+    let hearts = s.journal.friends[a.id] || 0
+    let became = false
+    if (food) {
+      journal.remove(food, 1)
+      a.fed = now
+    }
+    if (fresh) ({ hearts, became } = journal.befriend(a.id, food ? 2 : 1))
+    if (!kind.shy || hearts >= FRIEND) a.follow = Math.max(a.follow, kind.friend)
+    journal.record('pet')
+    ui.heart = { x: a.x, z: a.z, at: now }
+    dirty = true
+    if (became) {
+      s.bag[kind.gift] = (s.bag[kind.gift] || 0) + 1
+      note(a.name + '和你成为朋友了，送给你' + kind.gift + '！', 3.4)
+      sound(2)
+    } else if (food) note(a.name + '吃了' + food + '，开心极了')
+    else if (fresh) note('摸了摸' + a.name + '，它蹭了蹭你')
+    else note(a.name + '已经很高兴了')
+  }
+  function openDisplay(o) {
+    ui.display = { area: areaKey(s), x: o.x, z: o.z }
+    panel('display')
+  }
+  function displayItem() {
+    const ref = ui.display
+    const o = ref && s[ref.area]?.items[key(ref.x, ref.z)]
+    return isDisplay(o) ? o : null
+  }
+  function displayAdd(name) {
+    const o = displayItem()
+    if (!o || !(s.bag[name] > 0) || !accepts(o.id, name) || (o.show || []).length >= showcase[o.id].size) return false
+    journal.remove(name, 1)
+    ;(o.show ||= []).push({ name, size: rollSize(name) })
+    change(false)
+    save(true)
+    sound(2)
+    return true
+  }
+  function displayTake(i) {
+    const entry = displayItem()?.show?.[i]
+    if (!entry) return false
+    displayItem().show.splice(i, 1)
+    s.bag[entry.name] = (s.bag[entry.name] || 0) + 1
+    change(false)
+    save(true)
+    sound(1)
+    return true
   }
   function action(point) {
     if (ui.panel || ui.mode === 'build' || wait > 0 || ui.crossing || ui.air) return
@@ -606,8 +693,9 @@ export function createGame(s, storage) {
       return
     }
     clearRoute()
+    const p = point || target()
+    if (p.kind === 'animal') return greet(p.animal)
     const a = areaOf(s),
-      p = point || target(),
       { x, z } = cell(p),
       o = itemAt(a, x, z),
       t = ui.tool,
@@ -624,6 +712,7 @@ export function createGame(s, storage) {
     if (canUseFurniture(o) && t === 'hand' && !ui.seed && dist(p, s.player) <= 2.6) {
       turnTo(p)
       if (o.id === 'closet') return panel('wardrobe')
+      if (isDisplay(o)) return openDisplay(o)
       if (o.id === 'tank') openJournal('图鉴')
       if (o.id === 'lighthouse') panel('map')
       if (o.id === 'juice') {
@@ -684,8 +773,8 @@ export function createGame(s, storage) {
       if (insect) {
         impact(t, insect)
         insect.until = Date.now() + 24000
-        reward(bugs[insect.index])
-      } else note('没扑到，靠近蝴蝶再试试')
+        reward(insect.name)
+      } else note('没扑到，靠近昆虫再试试')
     } else if (t === 'shovel') {
       const treasure = journal.spotAt(x, z)
       if (!atHome(s, x, z)) impact(t, p)
@@ -778,6 +867,28 @@ export function createGame(s, storage) {
     else if (o?.id === 'mailbox') openJournal()
     else note('靠近植物采摘，或从背包选择幼苗')
   }
+  // Walk up to an animal. With empty hands the player tiptoes, so shy
+  // animals stay put, and greets whatever is closest on arrival.
+  function approach(animal) {
+    const interact = ui.tool === 'hand' && !ui.seed
+    const path = goNear(s, cell(animal), interact ? 1.42 : walkable(s, round(animal.x), round(animal.z)) ? 0 : 1)
+    if (!path) {
+      note('这里暂时走不过去')
+      return
+    }
+    clearRoute()
+    route = path
+    if (interact) {
+      ui.gentle = true
+      arrival = () => action({ kind: 'animal', animal: nearestAnimal(animals, s.player, 2.6) })
+    }
+    ui.go = cell(animal)
+    if (!route.length) {
+      ui.go = null
+      arrival?.()
+      arrival = null
+    }
+  }
   function click(p, kind) {
     if (ui.panel || ui.crossing || ui.air) return
     if (ui.fishing) {
@@ -789,6 +900,7 @@ export function createGame(s, storage) {
       else buildAt(p)
       return
     }
+    if (kind === 'animal') return approach(p)
     const a = areaOf(s)
     if (kind === 'stairs' || onStair(s, p.x, p.z, true)) {
       p = { ...stairLanding(s), kind: 'stairs' }
@@ -839,11 +951,12 @@ export function createGame(s, storage) {
   }
   function categories() {
     return s.inside
-      ? ['家具', '地面', '墙体', '移动', '拆除']
-      : ['地面', '家具', '地形', '植物', '庭院', '园林', '墙体', '移动', '拆除']
+      ? ['家具', '陈列', '地面', '墙体', '移动', '拆除']
+      : ['地面', '家具', '陈列', '地形', '植物', '庭院', '园林', '墙体', '移动', '拆除']
   }
   function choices() {
     if (ui.tab === '地形') return landTools
+    if (ui.tab === '陈列') return displays
     if (ui.tab === '家具') {
       const theme = themes.find((t) => t.name === ui.theme)
       if (theme?.items) return theme.items
@@ -977,6 +1090,7 @@ export function createGame(s, storage) {
     if (ui.tab === '拆除') {
       if (atHome(s, x, z)) return '在房屋菜单中为小屋选址'
       if (o?.id === 'bridge' && dist(s.player, p) < 0.72) return '先从桥上走开吧'
+      if (o?.show?.length) return '先把里面的鱼虫取出来吧'
       return ''
     }
     if (ui.tab === '地面') {
@@ -1158,11 +1272,10 @@ export function createGame(s, storage) {
       saveTime = now
       save()
     }
-    for (const [i, b] of insects.entries()) {
-      b.x = b.home[0] + Math.sin(elapsed * 0.86 + i) * 0.593
-      b.z = b.home[1] + Math.cos(elapsed * 1.184 + i) * 0.479
-      b.y = 0.69 + Math.cos(elapsed * 2.4 + i) * 0.17
-    }
+    stepInsects(insects, elapsed, ui.hour, s)
+    // Animals live on the island whether or not the player is indoors. A
+    // running player scares the shy ones; tiptoeing up to them does not.
+    stepAnimals(animals, dt, s, s.player, ui.velocity > 3.4)
     if (ui.fishing) {
       if (now > ui.fishing.biteAt + 3000) {
         ui.fishing = null
@@ -1240,7 +1353,8 @@ export function createGame(s, storage) {
       dz = Math.cos(p.angle) * drive * pace
       ui.backing = drive < -0.06
     } else ui.backing = false
-    let step = dt * (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 2.75 : ui.boost > 0 ? 7 : 5.6)
+    const slow = ui.gentle || keys.has('ShiftLeft') || keys.has('ShiftRight')
+    let step = dt * (slow ? 2.75 : ui.boost > 0 ? 7 : 5.6)
     const len = Math.hypot(dx, dz)
     const prevX = p.x,
       prevZ = p.z
@@ -1391,7 +1505,11 @@ export function createGame(s, storage) {
     keys,
     stick,
     insects,
+    animals,
     journal,
+    displayItem,
+    displayAdd,
+    displayTake,
     openJournal,
     freeHousing,
     save,

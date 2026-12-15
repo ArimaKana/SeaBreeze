@@ -1,24 +1,27 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { Coins, Check, ChevronRight, MapPinned } from 'lucide-vue-next'
-import { bugs, fish, seaFish, handmade } from '../game/catalog.js'
-import { price, recipes, species } from '../game/journal.js'
+import { Coins, Check, ChevronRight, MapPinned, Heart } from 'lucide-vue-next'
+import { butterflies, beetles, fish, seaFish, handmade, animalKinds } from '../game/catalog.js'
+import { price, recipes, species, FRIEND } from '../game/journal.js'
 import { stickers } from './stickers.js'
 import Icon from './Icon.vue'
 const { game } = defineProps({ game: Object })
 const { s, ui, journal } = game
 const j = s.journal
-const pages = ['目标', '图鉴', '手作', '出货']
+const pages = ['目标', '图鉴', '伙伴', '手作', '出货']
 const kinds = [
   ['淡水鱼', fish],
   ['海鱼', seaFish],
-  ['蝴蝶', bugs],
+  ['蝴蝶', butterflies],
+  ['昆虫', beetles],
 ]
 const tilts = [-5, 3, -2, 4, -3, 2]
 const tasks = computed(() => journal.tasks().sort((a, b) => Number(a.done) - Number(b.done)))
 const count = computed(() => Object.keys(j.book).length)
 const current = computed(() => kinds.find(([name]) => name === ui.bookTab)?.[1] || fish)
 const found = (list) => list.filter((name) => j.book[name]).length
+const hearts = (id) => j.friends[id] || 0
+const likes = (a) => (animalKinds[a.kind].fish ? '鱼' : animalKinds[a.kind].food.join('、'))
 const report = ref('')
 function show(tab) {
   report.value = ''
@@ -124,6 +127,28 @@ function ship(name, n) {
             <figcaption>
               <b>{{ j.book[name] ? name : '未发现' }}</b>
               <small v-if="j.book[name]">{{ j.book[name].count }} 次 · {{ j.book[name].best || '—' }} cm</small>
+            </figcaption>
+          </figure>
+        </div>
+      </template>
+      <template v-else-if="ui.journalTab === '伙伴'">
+        <p class="tip">
+          空手走近小动物可以抚摸，喂它爱吃的东西更亲近。跑着靠近会把胆小的动物吓跑。集满
+          {{ FRIEND }} 颗心就是朋友。
+        </p>
+        <div class="sheet pals">
+          <figure v-for="(a, i) in game.animals" :key="a.id" class="sticker pal">
+            <div class="slot">
+              <svg viewBox="0 0 80 60" role="img" :aria-label="a.name">
+                <g filter="url(#die)" v-html="stickers[a.name]"></g>
+              </svg>
+            </div>
+            <figcaption>
+              <b>{{ a.name }}</b>
+              <span class="hearts" :aria-label="hearts(a.id) + ' 颗心'">
+                <Heart v-for="n in FRIEND" :key="n" :class="{ on: n <= hearts(a.id) }" />
+              </span>
+              <small>爱吃 {{ likes(a) }} · 朋友会送{{ animalKinds[a.kind].gift }}</small>
             </figcaption>
           </figure>
         </div>
@@ -404,6 +429,42 @@ function ship(name, n) {
   background: none;
   box-shadow: none;
   color: #a6997e;
+}
+.pals {
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.7em 0.5em;
+}
+.pal {
+  transform: none;
+  animation: none;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  justify-items: start;
+  gap: 0.5em;
+  text-align: left;
+}
+.pal .slot {
+  width: 6.4em;
+}
+.pal figcaption {
+  justify-items: start;
+}
+.pal small {
+  font-size: 0.72em;
+  line-height: 1.35;
+}
+.hearts {
+  display: flex;
+  gap: 0.12em;
+}
+.hearts svg {
+  width: 1.05em;
+  height: 1.05em;
+  color: #e6d7b3;
+  filter: none;
+}
+.hearts svg.on {
+  color: #f0685a;
 }
 @keyframes stick {
   from {

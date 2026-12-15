@@ -21,7 +21,8 @@ import { stage } from './light.js'
 import { canvas2d, library, picture, surface, group, box, ball, cyl, ring, turn, rod, shape, join } from './shapes.js'
 import { toolEffects, beachSteps, aimMarker } from './effects.js'
 import { playerModel } from './player.js'
-import { nature, butterfly } from './nature.js'
+import { nature } from './nature.js'
+import { bugModel, animalModel, displayModel, displayMovers } from './creatures.js'
 import { cottage, doorLeaf, interior, outdoor, wallModel } from './cottage.js'
 import { craftModel, movingPart, digMark, gleam } from './crafts.js'
 import { furnitureModel } from './furniture.js'
@@ -29,6 +30,7 @@ import { wallMask, wallPath } from '../game/walls.js'
 import { landscape } from './ground.js'
 import { STEP, elevation, brushBounds } from '../game/landform.js'
 import { areaOf, ground, itemAt, entry } from '../game/world.js'
+import { bugFlies } from '../game/wildlife.js'
 import {
   key,
   round,
@@ -41,6 +43,7 @@ import {
   isTree,
   isPlant,
   isWall,
+  isDisplay,
   furnitureNames,
   handmade,
   oriental,
@@ -164,7 +167,20 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       false,
     ),
   )
-  game.insects.forEach((i) => bugs.push(lib.spawn(world, 'wing' + i.index, (p) => butterfly(p, i.index))))
+  // One entity per insect and per animal, baked from its species or kind.
+  const flies = game.insects.map((i) => bugFlies(i.name))
+  game.insects.forEach((i) => bugs.push(lib.spawn(world, 'bug-' + i.name, (p) => bugModel(p, i.name))))
+  const animals = game.animals.map((a) => lib.spawn(world, 'animal-' + a.id, (p) => animalModel(p, a.kind, a.look)))
+  const heart = lib.spawn(
+    world,
+    'heart',
+    (p) => {
+      for (const s of [-1, 1]) ball(p, '#ff6f8f', s * 0.043, 0.04, 0, 0.054, 0.054, 0.036, 10).material = 'lit'
+      ball(p, '#ff6f8f', 0, -0.036, 0, 0.05, 0.078, 0.034, 10).material = 'lit'
+    },
+    false,
+    false,
+  )
   const treasures = Array.from({ length: 5 }, () => {
     const earth = lib.spawn(world, 'dig', digMark, false)
     const star = lib.spawn(earth, 'gold-spark', gleam, false, false)
@@ -230,6 +246,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     if (isPlant(o) || ['stump', 'mushroom', 'hole', 'rocks'].includes(id)) nature(p, o, ui.season)
     else if (oriental[id]) gardenModel(p, id)
     else if (handmade[id]) craftModel(p, id)
+    else if (isDisplay(o)) displayModel(p, o)
     else if (furnitureNames[id]) furnitureModel(p, id)
     else if (isWall(o)) wallModel(p, id, mask)
     else outdoor(p, id)
@@ -307,7 +324,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       entity.transform.setRotation(0, angle, 0)
       const scale = isTree(o) ? 0.95 + Math.sin(o.x * 19 + o.z) * 0.08 : 1
       if (scale !== 1) entity.transform.setScale(scale, scale, scale)
-      const animate = movingPart(lib, entity, o.id)
+      const animate = isDisplay(o) ? displayMovers(lib, entity, o) : movingPart(lib, entity, o.id)
       entries.set(k, { o, animate, form: name, entity, angle, x: c.x, z: c.z })
     }
     if (!deco.length) {
@@ -326,6 +343,8 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
   }
   function form(o, mask = wallMask(areaOf(s), o)) {
     if (isWall(o)) return o.id + '-wall-' + mask
+    // A showcase is rebuilt whenever its contents change.
+    if (isDisplay(o)) return o.id + '-' + (o.show || []).map((e) => e.name).join('+')
     if (!o.ready && (isTree(o) || o.id === 'bush' || o.id === 'hydrangea'))
       return o.id + '-' + ui.season + (o.refill ? '-bare' : '')
     return o.id + (o.ready ? (o.wet ? '-wet' : '-sapling') : '') + (o.refill ? '-bare' : '')
@@ -701,12 +720,33 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     const now = Date.now()
     bugs.forEach((b, i) => {
       const point = game.insects[i]
-      b.isActive = !s.inside && !build && point.until <= now && visible(point.x, point.z)
+      b.isActive = !s.inside && !build && point.until <= now && !point.asleep && visible(point.x, point.z)
       if (!b.isActive) return
       b.transform.setPosition(point.x, curve.surface(point.x, point.z) + point.y, point.z)
-      b.transform.setRotation(-31, Math.sin(time + i) * 65, 15 * Math.sin(time * 3 + i))
-      b.transform.setScale(0.69 + 0.284 * Math.sin(17 * time), 1.029, 0.84)
+      if (flies[i]) {
+        b.transform.setRotation(-31, Math.sin(time + i) * 65, 15 * Math.sin(time * 3 + i))
+        b.transform.setScale(1.42 * (0.69 + 0.284 * Math.sin(17 * time)), 1.3, 1.05)
+      } else {
+        b.transform.setRotation(0, Math.sin(time * 0.6 + i) * 60, 0)
+        b.transform.setScale(1.25, 1.25, 1.25)
+      }
     })
+    game.animals.forEach((a, i) => {
+      const entity = animals[i]
+      entity.isActive = !s.inside && !build && visible(a.x, a.z)
+      if (!entity.isActive) return
+      const pace = a.run > 0 ? 13 : 8
+      const hop = a.moving ? Math.abs(Math.sin(time * pace + i)) * (a.run > 0 ? 0.11 : 0.06) : 0
+      const joy = a.joy > 0 ? Math.abs(Math.sin(time * 12)) * 0.14 * Math.min(1, a.joy) : 0
+      place(curve, entity, a.x, a.z, (a.angle * 180) / Math.PI, hop + joy)
+    })
+    const beat = ui.heart ? Math.max(0, 1 - (Date.now() - ui.heart.at) / 1200) : 0
+    heart.isActive = beat > 0 && !s.inside
+    if (heart.isActive) {
+      place(curve, heart, ui.heart.x, ui.heart.z, 0, 0.95 + (1 - beat) * 0.4)
+      const k = 1.2 + Math.sin(beat * Math.PI) * 1.1
+      heart.transform.setScale(k, k, k)
+    }
     let leaves = 0,
       n = 0
     if (!s.inside)
@@ -802,7 +842,8 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
           ghost = lib.spawn(world, id, (p) =>
             ui.pick === 'house' ? cottage(p, s.house.level, true, s.house.style) : model(p, o, mask),
           )
-          movingPart(lib, ghost, ui.pick)?.(0, 0, false)
+          if (isDisplay(o)) displayMovers(lib, ghost, o)?.(0)
+          else movingPart(lib, ghost, ui.pick)?.(0, 0, false)
         }
         ghost.isActive = true
         ghost.transform.setPosition(c.x, h0 + 0.124 + 0.043 * Math.sin(time * 5), c.z)
@@ -872,9 +913,16 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       }
     }
     if (!s.inside) {
+      if (ui.tool === 'hand' && !ui.seed)
+        for (const a of game.animals) {
+          if (dist(project(a.x, a.z, 0.3), screen) < height * 0.058 * s.zoom * hitScale) {
+            game.click(a, 'animal')
+            return
+          }
+        }
       if (ui.tool === 'net')
         for (const b of game.insects) {
-          if (b.until <= Date.now() && dist(project(b.x, b.z, b.y), screen) < height * 0.045 * hitScale) {
+          if (b.until <= Date.now() && !b.asleep && dist(project(b.x, b.z, b.y), screen) < height * 0.045 * hitScale) {
             game.click(b, 'bug')
             return
           }
@@ -906,14 +954,17 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
           ? o.id === 'lighthouse'
             ? 1.45
             : 0.84
-          : isTree(o) && !o.ready
-            ? 2.06
-            : o.id === 'lamp'
-              ? 1.18
-              : 0.321
+          : isDisplay(o)
+            ? 0.66
+            : isTree(o) && !o.ready
+              ? 2.06
+              : o.id === 'lamp'
+                ? 1.18
+                : 0.321
         const projected = project(x, z, h)
         const d = dist(projected, screen)
-        if (d < height * (handmade[o.id] ? 0.093 : h > 1.6 ? 0.127 : 0.047) * s.zoom * hitScale) candidates.push({ o, d })
+        const reach = handmade[o.id] ? 0.093 : h > 1.6 ? 0.127 : isDisplay(o) ? 0.066 : 0.047
+        if (d < height * reach * s.zoom * hitScale) candidates.push({ o, d })
       }
       if (candidates.length && !ui.seed && ui.tool !== 'rod') {
         const o = candidates.sort((x, y) => x.d - y.d)[0].o
@@ -921,6 +972,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
           handmade[o.id] ||
           isTree(o) ||
           isPlant(o) ||
+          isDisplay(o) ||
           ['rocks', 'stump', 'mailbox', 'sign', 'mushroom'].includes(o.id)
         ) {
           game.click(cell(o))

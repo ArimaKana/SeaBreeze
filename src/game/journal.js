@@ -1,31 +1,30 @@
 import { reactive } from 'vue'
-import { fish, seaFish, bugs, handmade, rand, dist } from './catalog.js'
+import { fauna, species, fish, seaFish, isBug, handmade, rand, dist } from './catalog.js'
 import { ground, itemAt } from './world.js'
 
-export const species = [...fish, ...seaFish, ...bugs]
-const baseLengths = [20, 42, 11, 46, 54, 72, 61, 10, 49, 25, 60, 5, 12, 7]
-const values = [28, 35, 60, 42, 66, 115, 34, 53, 45, 37, 89, 22, 35, 30]
-export const price = (name) => {
-  const i = species.indexOf(name)
-  return i >= 0
-    ? values[i]
-    : {
-        木材: 8,
-        石材: 8,
-        铁矿石: 16,
-        黏土: 8,
-        松果: 12,
-        苹果: 9,
-        蜜桃: 12,
-        柑橘: 9,
-        南瓜: 39,
-        胡萝卜: 29,
-        小麦: 27,
-        星砂: 58,
-        琥珀: 84,
-        珍珠: 108,
-      }[name] || (name.endsWith('幼苗') ? 2 : 7)
+export const FRIEND = 3
+// The species list now lives with the rest of the catalog; keep it reachable here.
+export { species }
+const goods = {
+  木材: 8,
+  石材: 8,
+  铁矿石: 16,
+  黏土: 8,
+  松果: 12,
+  苹果: 9,
+  蜜桃: 12,
+  柑橘: 9,
+  南瓜: 39,
+  胡萝卜: 29,
+  小麦: 27,
+  星砂: 58,
+  琥珀: 84,
+  珍珠: 108,
 }
+export const price = (name) => fauna[name]?.price ?? goods[name] ?? (name.endsWith('幼苗') ? 2 : 7)
+// A fresh length for a catch or a specimen. Perfect timing adds a little.
+export const rollSize = (name, perfect = false) =>
+  Math.round(fauna[name].size * (0.68 + Math.random() * 0.67 + (perfect ? 0.19 : 0)) * 10) / 10
 
 export const recipes = {
   mill: { cost: { 木材: 3, 向日葵: 1 }, hint: '扇叶随风转动' },
@@ -49,17 +48,20 @@ const goals = [
   ['wood', '林间回响', '挥斧收集木材', 4, 36, 'axe'],
   ['ore', '岩石的秘密', '敲击岩石收集矿物', 3, 42, 'hammer'],
   ['plant', '园艺日记', '从背包选择幼苗种下', 3, 48, 'can'],
+  ['pet', '小动物在哪里', '找到小动物，摸摸它或喂它吃东西', 2, 45, 'hand'],
 ]
 // A fixed starter goal and two rotating goals every local calendar day.
 function dailyGoals(stamp) {
-  const i = stamp % 5
-  return [goals[0], goals[1 + i], goals[1 + ((i + 2) % 5)]]
+  const n = goals.length - 1
+  const i = stamp % n
+  return [goals[0], goals[1 + i], goals[1 + ((i + 2) % n)]]
 }
 const milestones = [
   ['fruit', '第一口果香', '空手摇一棵果树', 1, 30, 'hand'],
-  ['species', '自然观察家', '发现不同的鱼和蝴蝶', 5, 100, 'journal'],
+  ['species', '自然观察家', '发现不同的鱼和昆虫', 5, 100, 'journal'],
   ['craft', '岛屿工匠', '在手作页学会两份配方', 2, 130, 'build'],
   ['perfect', '眼疾手快', '在咬钩后 0.8 秒内收竿', 3, 150, 'rod'],
+  ['friends', '动物朋友', '和小动物成为朋友', 3, 120, 'hand'],
   ['speciesAll', '自然收藏家', '收集全部鱼虫图鉴', species.length, 480, 'journal'],
 ]
 function openSoil(s, { x, z }) {
@@ -95,11 +97,11 @@ function scatter(s, stamp) {
 
 // Called after the bite. Quicker responses reveal larger and rarer catches.
 export function catchFish(sea, delay, random = Math.random) {
-  const pool = sea ? seaFish : fish
+  const pool = (sea ? seaFish : fish).map((name) => fauna[name])
   const perfect = delay >= 0 && delay <= 800
   const rare = random() < (perfect ? 0.45 : 0.12)
-  const name = rare ? pool.at(-1) : pool[Math.floor(random() * (pool.length - 1))]
-  return { name, perfect }
+  const list = pool.filter((f) => f.rare === rare)
+  return { name: list[Math.floor(random() * list.length)].name, perfect }
 }
 
 export function createJournal(s, commit) {
@@ -108,9 +110,10 @@ export function createJournal(s, commit) {
     // Original saves can already contain catches. Keep these discoveries even after sale.
     const book = {}
     for (const name of species) if (s.bag[name]) book[name] = { count: s.bag[name], best: 0 }
-    s.journal = { coins: 0, book, known: [], total: {}, claimed: [], free: false }
+    s.journal = { coins: 0, book, known: [], total: {}, claimed: [], free: false, friends: {} }
   }
   const j = (s.journal = reactive(s.journal))
+  j.friends ||= {}
   function renew(date = new Date()) {
     const day = dayStamp(date)
     if (j.day === day) return false
@@ -126,19 +129,24 @@ export function createJournal(s, commit) {
     j.total[id] = (j.total[id] || 0) + n
   }
   function discover(name, perfect = false) {
-    const i = species.indexOf(name)
-    if (i < 0) return ''
+    if (!fauna[name]) return ''
     const first = !j.book[name]
     const entry = (j.book[name] ||= { count: 0, best: 0 })
-    const length = Math.round(baseLengths[i] * (0.68 + Math.random() * 0.67 + (perfect ? 0.19 : 0)) * 10) / 10
+    const length = rollSize(name, perfect)
     const best = length > entry.best
     entry.count++
     entry.best = Math.max(length, entry.best)
-    record(bugs.includes(name) ? 'bug' : 'fish')
+    record(isBug(name) ? 'bug' : 'fish')
     if (perfect) record('perfect')
     return [perfect ? '完美收竿' : '', first ? '图鉴新增' : best ? '新纪录' : '', name + ' ' + length + ' cm']
       .filter(Boolean)
       .join(' · ')
+  }
+  // Hearts from petting and feeding. `became` marks the moment a friend is made.
+  function befriend(id, n = 1) {
+    const before = j.friends[id] || 0
+    j.friends[id] = before + n
+    return { hearts: j.friends[id], became: before < FRIEND && j.friends[id] >= FRIEND }
   }
   function tasks() {
     const make =
@@ -149,7 +157,9 @@ export function createJournal(s, commit) {
             ? Object.keys(j.book).length
             : id === 'craft'
               ? j.known.length
-              : (daily ? j.today : j.total)[id] || 0
+              : id === 'friends'
+                ? Object.values(j.friends).filter((hearts) => hearts >= FRIEND).length
+                : (daily ? j.today : j.total)[id] || 0
         return {
           id,
           title,
@@ -201,5 +211,21 @@ export function createJournal(s, commit) {
   const unlocked = () => Object.fromEntries(j.known.map((id) => [id, handmade[id]]))
   const spots = () => j.spots.filter((p) => !p.dug && openSoil(s, p))
   const spotAt = (x, z) => j.spots.find((p) => p.x === x && p.z === z && !p.dug && openSoil(s, p))
-  return { renew, record, discover, tasks, claim, sell, count, affordable, spend, craft, unlocked, spots, spotAt }
+  return {
+    renew,
+    record,
+    discover,
+    befriend,
+    tasks,
+    claim,
+    sell,
+    remove,
+    count,
+    affordable,
+    spend,
+    craft,
+    unlocked,
+    spots,
+    spotAt,
+  }
 }

@@ -16,12 +16,14 @@ import {
   plants,
   garden,
   floors,
+  displays,
   isTree,
 } from '../src/game/catalog.js'
 import { craftModel } from '../src/scene/crafts.js'
 import { nature } from '../src/scene/nature.js'
 import { furnitureModel } from '../src/scene/furniture.js'
 import { gardenModel } from '../src/scene/garden.js'
+import { displayModel } from '../src/scene/creatures.js'
 import { cottage, outdoor, partition } from '../src/scene/cottage.js'
 import { canvas2d } from '../src/scene/shapes.js'
 import { tile } from '../src/scene/ground.js'
@@ -125,13 +127,16 @@ export async function render(selection) {
   for (const id of Object.keys(
     selection === 'houses'
       ? oriental
-      : { ...oriental, ...handmade, ...plants, ...garden, ...walls, ...furnitureNames },
+      : selection === 'displays'
+        ? displays
+        : { ...oriental, ...handmade, ...plants, ...garden, ...walls, ...furnitureNames, ...displays },
   )) {
     let mid
     const model = lib.spawn(root, 'option', (p) => {
       const o = { id }
       if (oriental[id]) gardenModel(p, id)
       else if (handmade[id]) craftModel(p, id, true)
+      else if (displays[id]) displayModel(p, o, true)
       else if (furnitureNames[id]) furnitureModel(p, id)
       else if (plants[id] || ['stump', 'mushroom', 'rocks'].includes(id)) nature(p, o)
       else if (['plaster', 'screen', 'panel'].includes(id)) partition(p, id)

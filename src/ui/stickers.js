@@ -22,6 +22,225 @@ function butterfly(half, body) {
   return `${side}<g transform="translate(80 0) scale(-1 1)">${side}</g><g stroke="${body}" stroke-width="2.2" stroke-linecap="round"><path d="M39 17.5Q36 10.5 31 9.5M41 17.5Q44 10.5 49 9.5" fill="none" stroke-width="1.6"/><ellipse cx="40" cy="31" rx="2.5" ry="10.5" fill="${body}"/><circle cx="40" cy="19.8" r="2.9" fill="${body}"/></g>`
 }
 
+const inkGroup = (inner) =>
+  `<g stroke="${INK}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">${inner}</g>`
+
+// ── Small animals ───────────────────────────────────────────────────
+function rabbit({ fur, shade, inner }) {
+  return inkGroup(`
+    <circle cx="16" cy="45" r="5.5" fill="${fur}"/>
+    <path d="M42 19Q36 4 41 3Q47 5 47 18Z" fill="${fur}"/>
+    <path d="M50 18Q50 4 55 4Q60 6 56 20Z" fill="${fur}"/>
+    <path d="M42.6 15.5Q39.5 7 41.8 6.2Q44.5 7.5 44.8 15Z" fill="${inner}" stroke="none"/>
+    <path d="M52 15.5Q52.5 7 54.8 6.8Q56.8 8 54.8 16Z" fill="${inner}" stroke="none"/>
+    <path d="M18 45Q14 30 29 27Q44 25 49 38Q52 48 48 53Q34 57 22 53Q18 50 18 45Z" fill="${fur}"/>
+    <path d="M26 51Q30 42 41 44Q47 46 48 53Q36 56 26 51Z" fill="${shade}" stroke="none"/>
+    <circle cx="48" cy="29" r="12.5" fill="${fur}"/>
+    <ellipse cx="31" cy="53" rx="8" ry="4.4" fill="${fur}"/>
+    <ellipse cx="45" cy="53.5" rx="7" ry="4.2" fill="${fur}"/>
+    ${eye(52.5, 27.5, 3.1)}
+    <path d="M58 31.5Q60.5 30.8 62 32.5Q60.5 34.8 58.2 33.5Z" fill="#ff9aa2" stroke-width="1.5"/>
+    ${line('M60.2 34.4Q58.5 36.8 56 35.8M60.2 34.4Q61.8 36.4 63.4 35.2', INK, 1.5)}
+    <ellipse cx="49.5" cy="35" rx="2.5" ry="1.5" fill="#ff9aa2" opacity=".6" stroke="none"/>
+  `)
+}
+
+function bird(id, { main, dark, belly, beak = '#f5b942' }) {
+  const shape = 'M17 36Q17 20 32 17Q40 12 51 13Q63 15 64 27Q66 41 53 48Q36 54 24 47Q17 43 17 36Z'
+  return inkGroup(`
+    <clipPath id="${id}"><path d="${shape}"/></clipPath>
+    <path d="M20 36L6 27Q9 35 8 43Q14 40 22 41Z" fill="${dark}"/>
+    <path d="${shape}" fill="${main}"/>
+    <g clip-path="url(#${id})" stroke="none"><path d="M12 43Q34 47 66 39V58H12Z" fill="${belly}"/></g>
+    <path d="${shape}" fill="none"/>
+    <path d="M23 35Q33 25 45 32Q46 45 32 46Q24 43 23 35Z" fill="${dark}"/>
+    ${line('M29 38Q34 36 40 39M31 41Q35 39.5 39 42', '#00000038', 1.3)}
+    <path d="M62 26L71 29.5L62 33Z" fill="${beak}" stroke-width="1.8"/>
+    ${eye(55.5, 25, 3.2)}
+    <ellipse cx="52.5" cy="32.5" rx="2.6" ry="1.5" fill="#ff9aa2" opacity=".6" stroke="none"/>
+    <path d="M35 52V55.5M35 55.5L31.5 56.5M35 55.5L38.5 56.5M45 51V54.5M45 54.5L41.5 55.5M45 54.5L48.5 55.5" fill="none" stroke-width="1.8"/>
+  `)
+}
+
+function cat(id, { main, belly, paw, stripes = '', face = '', ear = '#ffb3bd' }) {
+  const body = 'M20 54Q15 36 30 28Q44 23 51 35Q57 46 53 54Z'
+  return inkGroup(`
+    <clipPath id="${id}-body"><path d="${body}"/></clipPath>
+    <clipPath id="${id}-head"><circle cx="47" cy="26" r="13.5"/></clipPath>
+    <path d="M20 52Q6 50 7 39Q8 31 14 33Q10 40 14 44Q18 47 23 46Z" fill="${main}"/>
+    <path d="${body}" fill="${main}"/>
+    <g clip-path="url(#${id}-body)" stroke="none">${belly}${stripes}</g>
+    <path d="${body}" fill="none"/>
+    <path d="M34 18L32 5L44 13Z" fill="${main}" stroke-width="2"/>
+    <path d="M50 13L60 5L61 19Z" fill="${main}" stroke-width="2"/>
+    <path d="M35.5 15L34.5 8.5L41.2 13Z" fill="${ear}" stroke="none"/>
+    <path d="M52.5 13L59 8.5L59.5 17Z" fill="${ear}" stroke="none"/>
+    <circle cx="47" cy="26" r="13.5" fill="${main}"/>
+    <g clip-path="url(#${id}-head)" stroke="none">${face}</g>
+    <circle cx="47" cy="26" r="13.5" fill="none"/>
+    <ellipse cx="35" cy="53.5" rx="7" ry="4" fill="${paw}"/>
+    <ellipse cx="47" cy="53.5" rx="7" ry="4" fill="${paw}"/>
+    ${line('M38 31L29 29M38 33.5L29 34.5M56 31L65 29M56 33.5L65 34.5', INK, 1.2)}
+    ${eye(42.5, 25, 3.1)}${eye(52.5, 25, 3.1)}
+    <path d="M45.8 30.3Q47.5 29.6 49.2 30.3Q48.3 32.7 47.5 32.9Q46.7 32.7 45.8 30.3Z" fill="#f28b9b" stroke-width="1.3"/>
+    ${line('M47.5 32.9Q46 35.6 43.6 34.7M47.5 32.9Q49 35.6 51.4 34.7', INK, 1.4)}
+    <ellipse cx="38" cy="30.5" rx="2.5" ry="1.5" fill="#ff9aa2" opacity=".6" stroke="none"/>
+    <ellipse cx="56.5" cy="30.5" rx="2.5" ry="1.5" fill="#ff9aa2" opacity=".6" stroke="none"/>
+  `)
+}
+
+function dog(id, { main, cream, paw = cream, ears, face = '', bodyMarks = '', tail = '', tongue = '' }) {
+  const body = 'M20 54Q15 36 30 28Q44 23 51 35Q57 46 53 54Z'
+  return inkGroup(`
+    <clipPath id="${id}-body"><path d="${body}"/></clipPath>
+    <clipPath id="${id}-head"><circle cx="47" cy="26" r="13.5"/></clipPath>
+    ${tail}
+    <path d="${body}" fill="${main}"/>
+    <g clip-path="url(#${id}-body)" stroke="none">${bodyMarks}</g>
+    <path d="${body}" fill="none"/>
+    ${ears}
+    <circle cx="47" cy="26" r="13.5" fill="${main}"/>
+    <g clip-path="url(#${id}-head)" stroke="none">${face}</g>
+    <circle cx="47" cy="26" r="13.5" fill="none"/>
+    <ellipse cx="35" cy="53.5" rx="7" ry="4" fill="${paw}"/>
+    <ellipse cx="47" cy="53.5" rx="7" ry="4" fill="${paw}"/>
+    <ellipse cx="53" cy="32.8" rx="9.5" ry="6.8" fill="${cream}" stroke-width="2"/>
+    ${eye(41.5, 24.3, 2.7)}${eye(51.5, 24.3, 3)}
+    <ellipse cx="59" cy="29.8" rx="3.3" ry="2.3" fill="#3a2a1e" stroke="none"/>
+    ${tongue}
+    ${line('M58 33.4Q55 36.8 51.5 35.3', INK, 1.5)}
+    <ellipse cx="38.5" cy="29.5" rx="2.4" ry="1.4" fill="#ff9aa2" opacity=".6" stroke="none"/>
+  `)
+}
+
+function redPanda() {
+  const tail = 'M27 47Q13 53 6 44Q1 34 10 29Q21 26 28 37Z'
+  const body = 'M21 54Q16 36 31 29Q45 25 51 36Q57 46 53 54Z'
+  return `<g transform="translate(5 0)" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
+    <clipPath id="redpanda-tail"><path d="${tail}"/></clipPath>
+    <clipPath id="redpanda-body"><path d="${body}"/></clipPath>
+    <clipPath id="redpanda-head"><circle cx="48" cy="26" r="13.5"/></clipPath>
+    <path d="${tail}" fill="#cb6d37"/>
+    <g clip-path="url(#redpanda-tail)" stroke="none">
+      <path d="M8 25q5 11 1 25l5 1q4-13-1-26Z" fill="#6b3d2a"/>
+      <path d="M17 24q5 12 1 27l5 2q4-14-1-28Z" fill="#6b3d2a"/>
+      <path d="M1 29Q6 27 10 28L8 52Q1 45 1 29Z" fill="#6b3d2a"/>
+    </g>
+    <path d="${tail}" fill="none"/>
+    <path d="${body}" fill="#cb6d37"/>
+    <g clip-path="url(#redpanda-body)" stroke="none">
+      <path d="M14 49Q31 43 58 48V60H14Z" fill="#5a3526"/>
+    </g>
+    <path d="${body}" fill="none"/>
+    <path d="M35 18Q31 5 41 9Q44 10 44 14Z" fill="#cb6d37" stroke-width="2"/>
+    <path d="M52 13Q59 5 61 13Q61 17 59 19Z" fill="#cb6d37" stroke-width="2"/>
+    <path d="M36.5 14Q35 8.5 40 10.5Z" fill="#fff2e0" stroke="none"/>
+    <path d="M54 12.5Q58 8.5 58.5 13.5Q57.5 15.5 56 16Z" fill="#fff2e0" stroke="none"/>
+    <circle cx="48" cy="26" r="13.5" fill="#cb6d37"/>
+    <g clip-path="url(#redpanda-head)" stroke="none">
+      <path d="M31 31Q38 26 47 29Q56 26 65 31V44H31Z" fill="#fff6e8"/>
+      ${dots('#fff6e8', [[41.5, 19.8, 3.6], [53.5, 19.4, 3.6]])}
+    </g>
+    <circle cx="48" cy="26" r="13.5" fill="none"/>
+    <ellipse cx="48" cy="33.2" rx="8.6" ry="6.2" fill="#fff6e8" stroke="none"/>
+    <path d="M44.4 27.5Q41.8 31 42.8 35.5M52.6 27.5Q55.2 31 54.2 35.5" fill="none" stroke="#8c4528" stroke-width="2.4"/>
+    ${eye(42.5, 25.2, 2.9)}${eye(52.5, 24.8, 3)}
+    <ellipse cx="48" cy="31" rx="3.1" ry="2.2" fill="#3a2a1e" stroke="none"/>
+    ${line('M48 33Q46.5 35.8 44 34.8M48 33Q49.5 35.8 52 34.8', INK, 1.5)}
+    <ellipse cx="47" cy="53.5" rx="6.5" ry="4" fill="#5a3526"/>
+    <ellipse cx="37" cy="53.5" rx="6.5" ry="4" fill="#5a3526"/>
+    <ellipse cx="37.5" cy="31.5" rx="2.5" ry="1.5" fill="#ff9aa2" opacity=".65" stroke="none"/>
+    <ellipse cx="57.5" cy="31.5" rx="2.5" ry="1.5" fill="#ff9aa2" opacity=".65" stroke="none"/>
+  </g>`
+}
+
+// ── Insects (top view) ──────────────────────────────────────────────
+function ladybug() {
+  return inkGroup(`
+    <path d="M34 19L29 12M46 19L51 12" fill="none" stroke-width="1.6"/>
+    <circle cx="29" cy="12" r="1.8" fill="${INK}" stroke="none"/><circle cx="51" cy="12" r="1.8" fill="${INK}" stroke="none"/>
+    <path d="M27 25Q22 29 21 35M53 25Q58 29 59 35M23 42L15 47M57 42L65 47M28 47L22 55M52 47L58 55" fill="none" stroke-width="2"/>
+    <circle cx="40" cy="20" r="6.5" fill="#2f2a28"/>
+    <ellipse cx="40" cy="35" rx="18" ry="16" fill="#e8533f"/>
+    <path d="M40 20V51" fill="none"/>
+    ${dots('#2f2a28', [[32, 30, 3.2], [48, 30, 3.2], [31, 40, 2.8], [49, 40, 2.8], [34, 23.5, 2], [46, 23.5, 2]])}
+    <ellipse cx="32" cy="27" rx="4" ry="2.2" fill="#ff8f7a" opacity=".8" stroke="none" transform="rotate(-28 32 27)"/>
+  `)
+}
+
+function bee() {
+  return inkGroup(`
+    <clipPath id="bee-body"><ellipse cx="40" cy="38" rx="11.5" ry="14"/></clipPath>
+    <path d="M37 23Q22 8 13 13Q7 19 20 26Q29 29 37 28Z" fill="#eaf5f7" opacity=".9"/>
+    <path d="M43 23Q58 8 67 13Q73 19 60 26Q51 29 43 28Z" fill="#eaf5f7" opacity=".9"/>
+    <path d="M37 28Q22 26 15 33Q16 39 30 37Q36 35 39 31Z" fill="#eaf5f7" opacity=".85"/>
+    <path d="M43 28Q58 26 65 33Q64 39 50 37Q44 35 41 31Z" fill="#eaf5f7" opacity=".85"/>
+    ${line('M35 24Q25 15 17 15M45 24Q55 15 63 15', '#a9c7cf', 1.2)}
+    <path d="M36 14Q32 8 29 7M44 14Q48 8 51 7" fill="none" stroke-width="1.6"/>
+    <circle cx="29" cy="7" r="1.8" fill="${INK}" stroke="none"/><circle cx="51" cy="7" r="1.8" fill="${INK}" stroke="none"/>
+    <path d="M29 27L20 24M28 33L19 36M31 44L24 50M51 27L60 24M52 33L61 36M49 44L56 50" fill="none" stroke-width="1.8"/>
+    <path d="M37 50L40 56L43 50Z" fill="#4a3a2c"/>
+    <ellipse cx="40" cy="38" rx="11.5" ry="14" fill="#ffd24a"/>
+    <g clip-path="url(#bee-body)" stroke="none">
+      <path d="M26 30H54V35H26ZM26 39H54V44H26Z" fill="#4a3a2c"/>
+    </g>
+    <ellipse cx="40" cy="38" rx="11.5" ry="14" fill="none"/>
+    <circle cx="40" cy="24" r="8" fill="#ffcf48"/>
+    <circle cx="40" cy="15.5" r="5.5" fill="#4a3a2c"/>
+    <circle cx="37.8" cy="14.5" r="1.3" fill="#fff" stroke="none"/><circle cx="42.2" cy="14.5" r="1.3" fill="#fff" stroke="none"/>
+  `)
+}
+
+function firefly() {
+  return inkGroup(`
+    <circle cx="40" cy="44" r="14" fill="#d7ff62" opacity=".32" stroke="none"/>
+    <path d="M37 11Q33 5 29 5M43 11Q47 5 51 5" fill="none" stroke-width="1.6"/>
+    <circle cx="29" cy="5" r="1.8" fill="#3a3a30" stroke="none"/><circle cx="51" cy="5" r="1.8" fill="#3a3a30" stroke="none"/>
+    <path d="M33 24Q25 31 22 39M47 24Q55 31 58 39M34 33Q26 41 25 49M46 33Q54 41 55 49" fill="none" stroke-width="1.8"/>
+    <ellipse cx="40" cy="44.5" rx="10" ry="10.5" fill="#d9ff5e"/>
+    <ellipse cx="40" cy="34" rx="9.5" ry="13" fill="#4a4a3d"/>
+    ${line('M40 23V45M35.5 26Q36.5 34 35.5 43M44.5 26Q43.5 34 44.5 43', '#33342a', 1.4)}
+    <circle cx="40" cy="23" r="7" fill="#c96b3a"/>
+    <circle cx="40" cy="15" r="5.5" fill="#3d3d33"/>
+    <circle cx="37.8" cy="14" r="1.3" fill="#fff" stroke="none"/><circle cx="42.2" cy="14" r="1.3" fill="#fff" stroke="none"/>
+  `)
+}
+
+function dragonfly() {
+  return inkGroup(`
+    <path d="M38 20Q22 8 7 12Q5 17 38 23Z" fill="#dcf4fa" opacity=".92"/>
+    <path d="M42 20Q58 8 73 12Q75 17 42 23Z" fill="#dcf4fa" opacity=".92"/>
+    <path d="M38 24Q21 28 11 37Q15 41 38 28Z" fill="#dcf4fa" opacity=".9"/>
+    <path d="M42 24Q59 28 69 37Q65 41 42 28Z" fill="#dcf4fa" opacity=".9"/>
+    ${line('M36 21L12 14M44 21L68 14M36 26L18 35M44 26L62 35', '#9fc5cf', 1.2)}
+    <path d="M38.5 26L38 52Q40 58 42 52L41.5 26Z" fill="#4d9fb2"/>
+    ${line('M38.4 34h3.2M38.3 40h3.4M38.2 46h3.6', '#33788a', 1.4)}
+    <ellipse cx="40" cy="23" rx="6" ry="8.5" fill="#59b6c9"/>
+    <path d="M38 9L36 5M42 9L44 5" fill="none" stroke-width="1.5"/>
+    <circle cx="36" cy="13" r="5.2" fill="#7fd0e8"/>
+    <circle cx="44" cy="13" r="5.2" fill="#7fd0e8"/>
+    <circle cx="36.6" cy="13" r="2.4" fill="#35464e" stroke="none"/>
+    <circle cx="43.4" cy="13" r="2.4" fill="#35464e" stroke="none"/>
+    <circle cx="35.8" cy="12.2" r="0.8" fill="#fff" stroke="none"/>
+    <circle cx="42.6" cy="12.2" r="0.8" fill="#fff" stroke="none"/>
+  `)
+}
+
+function beetle() {
+  return inkGroup(`
+    <path d="M36 15Q33 8 31 4Q37 4 40 9Q43 4 49 4Q47 8 44 15Z" fill="#4f3726"/>
+    <path d="M34 23Q27 29 22 38M34 31Q25 37 21 47M35 39Q27 46 25 54M46 23Q53 29 58 38M46 31Q55 37 59 47M45 39Q53 46 55 54" fill="none" stroke-width="2.2"/>
+    <path d="M32 27Q25 30 20 34M48 27Q55 30 60 34" fill="none" stroke-width="2.2"/>
+    <ellipse cx="40" cy="40" rx="14.5" ry="15" fill="#6b4a33"/>
+    <path d="M40 25V55" fill="none" stroke="#3e2c1e" stroke-width="1.8"/>
+    <ellipse cx="40" cy="27" rx="11.5" ry="8" fill="#5a3d2b"/>
+    <path d="M28.5 31Q40 37 51.5 31" fill="none" stroke="#3e2c1e" stroke-width="1.6"/>
+    <ellipse cx="40" cy="17.5" rx="6.5" ry="5" fill="#4f3726"/>
+    <ellipse cx="34" cy="35" rx="4.5" ry="3" fill="#8a6448" opacity=".55" stroke="none" transform="rotate(-20 34 35)"/>
+    <circle cx="36.5" cy="17" r="1.3" fill="#fff" stroke="none"/><circle cx="43.5" cy="17" r="1.3" fill="#fff" stroke="none"/>
+  `)
+}
+
 export const stickers = {
   鲫鱼: fish('crucian', {
     body: 'M20 30Q25 13 45 13Q63 14 69 30Q63 46 45 47Q25 47 20 30Z',
@@ -225,4 +444,254 @@ export const stickers = {
       dots('#7fd0f0', [[22, 43, 2.2]]),
     INK,
   ),
+  泥鳅: fish('loach', {
+    body: 'M11 31Q24 21 44 21Q64 23 74 30Q64 38 44 39Q24 39 11 31Z',
+    fill: '#9b8a55',
+    belly: '<path d="M8 33Q42 37 78 32V44H8Z" fill="#e6d9ad"/>',
+    fins:
+      fin('M14 31L5 19Q10 31 5 43Z', '#857544') +
+      fin('M40 22Q47 13 56 23Z', '#857544') +
+      fin('M39 38Q39 45 48 39.5Z', '#857544') +
+      fin('M29 38Q28 44 36 39.5Z', '#857544'),
+    marks:
+      line('M20 28.5Q44 25.5 66 27.5', '#6f6238', 2.4) +
+      dots('#6f6238', [[27, 32, 1.2], [36, 30.5, 1.1], [45, 31, 1.2], [54, 30.5, 1.1]]) +
+      line('M30 34.5q2 1.5 4 0M38 34.7q2 1.5 4 0M46 34.4q2 1.5 4 0M54 33.8q2 1.5 4 0', '#c2b585', 1.2),
+    gill: 'M61 25Q59 30 61 35',
+    eye: [67, 27.5, 3],
+    mouth: 'M73 30.5Q70.5 32.5 68.5 31.5',
+    extra:
+      fin('M55 33Q50 35.5 52 40Q57 38.5 58 33.5Z', '#857544', 'stroke-width="1.8"') +
+      line('M72 31.5Q76 33 77.5 36M70 32.5Q73 35.5 73 39M72 29.5Q75.5 28 77 25.5', INK, 1.7),
+  }),
+  草鱼: fish('grasscarp', {
+    body: 'M14 30Q28 16 52 17Q69 19 75 29Q69 40 52 41Q28 42 14 30Z',
+    fill: '#93a75e',
+    belly: '<path d="M12 34Q47 39 76 33V52H12Z" fill="#edf0cc"/>',
+    fins:
+      fin('M16 30L3 18Q9 30 3 43Z', '#738848') +
+      fin('M33 19Q42 7 55 18Z', '#738848') +
+      fin('M41 40Q39 48 48 44Z', '#738848') +
+      fin('M29 39Q27 46 35 43Z', '#738848'),
+    marks: scales('#6f8446', 'M30 24q5 3.5 0 7M38 23q5 3.5 0 7M46 23q5 3.5 0 7M54 24q5 3.5 0 7M33 30q5 3.5 0 7M41 29q5 3.5 0 7M49 29q5 3.5 0 7M57 30q5 3.5 0 7M37 35q5 3 0 6M45 35q5 3 0 6M53 35q5 3 0 6'),
+    gill: 'M61 22Q58 30 61 37',
+    eye: [66, 25.5, 3.2],
+    mouth: 'M74.3 30Q71.5 32.5 69 31.5',
+    extra: fin('M55 34Q49 37 51 43Q57 41 58 35Z', '#738848', 'stroke-width="1.8"'),
+  }),
+  鲶鱼: fish('catfish', {
+    body: 'M12 31Q22 24 42 25Q56 25 63 20Q72 20 74 31Q72 41 62 40Q54 37 42 36Q22 37 12 31Z',
+    fill: '#6f6359',
+    belly: '<path d="M10 33Q42 37 76 33V44H10Z" fill="#c0b4a3"/>',
+    fins:
+      fin('M14 31L4 21Q9 31 4 41Q9 42 14 31Z', '#5b5048') +
+      fin('M32 26Q35 13 47 29Z', '#5b5048') +
+      fin('M28 36Q28 46 40 40Z', '#5b5048') +
+      fin('M24 34Q22 41 30 38Z', '#5b5048'),
+    marks:
+      dots('#544940', [[24, 29, 2.2], [33, 31, 2.6], [42, 29, 2.4], [50, 32, 2.2], [60, 27, 2.6], [68, 25, 2.2], [64, 36, 2.4], [36, 34, 1.8]]) +
+      dots('#8d8071', [[28, 27, 1.4], [45, 33, 1.3], [56, 31, 1.5], [40, 27, 1.2]]),
+    gill: 'M59 24Q56 31 59 37',
+    eye: [66, 27.2, 2.8],
+    mouth: 'M73.4 31.8Q66 35.8 57 32.5',
+    extra:
+      fin('M52 34Q46 38 48 43Q54 41 55 35Z', '#5b5048', 'stroke-width="1.8"') +
+      line('M71 34Q76 37 77.5 42M67 35Q70 40 69 45M71 24Q76 22 77.5 18M68 23.5Q72 20 73 15.5', INK, 1.7),
+  }),
+  鳜鱼: fish('mandarin', {
+    body: 'M17 31Q19 13 42 11Q62 11 70 24Q74 32 67 40Q56 49 40 48Q23 47 17 31Z',
+    fill: '#d3a94b',
+    belly: '<path d="M15 38Q44 44 73 36V54H15Z" fill="#f7e3a4"/>',
+    fins:
+      fin('M19 31L6 17Q12 31 6 45Z', '#b98a35') +
+      fin('M27 15L28.5 6L32 11.5L35 4L38 10L42 3.5L45 9.5L49 4.5L52 10.5L56 7.5L60 15Z', '#a8782c') +
+      fin('M40 47Q38 54 48 50Z', '#b98a35') +
+      fin('M27 43Q24 50 34 47Z', '#b98a35'),
+    marks:
+      '<path d="M24 22Q31 18 37 22Q36 28 29 29Q23 27 24 22Z" fill="#7c5a2b"/>' +
+      '<path d="M40 17Q48 15 53 20Q51 26 44 26Q39 23 40 17Z" fill="#7c5a2b"/>' +
+      '<path d="M30 34Q37 30 43 34Q42 40 35 41Q29 39 30 34Z" fill="#7c5a2b"/>' +
+      '<path d="M46 32Q53 29 58 33Q57 38 50 39Q45 36 46 32Z" fill="#7c5a2b"/>' +
+      '<path d="M20 30Q24 27 27 30Q25 35 21 35Z" fill="#7c5a2b"/>' +
+      '<path d="M58 11Q65 20 63 36L67 35Q70 22 63 10Z" fill="#4f3b22"/>' +
+      dots('#f2d68a', [[33, 26, 1], [45, 29, 1], [50, 24, 1], [38, 37, 1], [55, 37, 1], [26, 38, 1]]),
+    gill: 'M55 23Q52 32 55 40',
+    eye: [62.5, 25.5, 3.4],
+    mouth: 'M71.6 32.5Q66.5 36 60 33',
+    extra: fin('M51 37Q43 41 45 48Q54 46 56 38Z', '#c1953f', 'stroke-width="1.8"'),
+  }),
+  鲭鱼: fish('scomber', {
+    body: 'M10 30Q28 21 52 22Q70 24 76 30Q70 36 52 38Q28 39 10 30Z',
+    fill: '#5f9fb5',
+    belly: '<path d="M8 32Q44 34.5 78 31.5V46H8Z" fill="#eef4f5"/>',
+    fins:
+      fin('M13 30Q5 19 4 21Q10 30 4 40Q5 42 13 30Z', '#3f7c93') +
+      fin('M26 24L30 14L35 22.5L39 13.5L43 22L47 15L50 23Z', '#3f7c93') +
+      fin('M52 23L58 15L62 25Z', '#3f7c93') +
+      fin('M40 38Q39 44 46 41Z', '#3f7c93') +
+      fin('M29 37Q27 43 34 40.5Z', '#3f7c93'),
+    marks:
+      line('M22 27.5q4-2.4 8 0t8 0t8 0t8 0t8 0', '#2c5a70', 2.2) +
+      line('M27 30.5q4-2.2 8 0t8 0t8 0t8 0', '#2c5a70', 2.2) +
+      line('M36 25q4-2 8 0t8 0t8 0', '#3d7187', 1.8),
+    gill: 'M63 25Q61 30.5 63 35.5',
+    eye: [68.5, 27.8, 3],
+    mouth: 'M75.4 31Q71 32.8 68 32',
+    extra:
+      fin('M57 32Q52 35 54 39Q58.5 37.5 59.5 33Z', '#3f7c93', 'stroke-width="1.8"') +
+      fin('M52 22.8L54 18.5L56.5 23.3Z', '#ffd24a', 'stroke-width="1.4"') +
+      fin('M58 23.6L60 19.5L62.5 24.5Z', '#ffd24a', 'stroke-width="1.4"') +
+      fin('M64 25.2L66 21.5L68.2 26.6Z', '#ffd24a', 'stroke-width="1.4"') +
+      fin('M52 37.4L53.5 41.5L56.5 37.6Z', '#ffd24a', 'stroke-width="1.4"') +
+      fin('M58 36.6L59.5 40.6L62.5 36.2Z', '#ffd24a', 'stroke-width="1.4"') +
+      fin('M64 35.4L65.5 39L68 34.6Z', '#ffd24a', 'stroke-width="1.4"'),
+  }),
+  河豚: fish('puffer', {
+    body: 'M43 10Q61 10 64 30Q61 50 43 50Q24 50 22 30Q25 10 43 10Z',
+    fill: '#d9b65c',
+    belly: '<path d="M20 36Q43 43 66 36V54H20Z" fill="#fff6dd"/>',
+    fins:
+      fin('M24 30L10 19Q15 30 10 42Z', '#c49b45') +
+      fin('M34 12L33 6L37 11Z', '#c9a24c') +
+      fin('M43 10.5L43 4.5L47 10.5Z', '#c9a24c') +
+      fin('M51 11.5L53 5.5L55 12.5Z', '#c9a24c') +
+      fin('M23 22L18 17L26 18Z', '#c9a24c') +
+      fin('M22 38L17 43L25 42Z', '#c9a24c') +
+      fin('M34 48.5L33 54.5L38 49.5Z', '#c9a24c') +
+      fin('M43 49.5L43 55.5L47 49.5Z', '#c9a24c') +
+      fin('M51 48.5L53 54L55 47.5Z', '#c9a24c') +
+      fin('M60 20L66 15L62 24Z', '#c9a24c') +
+      fin('M61 40L66 45L59 43Z', '#c9a24c'),
+    marks:
+      dots('#a87f3c', [[33, 20, 2], [40, 16, 1.6], [48, 18, 2.2], [55, 23, 1.8], [30, 27, 1.8], [56, 30, 1.8], [34, 33, 1.6], [47, 25, 1.4], [40, 22, 1.2]]) +
+      dots('#f4e3ad', [[37, 19, 1.3], [52, 19, 1.2], [28, 34, 1.2], [45, 29, 1.2], [59, 26, 1.1]]),
+    gill: '',
+    eye: [56.5, 25, 3.8],
+    mouth: 'M65 34Q62 37 58.5 35',
+    extra: fin('M51 35Q45 37 46 42Q52 41 54 36Z', '#c49b45', 'stroke-width="1.8"') +
+      line('M64.5 31.5q1.6 1.2 0 2.4', INK, 1.6),
+  }),
+  石斑鱼: fish('grouper', {
+    body: 'M15 31Q20 15 42 14Q62 14 71 24Q76 31 70 39Q60 47 42 47Q22 46 15 31Z',
+    fill: '#b56a52',
+    belly: '<path d="M13 36Q44 42 74 34V52H13Z" fill="#eac0a8"/>',
+    fins:
+      fin('M17 31L4 18Q10 31 4 45Z', '#96513f') +
+      fin('M25 19L27 10L31 16L34 8L38 15L42 7.5L46 14.5L50 8L54 14.5L57 10L60 17Z', '#96513f') +
+      fin('M40 46Q38 54 48 49.5Z', '#a65c48') +
+      fin('M27 44Q24 51 34 47.5Z', '#a65c48'),
+    marks:
+      dots('#7c4033', [[26, 24, 2.2], [33, 19, 2], [41, 18.5, 2.4], [49, 19, 2], [57, 21, 2.2], [30, 32, 2.2], [39, 28, 2.6], [47, 27, 2.2], [55, 27, 2.4], [63, 25, 1.8], [35, 40, 2.2], [44, 37, 2.4], [52, 36, 2], [58, 42, 2.2], [48, 43, 1.8]]) +
+      dots('#e3a58c', [[33, 24, 1.2], [45, 22, 1.3], [52, 32, 1.2], [27, 38, 1.2], [61, 34, 1.2]]),
+    gill: 'M60 22Q57 31 60 39',
+    eye: [65.5, 25.3, 3.4],
+    mouth: 'M72.4 33.5Q64 39 54 34.5',
+    extra:
+      line('M65 36.2Q59 38.5 54 35.8', INK, 1.5) +
+      fin('M53 34Q44 37 46 45Q55 43 57 35Z', '#a65c48', 'stroke-width="1.8"'),
+  }),
+  金枪鱼: fish('tuna', {
+    body: 'M12 30Q28 14 56 15Q72 17 77 30Q72 43 56 45Q28 46 12 30Z',
+    fill: '#3f5f8f',
+    belly: '<path d="M10 32Q46 33.5 78 31V49H10Z" fill="#dfe8ee"/>',
+    fins:
+      fin('M15 30Q5 13 3 15Q9 30 3 45Q5 47 15 30Z', '#2c446c') +
+      fin('M33 17Q43 5 52 16Z', '#2c446c') +
+      fin('M56 16.5L64 13L66 21Z', '#2c446c') +
+      fin('M41 43.5Q39 51 49 46Z', '#2c446c') +
+      fin('M29 42Q27 49 36 45Z', '#2c446c'),
+    marks:
+      line('M14 29.5Q45 25 74 26.5', '#ffd24a', 2.2) +
+      line('M18 30.5l3-.4M25 29.9l3-.3M32 29.2l3-.2M39 28.6l3-.1M46 28.1h3M53 27.8l3 .1', '#c9a13a', 1.2) +
+      '<path d="M18 15Q40 12 60 25Q40 20 18 22Z" fill="#2c446c" opacity=".35"/>',
+    gill: 'M65 21Q62 30 65 38',
+    eye: [69.5, 26.5, 3.2],
+    mouth: 'M76.4 30.8Q72.5 33.2 68.8 32.2',
+    extra:
+      fin('M50 34Q43 40 46 46Q55 43 57 35Z', '#314d7a', 'stroke-width="1.8"') +
+      fin('M58.5 16.4L60.8 12.2L63.2 18Z', '#ffd24a', 'stroke-width="1.4"') +
+      fin('M64.5 18.4L67 14.5L69 20.4Z', '#ffd24a', 'stroke-width="1.4"') +
+      fin('M58 43.5L60 47.8L62.5 42.5Z', '#ffd24a', 'stroke-width="1.4"') +
+      fin('M64 41.5L66 45.5L68.5 39.8Z', '#ffd24a', 'stroke-width="1.4"'),
+  }),
+  凤蝶: butterfly(
+    fin('M39 28Q35 7 19 5Q6 7 7 18Q12 30 39 32Z', '#ffdc4a', 'stroke="#2b2a26" stroke-width="4.6"') +
+      fin('M37 27Q33 12 20 10Q11 12 12 20Q17 27 37 29Z', '#ffe978', 'stroke="none"') +
+      line('M34 27Q26 17 16 13M34 28Q23 24 12 24', '#e0a62c', 1.4) +
+      dots('#2b2a26', [[14, 13.5, 1.5], [10.5, 19, 1.3]]) +
+      fin('M39 31Q17 30 13 39Q12 47 19 50Q20 56 13 59Q23 59 25 52Q34 51 39 35Z', '#ffdc4a', 'stroke="#2b2a26" stroke-width="4.6"') +
+      fin('M35 34Q21 34 18 40Q17 45 21 47Q33 46 35 36Z', '#ffe978', 'stroke="none"') +
+      dots('#8fd0f0', [[20, 43.5, 1.8]]) +
+      dots('#ff9a3d', [[24.5, 46, 1.5]]) +
+      line('M35 35Q25 36 20 42', '#e0a62c', 1.3),
+    '#2b2a26',
+  ),
+  白粉蝶: butterfly(
+    fin('M39 28Q35 7 20 6Q8 8 9 19Q14 30 39 31Z', '#fffdf6') +
+      fin('M9 19Q8 9 19 6Q24 6 27 8Q17 10 13 21Z', '#b9c1c9', 'stroke="none"') +
+      line('M34 26Q27 16 17 12', '#dfe3e7', 1.8) +
+      dots('#3a3632', [[23, 18.5, 2.2], [15.5, 12, 1.3]]) +
+      fin('M39 31Q17 30 13 39Q12 47 19 50Q20 55 17 59Q26 57 27 51Q35 50 39 35Z', '#fffdf6') +
+      fin('M13 39Q12 47 19 50Q20 54 18 56Q15 52 14 46Z', '#c7cdd4', 'stroke="none"') +
+      dots('#3a3632', [[25, 42.5, 2]]),
+    '#3f3a36',
+  ),
+  瓢虫: ladybug(),
+  蜜蜂: bee(),
+  萤火虫: firefly(),
+  蜻蜓: dragonfly(),
+  独角仙: beetle(),
+  白兔: rabbit({ fur: '#fbf8f1', shade: '#e8e1d4', inner: '#ffc2c8' }),
+  灰兔: rabbit({ fur: '#b9bdc5', shade: '#989da8', inner: '#ffc2c8' }),
+  小蓝鸟: bird('bird-blue', { main: '#6fb2e8', dark: '#4b8cc9', belly: '#fff1d2' }),
+  小黄鸟: bird('bird-yellow', { main: '#ffd64f', dark: '#e8a93a', belly: '#fff3d4' }),
+  小红鸟: bird('bird-red', { main: '#ef6a5b', dark: '#c94a42', belly: '#ffe9cf' }),
+  橘猫: cat('cat-orange', {
+    main: '#f2a55a',
+    belly: '<path d="M28 58V39Q42 38 54 44V58Z" fill="#fff0d8"/>',
+    paw: '#fff0d8',
+    stripes:
+      line('M15 36q7 0 11 2M14 42q7 0 12 2M15 48q7 0 11 2', '#c97a32', 2.6) +
+      line('M43 12V20M48 11V19M53 12V19', '#c97a32', 2.4) +
+      line('M34 28l6 1M34 32l5 1M61 28l-6 1M61 32l-5 1', '#c97a32', 2.2),
+    face: '<ellipse cx="47" cy="34" rx="8.5" ry="5.8" fill="#fff0d8"/>',
+  }),
+  奶牛猫: cat('cat-tuxedo', {
+    main: '#3e3a3c',
+    belly: '<path d="M31 58V36Q46 34 55 43V58Z" fill="#fffaf0"/>',
+    paw: '#fffaf0',
+    face:
+      '<path d="M33 31Q39 26 47 29Q55 26 61 31V44H33Z" fill="#fffaf0"/>' +
+      '<path d="M45 12Q48 12 49.5 22Q47 25 44.5 22Z" fill="#fffaf0"/>',
+  }),
+  柴犬: dog('shiba', {
+    main: '#e9a04c',
+    cream: '#fff2dc',
+    ears:
+      '<path d="M34 18L33 4L45 12Z" fill="#e9a04c" stroke-width="2"/>' +
+      '<path d="M49 12L59 4L60 18Z" fill="#e9a04c" stroke-width="2"/>' +
+      '<path d="M35.5 15L35 8L41.5 12.5Z" fill="#ffd9a8" stroke="none"/>' +
+      '<path d="M52 12.5L58 8L58.5 16Z" fill="#ffd9a8" stroke="none"/>',
+    face:
+      '<path d="M29 30Q38 25 47 28Q56 25 65 30V44H29Z" fill="#fff2dc"/>' +
+      dots('#fff2dc', [[41.5, 19.5, 1.6], [51.5, 19.2, 1.6]]),
+    bodyMarks: '<path d="M26 58V37Q39 37 51 44V58Z" fill="#fff2dc"/>',
+    tail:
+      line('M24 43Q8 43 8 32Q8 21 18 21Q27 21 26 30Q25 36 18 35Q14 34 15 29', INK, 8.6) +
+      line('M24 43Q8 43 8 32Q8 21 18 21Q27 21 26 30Q25 36 18 35Q14 34 15 29', '#e9a04c', 4.2),
+  }),
+  小白狗: dog('whitedog', {
+    main: '#fbf7ef',
+    cream: '#fffdf7',
+    ear: '',
+    ears:
+      '<path d="M36 14Q25 10 26 24Q31 30 39 21Z" fill="#efe6d6" stroke-width="2"/>' +
+      '<path d="M56 14Q67 11 65 25Q60 30 53 21Z" fill="#efe6d6" stroke-width="2"/>' +
+      '<path d="M35 16Q30 14 29.5 22Q32 25 36 20Z" fill="#ffb3bd" stroke="none"/>' +
+      '<path d="M56 16Q62 14 62 22Q59 25 55 20Z" fill="#ffb3bd" stroke="none"/>',
+    bodyMarks: '<path d="M17 46Q24 32 39 31Q35 43 31 56H20Z" fill="#ece3d4"/>',
+    tongue: '<path d="M54 36.5Q55.2 41 52.4 41.2Q50.4 40 51.4 36.4Z" fill="#ff9aa2" stroke-width="1.4"/>',
+    tail: '<path d="M20 48Q10 45 8 36Q10 32 14 36Q14 42 23 41Z" fill="#fbf7ef"/>',
+  }),
+  小熊猫: redPanda(),
 }

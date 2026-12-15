@@ -37,14 +37,16 @@ import {
   Move,
   Backpack,
   Camera,
+  Frame,
 } from 'lucide-vue-next'
-import { tools, plants, rooms, houseStyles, furniture, themes, floors, names, size } from '../game/catalog.js'
+import { tools, plants, rooms, houseStyles, furniture, themes, floors, names, size, showcase, accepts } from '../game/catalog.js'
 import { DAYS_PER_SEASON } from '../game/clock.js'
 import { levelAt } from '../game/landform.js'
 import { entry } from '../game/world.js'
 import MapView from './Map.vue'
 import Icon from './Icon.vue'
 import Journal from './Journal.vue'
+import { stickers } from './stickers.js'
 import { housingCosts } from '../game/journal.js'
 const { game } = defineProps({ game: Object })
 const { s, ui } = game
@@ -70,6 +72,7 @@ const tabs = {
   园林: Landmark,
   墙体: BrickWall,
   家具: Armchair,
+  陈列: Frame,
   移动: Move,
   拆除: Trash2,
 }
@@ -80,7 +83,9 @@ const titles = {
   home: '我的房屋',
   map: '小岛地图',
   help: '游玩指南',
+  display: '鱼虫陈列',
 }
+const takes = { bowl: '鱼', frame: '鱼或昆虫', vivarium: '昆虫' }
 const expansion = computed(() => {
   void ui.revision
   return housingCosts[s.house.level]
@@ -92,7 +97,23 @@ const icon = {
   map: MapIcon,
   settings: Settings,
   help: BookOpen,
+  display: Frame,
 }
+// The showcase being managed, with what is in it and what else the bag could add.
+const shown = computed(() => {
+  void ui.revision
+  const o = game.displayItem()
+  if (!o) return null
+  const list = (o.show || []).map((entry) => ({ ...entry }))
+  return {
+    id: o.id,
+    list,
+    size: showcase[o.id].size,
+    full: list.length >= showcase[o.id].size,
+    takes: takes[o.id],
+    options: Object.keys(s.bag).filter((name) => accepts(o.id, name)),
+  }
+})
 const choices = computed(() => game.choices())
 const house = computed(() => {
   void ui.revision
@@ -372,6 +393,37 @@ const canFull = !!document.fullscreenEnabled
             </button>
           </div>
         </template>
+        <template v-else-if="ui.panel === 'display'">
+          <div v-if="shown" class="showcase">
+            <p class="explain">
+              {{ names[shown.id] }} · 已放 {{ shown.list.length }} / {{ shown.size
+              }}<template v-if="shown.full"> · 已经放满了</template>
+            </p>
+            <div v-if="shown.list.length" class="harvest shown">
+              <div v-for="(item, i) in shown.list" :key="i">
+                <svg viewBox="0 0 80 60" aria-hidden="true" v-html="stickers[item.name]"></svg>
+                <span><b>{{ item.name }}</b><small>{{ item.size }} cm</small></span>
+                <button class="pill" @click="game.displayTake(i)">取出</button>
+              </div>
+            </div>
+            <div v-else class="empty">
+              <h3>还空着</h3>
+              <p>把背包里的{{ shown.takes }}放进来，场景里就能看到它们</p>
+            </div>
+            <div v-if="shown.options.length" class="put">
+              <button
+                v-for="name in shown.options"
+                :key="name"
+                class="pill"
+                :disabled="shown.full"
+                @click="game.displayAdd(name)"
+              >
+                放入 {{ name }} × {{ s.bag[name] }}
+              </button>
+            </div>
+            <p v-else class="explain">背包里暂时没有可以放进去的{{ shown.takes }}</p>
+          </div>
+        </template>
         <template v-else-if="ui.panel === 'home'">
           <div class="house-card">
             <img :src="facadeImage(selectedStyle)" alt="" />
@@ -504,6 +556,16 @@ const canFull = !!document.fullscreenEnabled
               按 J
               或查看信箱，领取目标奖励、查图鉴、出货和手作。地图的金星每天刷新，带铲子挖开裂缝。黑土上种植长得更快。咬钩后
               0.8 秒内收竿更容易遇上稀有大鱼。
+            </p>
+            <h3>小动物与陈列</h3>
+            <p>
+              岛上住着兔子、小鸟、猫、狗和小熊猫。空手点击它们会轻手轻脚地走过去，靠近后按 E
+              抚摸，喂它们爱吃的东西更亲近。跑着靠近会把胆小的动物吓跑。集满 3
+              颗心就是朋友，它会送你一份礼物；手账的「伙伴」页可以查看。
+            </p>
+            <p>
+              钓到的鱼和捉到的昆虫可以摆进「建造 →
+              陈列」里的生态鱼缸、标本相框和生态箱。空手点击陈列架就能放入或取出，场景里能看到它们游动、停歇。拆除前需要先把里面的鱼虫取出来。
             </p>
             <h3>地势与跳跃</h3>
             <p>

@@ -270,9 +270,91 @@ export const names = {
   house: '我的家',
   hole: '土坑',
 }
-export const fish = ['鲫鱼', '鲤鱼', '金鱼', '黑鲈', '彩虹鳟', '锦鲤']
-export const seaFish = ['海鲈鱼', '小丑鱼', '比目鱼', '竹荚鱼', '红鲷鱼']
-export const bugs = ['柠檬蝶', '蓝闪蝶', '桃红蝶']
+// Every catchable species: typical length in cm, price, rarity, and for
+// insects where it appears and when. Fish keep their old pool order so a rare
+// catch still starts with the original rarest fish of each water.
+const faunaList = [
+  ['鲫鱼', 'fish', 20, 28],
+  ['鲤鱼', 'fish', 42, 35],
+  ['金鱼', 'fish', 11, 60],
+  ['黑鲈', 'fish', 46, 42],
+  ['彩虹鳟', 'fish', 54, 66],
+  ['泥鳅', 'fish', 9, 24],
+  ['草鱼', 'fish', 58, 38],
+  ['鲶鱼', 'fish', 50, 52],
+  ['锦鲤', 'fish', 72, 115, true],
+  ['鳜鱼', 'fish', 38, 96, true],
+  ['海鲈鱼', 'sea', 61, 34],
+  ['小丑鱼', 'sea', 10, 53],
+  ['比目鱼', 'sea', 49, 45],
+  ['竹荚鱼', 'sea', 25, 37],
+  ['鲭鱼', 'sea', 30, 32],
+  ['河豚', 'sea', 18, 74],
+  ['红鲷鱼', 'sea', 60, 89, true],
+  ['石斑鱼', 'sea', 70, 120, true],
+  ['金枪鱼', 'sea', 110, 150, true],
+  ['柠檬蝶', 'butterfly', 5, 22, false, 'flower', 'day'],
+  ['蓝闪蝶', 'butterfly', 12, 35, false, 'flower', 'day'],
+  ['桃红蝶', 'butterfly', 7, 30, false, 'flower', 'day'],
+  ['凤蝶', 'butterfly', 9.5, 48, false, 'flower', 'day'],
+  ['白粉蝶', 'butterfly', 6, 26, false, 'flower', 'day'],
+  ['瓢虫', 'insect', 0.8, 18, false, 'bush', 'day'],
+  ['蜜蜂', 'insect', 1.6, 20, false, 'flower', 'day'],
+  ['萤火虫', 'insect', 1.2, 40, false, 'water', 'night'],
+  ['蜻蜓', 'insect', 7.5, 34, false, 'water', 'day'],
+  ['独角仙', 'insect', 5.2, 62, false, 'tree', 'any'],
+]
+export const fauna = Object.fromEntries(
+  faunaList.map(([name, group, size, price, rare = false, spot = '', time = 'any']) => [
+    name,
+    { name, group, size, price, rare, spot, time },
+  ]),
+)
+const inGroup = (...groups) => faunaList.filter((f) => groups.includes(f[1])).map((f) => f[0])
+export const fish = inGroup('fish')
+export const seaFish = inGroup('sea')
+export const butterflies = inGroup('butterfly')
+export const beetles = inGroup('insect')
+export const bugs = [...butterflies, ...beetles]
+export const species = [...fish, ...seaFish, ...bugs]
+export const isFish = (name) => !!fauna[name] && (fauna[name].group === 'fish' || fauna[name].group === 'sea')
+export const isBug = (name) => !!fauna[name] && (fauna[name].group === 'butterfly' || fauna[name].group === 'insect')
+
+// Placeable showcases for caught fish and insects. `takes` limits what fits.
+export const displays = { bowl: '生态鱼缸', frame: '标本相框', vivarium: '生态箱' }
+export const showcase = {
+  bowl: { size: 6, takes: 'fish' },
+  frame: { size: 4, takes: 'any' },
+  vivarium: { size: 4, takes: 'bug' },
+}
+export const isDisplay = (o) => !!o && Object.hasOwn(displays, o.id)
+export const accepts = (id, name) => {
+  const takes = showcase[id]?.takes
+  return takes === 'any' ? !!fauna[name] : takes === 'fish' ? isFish(name) : takes === 'bug' && isBug(name)
+}
+Object.assign(names, displays)
+
+// Small animals that roam the island. Shy ones run from a running player;
+// friendly ones come over. `friend` is how long they follow after a greeting.
+export const animalKinds = {
+  rabbit: { label: '兔子', speed: 2.5, shy: true, food: ['胡萝卜', '苹果'], gift: '胡萝卜', friend: 8 },
+  bird: { label: '小鸟', speed: 2.1, shy: true, food: ['小麦', '苹果'], gift: '星砂', friend: 6 },
+  cat: { label: '猫', speed: 1.9, shy: false, food: [], fish: true, gift: '珍珠', friend: 15 },
+  dog: { label: '狗', speed: 2.7, shy: false, food: ['苹果', '蜜桃', '柑橘'], gift: '木材', friend: 30 },
+  redpanda: { label: '小熊猫', speed: 1.7, shy: false, food: ['苹果', '蜜桃'], gift: '琥珀', friend: 12 },
+}
+export const animalRoster = [
+  { id: 'rabbit-white', kind: 'rabbit', name: '白兔', look: 'white', home: [14, 30] },
+  { id: 'rabbit-grey', kind: 'rabbit', name: '灰兔', look: 'grey', home: [36, 22] },
+  { id: 'bird-blue', kind: 'bird', name: '小蓝鸟', look: 'blue', home: [24, 18] },
+  { id: 'bird-yellow', kind: 'bird', name: '小黄鸟', look: 'yellow', home: [30, 20] },
+  { id: 'bird-red', kind: 'bird', name: '小红鸟', look: 'red', home: [14, 22] },
+  { id: 'cat-orange', kind: 'cat', name: '橘猫', look: 'orange', home: [22, 28] },
+  { id: 'cat-tuxedo', kind: 'cat', name: '奶牛猫', look: 'tuxedo', home: [17, 30] },
+  { id: 'dog-shiba', kind: 'dog', name: '柴犬', look: 'shiba', home: [19, 25] },
+  { id: 'dog-white', kind: 'dog', name: '小白狗', look: 'white', home: [26, 27] },
+  { id: 'redpanda', kind: 'redpanda', name: '小熊猫', look: 'red', home: [34, 31] },
+]
 export const small = [
   'daisy',
   'tulip',
@@ -299,6 +381,7 @@ export const isTree = (o) => !!o && trees.includes(o.id)
 export const isPlant = (o) => !!o && Object.hasOwn(plants, o.id)
 export const isWall = (o) => !!o && Object.hasOwn(walls, o.id)
 export const largeItems = {
+  bowl: [2, 1],
   pavilion: [2, 2],
   moonGate: [2, 1],
   gardenWall: [2, 1],

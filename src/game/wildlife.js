@@ -1,0 +1,256 @@
+// Insects and small animals that live outdoors. Pure game logic: the scene
+// only reads positions and draws whatever these lists contain.
+import { fauna, animalKinds, animalRoster, round, dist, inside, isTree, isPlant, passable } from './catalog.js'
+import { ground, itemAt } from './world.js'
+import { levelAt } from './landform.js'
+
+export const isNight = (hour) => hour < 5 || hour >= 19.5
+// Wildlife stays on the island even while the player is indoors, where the
+// helpers in world.js would look at the room instead.
+const inHouse = (s, x, z) => Math.abs(x - s.house.x) <= 2 && Math.abs(z - s.house.z) <= 1
+function open(s, x, z) {
+  const a = s.island
+  if (!inside(a, x, z) || inHouse(s, x, z)) return false
+  const o = itemAt(a, x, z)
+  return ground(a, x, z) === 'water' ? o?.id === 'bridge' : passable(o)
+}
+
+// How each kind of insect drifts around its home spot:
+// [radius x, radius z, speed x, speed z, height, bob, bob speed].
+// Ladybugs and beetles crawl close to the ground instead of flying.
+const flight = {
+  butterfly: [0.593, 0.479, 0.86, 1.184, 0.69, 0.17, 2.4],
+  bee: [0.42, 0.42, 2.3, 2.9, 0.55, 0.09, 5.1],
+  ladybug: [0.28, 0.24, 0.55, 0.7, 0.09, 0.01, 1.6],
+  dragonfly: [0.8, 0.62, 1.9, 1.3, 0.62, 0.06, 3.3],
+  firefly: [0.5, 0.5, 0.6, 0.75, 0.5, 0.16, 1.2],
+  beetle: [0.2, 0.18, 0.4, 0.5, 0.11, 0.01, 1.1],
+}
+const styleOf = { 蜜蜂: 'bee', 瓢虫: 'ladybug', 蜻蜓: 'dragonfly', 萤火虫: 'firefly', 独角仙: 'beetle' }
+export const bugStyle = (name) => styleOf[name] || 'butterfly'
+export const bugFlies = (name) => !['ladybug', 'beetle'].includes(bugStyle(name))
+
+// The first two keep the original spots by the front path, so the opening
+// minute of an island still has a butterfly in reach.
+const swarm = [
+  '柠檬蝶',
+  '蓝闪蝶',
+  '桃红蝶',
+  '柠檬蝶',
+  '蓝闪蝶',
+  '桃红蝶',
+  '凤蝶',
+  '白粉蝶',
+  '柠檬蝶',
+  '蓝闪蝶',
+  '桃红蝶',
+  '凤蝶',
+  '白粉蝶',
+  '瓢虫',
+  '蜜蜂',
+  '萤火虫',
+  '蜻蜓',
+  '独角仙',
+  '瓢虫',
+  '蜜蜂',
+  '萤火虫',
+  '蜻蜓',
+  '独角仙',
+  '瓢虫',
+  '蜜蜂',
+  '萤火虫',
+  '蜻蜓',
+]
+const flowers = (o) => isPlant(o) && !isTree(o)
+function near(a, x, z, radius, test) {
+  for (let dx = -radius; dx <= radius; dx++)
+    for (let dz = -radius; dz <= radius; dz++) if (test(x + dx, z + dz)) return true
+  return false
+}
+// A cell where this insect can be seen and reached.
+function fits(s, name, x, z) {
+  const a = s.island
+  if (!open(s, x, z) || itemAt(a, x, z)?.id === 'bridge') return false
+  const spot = fauna[name].spot
+  if (spot === 'water') return near(a, x, z, 1, (px, pz) => ground(a, px, pz) === 'water')
+  if (spot === 'tree') return near(a, x, z, 2, (px, pz) => isTree(itemAt(a, px, pz)))
+  if (spot === 'bush')
+    return near(a, x, z, 1, (px, pz) => {
+      const i = itemAt(a, px, pz)
+      return i?.id === 'bush' || flowers(i)
+    })
+  if (spot === 'flower') return near(a, x, z, 2, (px, pz) => flowers(itemAt(a, px, pz)))
+  return ground(a, x, z) === 'grass'
+}
+function settle(s, name, random) {
+  const a = s.island
+  for (let i = 0; i < 120; i++) {
+    const x = 2 + Math.floor(random() * (a.w - 4)),
+      z = 2 + Math.floor(random() * (a.h - 4))
+    if (fits(s, name, x, z)) return [x + (random() - 0.5) * 0.6, z + (random() - 0.5) * 0.6]
+  }
+  for (let i = 0; i < 60; i++) {
+    const x = 2 + Math.floor(random() * (a.w - 4)),
+      z = 2 + Math.floor(random() * (a.h - 4))
+    if (open(s, x, z) && ground(a, x, z) === 'grass') return [x, z]
+  }
+  return [24.68, 25.9]
+}
+
+export function spawnInsects(s) {
+  return swarm.map((name, i) => {
+    const home = i < 2 ? [[24.68, 25.9], [19.9, 26.7]][i] : settle(s, name, seeded(i))
+    return { name, home, x: home[0], z: home[1], y: 0.69, until: 0, asleep: false }
+  })
+}
+function seeded(i) {
+  let seed = 4100 + i * 977
+  return () => {
+    seed = (Math.imul(1664525, seed) + 1013904223) | 0
+    return (seed >>> 0) / 4294967296
+  }
+}
+// Move every insect and let a caught one reappear somewhere else.
+export function stepInsects(list, elapsed, hour, s, now = Date.now(), random = Math.random) {
+  const night = isNight(hour)
+  for (const [i, b] of list.entries()) {
+    if (b.until && now > b.until) {
+      b.until = 0
+      b.home = settle(s, b.name, random)
+    }
+    const f = flight[bugStyle(b.name)]
+    b.x = b.home[0] + Math.sin(elapsed * f[2] + i) * f[0]
+    b.z = b.home[1] + Math.cos(elapsed * f[3] + i) * f[1]
+    b.y = f[4] + Math.cos(elapsed * f[6] + i) * f[5]
+    const time = fauna[b.name].time
+    b.asleep = time !== 'any' && (time === 'night') !== night
+  }
+}
+
+function nearestOpen(s, p) {
+  const a = s.island
+  let best = null,
+    d = Infinity
+  for (let z = 0; z < a.h; z++)
+    for (let x = 0; x < a.w; x++) {
+      const r = dist(p, { x, z })
+      if (r < d && open(s, x, z)) {
+        best = { x, z }
+        d = r
+      }
+    }
+  return best
+}
+export function spawnAnimals(s) {
+  return animalRoster.map((r, i) => {
+    const spot = nearestOpen(s, { x: r.home[0], z: r.home[1] }) || { x: r.home[0], z: r.home[1] }
+    return {
+      ...r,
+      x: spot.x,
+      z: spot.z,
+      home: spot,
+      angle: i * 1.7,
+      goal: null,
+      wait: 0.6 + (i % 4) * 0.7,
+      moving: false,
+      run: 0,
+      joy: 0,
+      calm: 0,
+      follow: 0,
+      fed: 0,
+      greeted: 0,
+    }
+  })
+}
+export function nearestAnimal(list, player, range = 2.1) {
+  let best = null,
+    d = range
+  for (const a of list) {
+    const n = dist(a, player)
+    if (n <= d) {
+      best = a
+      d = n
+    }
+  }
+  return best
+}
+function free(s, a, x, z) {
+  x = round(x)
+  z = round(z)
+  return open(s, x, z) && Math.abs(levelAt(s.island, x, z) - levelAt(s.island, a.x, a.z)) <= 1
+}
+function wander(s, a, random) {
+  for (let i = 0; i < 8; i++) {
+    const x = round(a.home.x + (random() * 2 - 1) * 3),
+      z = round(a.home.z + (random() * 2 - 1) * 3)
+    if (dist({ x, z }, a.home) <= 3.6 && free(s, a, x, z)) return { x, z }
+  }
+  return null
+}
+function flee(s, a, player) {
+  const away = Math.atan2(a.x - player.x, a.z - player.z)
+  for (const reach of [3.5, 2.5, 4.5])
+    for (const side of [0, 0.7, -0.7, 1.4, -1.4]) {
+      const x = round(a.x + Math.sin(away + side) * reach),
+        z = round(a.z + Math.cos(away + side) * reach)
+      if (free(s, a, x, z)) return { x, z }
+    }
+  return null
+}
+function face(a, target, dt) {
+  const turn = Math.atan2(Math.sin(target - a.angle), Math.cos(target - a.angle))
+  a.angle += turn * Math.min(1, dt * 9)
+}
+// `hurry` is true while the player is running. Shy animals run from that;
+// friendly ones come over, and anything that has been greeted follows for a while.
+export function stepAnimals(list, dt, s, player, hurry, random = Math.random) {
+  for (const a of list) {
+    const kind = animalKinds[a.kind]
+    const d = dist(a, player)
+    a.joy = Math.max(0, a.joy - dt)
+    a.calm = Math.max(0, a.calm - dt)
+    a.run = Math.max(0, a.run - dt)
+    a.follow = Math.max(0, a.follow - dt)
+    if (kind.shy && hurry && d < 2.4 && a.calm <= 0) {
+      a.goal = flee(s, a, player)
+      a.calm = 2.4
+      a.run = 1.6
+    } else if (!kind.shy && d < 2.6 && a.follow < 2) a.follow = 2
+    if (a.follow > 0) {
+      if (d > 1.3) {
+        const k = (d - 1.15) / d
+        a.goal = { x: player.x + (a.x - player.x) * k, z: player.z + (a.z - player.z) * k }
+      } else a.goal = null
+    } else if (!a.goal) {
+      a.wait -= dt
+      if (a.wait <= 0) {
+        a.goal = wander(s, a, random)
+        a.wait = a.goal ? 0 : 0.6
+      }
+    }
+    a.moving = false
+    if (a.goal) {
+      const dx = a.goal.x - a.x,
+        dz = a.goal.z - a.z,
+        len = Math.hypot(dx, dz)
+      if (len < 0.07) {
+        a.goal = null
+        a.wait = 1.2 + random() * 3.2
+      } else {
+        const step = Math.min(len, kind.speed * (a.run > 0 ? 1.9 : 1) * dt)
+        const nx = a.x + (dx / len) * step,
+          nz = a.z + (dz / len) * step
+        if (free(s, a, nx, nz)) {
+          a.x = nx
+          a.z = nz
+          a.moving = true
+          face(a, Math.atan2(dx, dz), dt)
+        } else {
+          a.goal = null
+          a.wait = 0.5
+        }
+      }
+    }
+    if (!a.moving && d < 3.2) face(a, Math.atan2(player.x - a.x, player.z - a.z), dt)
+  }
+}
