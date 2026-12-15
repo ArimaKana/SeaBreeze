@@ -135,6 +135,15 @@ defineProps({ id: String })
         stroke-width="2"
       />
     </g>
+    <g v-else-if="id === 'tea'">
+      <path d="M24 32Q24 46 34 46Q44 46 44 32Z" fill="#fff6dc" />
+      <path d="M24 32H44" stroke="#c98b52" stroke-width="3" />
+      <ellipse cx="34" cy="31" rx="10.5" ry="3.6" fill="#d89a3e" />
+      <path d="M41 35Q52 35 50 27Q49 23 44 26" stroke-width="5" />
+      <path d="M41 35Q50 35 49 28" stroke="#c98b52" stroke-width="2" />
+      <path d="M14 50Q34 57 54 50" stroke="#6fa99a" stroke-width="5" />
+      <path d="M31 22Q27 17 32 12M39 21Q43 16 38 10" stroke="#fff3cc" stroke-width="3.6" />
+    </g>
     <g v-else>
       <path
         d="M25 5H39L41 12L46 15L54 13L60 24L54 30V35L60 41L53 52L45 49L41 52L39 60H25L23 52L18 49L11 52L4 41L10 35V30L4 24L11 13L18 15L23 12Z"

@@ -1,14 +1,24 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { Coins, Check, ChevronRight, MapPinned, Heart } from 'lucide-vue-next'
+import { Coins, Check, ChevronRight, MapPinned, Heart, Star } from 'lucide-vue-next'
 import { butterflies, beetles, fish, seaFish, handmade, animalKinds } from '../game/catalog.js'
-import { price, recipes, species, FRIEND } from '../game/journal.js'
+import { price, recipes, species, FRIEND, BEST } from '../game/journal.js'
+import {
+  TEAS,
+  TREATS,
+  RECIPES,
+  RECIPE_IDS,
+  FAVORITES,
+  TIERS,
+  learnText,
+  isTeaName,
+} from '../game/tea.js'
 import { stickers } from './stickers.js'
 import Icon from './Icon.vue'
 const { game } = defineProps({ game: Object })
 const { s, ui, journal } = game
 const j = s.journal
-const pages = ['目标', '图鉴', '伙伴', '手作', '出货']
+const pages = ['目标', '图鉴', '伙伴', '茶会', '手作', '出货']
 const kinds = [
   ['淡水鱼', fish],
   ['海鱼', seaFish],
@@ -23,6 +33,19 @@ const found = (list) => list.filter((name) => j.book[name]).length
 const hearts = (id) => j.friends[id] || 0
 const likes = (a) => (animalKinds[a.kind].fish ? '鱼' : animalKinds[a.kind].food.join('、'))
 const report = ref('')
+const sellable = computed(() => Object.entries(s.bag).filter(([name, n]) => n > 0 && !isTeaName(name)))
+const memories = computed(() => [...j.tea.memories].reverse())
+const known = (id) => !!RECIPES[id].season || j.tea.learned.includes(id)
+const made = (id) => j.tea.made.includes(id)
+const costText = (id) => {
+  const recipe = RECIPES[id]
+  const list = Object.entries(recipe.cost || {}).map(([name, n]) => name + '×' + n)
+  if (recipe.anyFish) list.push('任意鱼×' + recipe.anyFish)
+  return list.join(' + ')
+}
+const guess = (id, kind) =>
+  j.tea.tastes?.[id]?.[kind] ? RECIPES[FAVORITES[id]?.[kind]]?.name : '？？？'
+const guestName = (id) => game.animals.find((a) => a.id === id)?.name || id
 function show(tab) {
   report.value = ''
   ui.journalTab = tab
@@ -134,7 +157,7 @@ function ship(name, n) {
       <template v-else-if="ui.journalTab === '伙伴'">
         <p class="tip">
           空手走近小动物可以抚摸，喂它爱吃的东西更亲近。跑着靠近会把胆小的动物吓跑。集满
-          {{ FRIEND }} 颗心就是朋友。
+          {{ FRIEND }} 颗心就是朋友，在茶会上好好招待，还能升到 {{ BEST }} 颗心的知己。
         </p>
         <div class="sheet pals">
           <figure v-for="(a, i) in game.animals" :key="a.id" class="sticker pal">
@@ -146,11 +169,62 @@ function ship(name, n) {
             <figcaption>
               <b>{{ a.name }}</b>
               <span class="hearts" :aria-label="hearts(a.id) + ' 颗心'">
-                <Heart v-for="n in FRIEND" :key="n" :class="{ on: n <= hearts(a.id) }" />
+                <Heart
+                  v-for="n in BEST"
+                  :key="n"
+                  :class="{ on: n <= hearts(a.id), best: n > FRIEND && n <= hearts(a.id) }"
+                />
               </span>
               <small>爱吃 {{ likes(a) }} · 朋友会送{{ animalKinds[a.kind].gift }}</small>
             </figcaption>
           </figure>
+        </div>
+      </template>
+      <template v-else-if="ui.journalTab === '茶会'">
+        <p class="tip">
+          已举办 {{ j.tea.parties }} 次茶会 · 发现 {{ journal.tastesFound() }} / {{ Object.keys(FAVORITES).length * 2 }} 个口味
+          · 掌握 {{ j.tea.learned.length }} / {{ RECIPE_IDS.length }} 个配方
+        </p>
+        <h3>茶会记忆卡</h3>
+        <p v-if="!memories.length" class="muted">还没有茶会记录。摆好矮茶桌和座位，煮一壶茶，邀请朋友来喝茶吧。</p>
+        <div class="memories">
+          <div class="memory" v-for="(m, i) in memories" :key="j.tea.memories.length - i">
+            <div class="mem-head">
+              <span class="stars" :aria-label="m.tier + ' 星茶会'">
+                <Star v-for="n in 3" :key="n" :class="{ on: n <= m.tier }" />
+              </span>
+              <b>{{ TIERS[m.tier] }}</b>
+              <small>{{ m.season }}季 {{ m.day }} 日 · 热度 {{ m.heat }}</small>
+            </div>
+            <p class="mem-line"><em>茶</em>{{ TEAS[m.tea]?.name }}</p>
+            <p class="mem-line"><em>点心</em>{{ m.treats.map((id) => TREATS[id]?.name).join('、') }}</p>
+            <p class="mem-line"><em>客人</em>{{ m.guests.map(guestName).join('、') }}</p>
+          </div>
+        </div>
+        <h3>口味笔记</h3>
+        <p class="muted">在茶会上端上合口味的茶或点心，就能记下它的喜好。</p>
+        <div class="tastes">
+          <div class="taste" v-for="a in game.animals" :key="a.id">
+            <svg viewBox="0 0 80 60" role="img" :aria-label="a.name">
+              <g filter="url(#die)" v-html="stickers[a.name]"></g>
+            </svg>
+            <div>
+              <b>{{ a.name }}</b>
+              <small :class="{ off: !j.tea.tastes?.[a.id]?.tea }">爱喝 {{ guess(a.id, 'tea') }}</small>
+              <small :class="{ off: !j.tea.tastes?.[a.id]?.treat }">爱吃 {{ guess(a.id, 'treat') }}</small>
+            </div>
+          </div>
+        </div>
+        <h3>茶谱</h3>
+        <div class="recipes">
+          <div class="recipe" v-for="id in RECIPE_IDS" :key="id" :class="{ off: !known(id) }">
+            <b>{{ RECIPES[id].name }}<small>{{ RECIPES[id].note }}</small></b>
+            <p>
+              <span v-if="!known(id)" class="lock">{{ learnText(id) }}</span>
+              <span v-else class="ok">{{ RECIPES[id].season ? RECIPES[id].season + '季限定' : made(id) ? '已制作过' : '已学会' }}</span>
+              <span class="cost">{{ costText(id) }}</span>
+            </p>
+          </div>
         </div>
       </template>
       <template v-else-if="ui.journalTab === '手作'">
@@ -182,13 +256,15 @@ function ship(name, n) {
         </div>
       </template>
       <template v-else>
-        <p v-if="!report" class="tip">出货获得柚币，用于手作和扩建。卖出的鱼虫会留在图鉴里。</p>
-        <div class="empty" v-if="!Object.keys(s.bag).length">
+        <p v-if="!report" class="tip">
+          出货获得柚币，用于手作和扩建。卖出的鱼虫会留在图鉴里，茶点和煮好的茶要留着开茶会，不能出货。
+        </p>
+        <div class="empty" v-if="!sellable.length">
           <Icon id="bag" />
           <h3>暂时没有可出货的物品</h3>
           <p>试试空手摇树，或去河边抛一竿吧</p>
         </div>
-        <div v-else class="task shipment" v-for="(n, name) in s.bag" :key="name">
+        <div v-else class="task shipment" v-for="[name, n] in sellable" :key="name">
           <div class="desc">
             <b>{{ name }} × {{ n }}</b>
             <p>每份 {{ price(name) }} 柚币</p>
@@ -469,6 +545,152 @@ function ship(name, n) {
 .hearts svg.on {
   color: #f0685a;
 }
+.hearts svg.on.best {
+  color: #f0a93a;
+}
+.muted {
+  font-size: 0.84em;
+  font-weight: 600;
+  color: #9b7653;
+  margin: 0.2em 0 0.6em;
+}
+.memories {
+  display: grid;
+  gap: 0.45em;
+  margin-bottom: 0.9em;
+}
+.memory {
+  padding: 0.7em 0.95em;
+  border-radius: 1.1em;
+  background: #fff9e9;
+  box-shadow: inset 0 0 0 2px #f0e3c2;
+  font-size: 0.86em;
+}
+.memory .mem-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4em 0.5em;
+  margin-bottom: 0.25em;
+}
+.memory .stars {
+  display: flex;
+  gap: 0.1em;
+}
+.memory .stars svg {
+  width: 1.05em;
+  height: 1.05em;
+  color: #e9dcc0;
+  fill: #e9dcc0;
+}
+.memory .stars svg.on {
+  color: #ffb83e;
+  fill: #ffcf5c;
+}
+.memory .mem-head b {
+  color: #a25a2c;
+}
+.memory .mem-head small {
+  margin-left: auto;
+  font-weight: 600;
+  color: #a08b6a;
+}
+.mem-line {
+  display: flex;
+  gap: 0.45em;
+  margin: 0.16em 0;
+  color: #7d5f42;
+  font-weight: 600;
+}
+.mem-line em {
+  flex: none;
+  min-width: 2.4em;
+  font-style: normal;
+  color: #2f7f60;
+  font-weight: 800;
+}
+.tastes {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.4em 0.5em;
+  margin-bottom: 0.9em;
+}
+.taste {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  padding: 0.35em 0.55em;
+  border-radius: 1em;
+  background: #fff9e9;
+  box-shadow: inset 0 0 0 2px #f0e3c2;
+}
+.taste svg {
+  width: 3.6em;
+  height: 2.7em;
+  flex: none;
+  overflow: visible;
+}
+.taste div {
+  display: grid;
+  gap: 0.06em;
+}
+.taste b {
+  font-size: 0.88em;
+}
+.taste small {
+  font-size: 0.74em;
+  font-weight: 700;
+  color: #2f7f60;
+}
+.taste small.off {
+  color: #b3a487;
+}
+.recipes {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.4em 0.5em;
+  padding-bottom: 0.4em;
+}
+.recipe {
+  padding: 0.55em 0.75em;
+  border-radius: 1em;
+  background: #fff9e9;
+  box-shadow: inset 0 0 0 2px #f0e3c2;
+}
+.recipe.off {
+  opacity: 0.72;
+  background: #f6f0e2;
+  box-shadow: none;
+}
+.recipe b {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4em;
+  font-size: 0.88em;
+}
+.recipe b small {
+  font-size: 0.74em;
+  font-weight: 600;
+  color: #a08b6a;
+}
+.recipe p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2em 0.5em;
+  margin: 0.2em 0 0;
+  font-size: 0.76em;
+  font-weight: 700;
+}
+.recipe .ok {
+  color: #2f7f60;
+}
+.recipe .lock {
+  color: #c1603f;
+}
+.recipe .cost {
+  color: #936b49;
+  font-weight: 600;
+}
 @keyframes stick {
   from {
     opacity: 0;
@@ -482,7 +704,11 @@ function ship(name, n) {
 }
 @media (max-height: 490px), (max-width: 720px) {
   .bar button {
-    padding: 0.55em 0.8em;
+    padding: 0.55em 0.76em;
+  }
+  .recipes,
+  .tastes {
+    grid-template-columns: 1fr;
   }
   .bar {
     padding-bottom: 0.75em;

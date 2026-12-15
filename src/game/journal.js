@@ -1,8 +1,20 @@
 import { reactive } from 'vue'
-import { fauna, species, fish, seaFish, isBug, handmade, rand, dist } from './catalog.js'
+import { fauna, species, fish, seaFish, isBug, isFish, handmade, animalKinds, rand, dist } from './catalog.js'
 import { ground, itemAt } from './world.js'
+import {
+  RECIPES,
+  RECIPE_IDS,
+  INITIAL_LEARNED,
+  LEARN_RULES,
+  FAVORITES,
+  RETURN_GIFTS,
+  anyFishCount,
+  isTeaName,
+  recipeName,
+} from './tea.js'
 
 export const FRIEND = 3
+export const BEST = 5
 // The species list now lives with the rest of the catalog; keep it reachable here.
 export { species }
 const goods = {
@@ -59,6 +71,7 @@ const goals = [
   ['ore', '岩石的秘密', '敲击岩石收集矿物', 3, 42, 'hammer'],
   ['plant', '园艺日记', '从背包选择幼苗种下', 3, 48, 'can'],
   ['pet', '小动物在哪里', '找到小动物，摸摸它或喂它吃东西', 2, 45, 'hand'],
+  ['tea', '海风茶话会', '摆好茶席，邀请朋友举办一次茶话会', 1, 60, 'tea'],
 ]
 // A fixed starter goal and two rotating goals every local calendar day.
 function dailyGoals(stamp) {
@@ -73,6 +86,12 @@ const milestones = [
   ['perfect', '眼疾手快', '在咬钩后 0.8 秒内收竿', 3, 150, 'rod'],
   ['friends', '动物朋友', '和小动物成为朋友', 3, 120, 'hand'],
   ['speciesAll', '自然收藏家', '收集全部鱼虫图鉴', species.length, 480, 'journal'],
+  ['teaFirst', '茶会初主人', '第一次举办茶话会', 1, 120, 'tea'],
+  ['teaFive', '小岛茶会主人', '累计举办五次茶话会', 5, 200, 'tea'],
+  ['teaStar', '难忘的下午茶', '获得一次三星茶会评价', 1, 180, 'tea'],
+  ['tasteAll', '口味达人', '发现全部小动物的口味', Object.keys(FAVORITES).length * 2, 300, 'journal'],
+  ['bestFriends', '知己', '和三只小动物成为知己', 3, 200, 'hand'],
+  ['recipeAll', '茶谱全收录', '制作过全部 15 种茶点', RECIPE_IDS.length, 360, 'journal'],
 ]
 function openSoil(s, { x, z }) {
   const h = s.house
@@ -124,6 +143,15 @@ export function createJournal(s, commit) {
   }
   const j = (s.journal = reactive(s.journal))
   j.friends ||= {}
+  j.tea ||= {}
+  const t = j.tea
+  if (!Number.isFinite(t.parties)) t.parties = 0
+  if (!Array.isArray(t.learned)) t.learned = [...INITIAL_LEARNED]
+  for (const id of INITIAL_LEARNED) if (!t.learned.includes(id)) t.learned.push(id)
+  if (!Array.isArray(t.made)) t.made = []
+  if (!t.tastes || typeof t.tastes !== 'object') t.tastes = {}
+  if (!Array.isArray(t.memories)) t.memories = []
+  if (!t.heartDay || typeof t.heartDay !== 'object') t.heartDay = {}
   function renew(date = new Date()) {
     const day = dayStamp(date)
     if (j.day === day) return false
@@ -152,24 +180,33 @@ export function createJournal(s, commit) {
       .filter(Boolean)
       .join(' · ')
   }
-  // Hearts from petting and feeding. `became` marks the moment a friend is made.
-  function befriend(id, n = 1) {
+  // Hearts from petting and feeding stop at friendship; tea parties alone can
+  // carry a friendship on to BEST. `became` marks the moment a friend is made.
+  function befriend(id, n = 1, cap = FRIEND) {
     const before = j.friends[id] || 0
-    j.friends[id] = before + n
-    return { hearts: j.friends[id], became: before < FRIEND && j.friends[id] >= FRIEND }
+    const after = before >= cap ? before : Math.min(cap, before + n)
+    j.friends[id] = after
+    return { hearts: after, became: before < FRIEND && after >= FRIEND }
   }
+  const tastesFound = () =>
+    Object.values(t.tastes).reduce((n, entry) => n + (entry?.tea ? 1 : 0) + (entry?.treat ? 1 : 0), 0)
   function tasks() {
+    const special = {
+      species: Object.keys(j.book).length,
+      speciesAll: Object.keys(j.book).length,
+      craft: j.known.length,
+      friends: Object.values(j.friends).filter((hearts) => hearts >= FRIEND).length,
+      teaFirst: t.parties,
+      teaFive: t.parties,
+      teaStar: t.memories.some((m) => m.tier === 3) ? 1 : 0,
+      tasteAll: tastesFound(),
+      bestFriends: Object.values(j.friends).filter((hearts) => hearts >= BEST).length,
+      recipeAll: t.made.length,
+    }
     const make =
       (daily) =>
       ([id, title, hint, goal, pay, icon]) => {
-        const n =
-          id === 'species' || id === 'speciesAll'
-            ? Object.keys(j.book).length
-            : id === 'craft'
-              ? j.known.length
-              : id === 'friends'
-                ? Object.values(j.friends).filter((hearts) => hearts >= FRIEND).length
-                : (daily ? j.today : j.total)[id] || 0
+        const n = Object.hasOwn(special, id) ? special[id] : (daily ? j.today : j.total)[id] || 0
         return {
           id,
           title,
@@ -193,6 +230,7 @@ export function createJournal(s, commit) {
     return true
   }
   function sell(name, quantity = 1) {
+    if (isTeaName(name)) return false
     if (!Number.isInteger(quantity) || quantity < 1 || !(s.bag[name] >= quantity)) return false
     remove(name, quantity)
     j.coins += quantity * price(name)
@@ -223,6 +261,115 @@ export function createJournal(s, commit) {
     j.known.push(id)
     commit()
     return true
+  }
+  const availableTea = (id, season = '春') => {
+    const recipe = RECIPES[id]
+    if (!recipe) return false
+    if (recipe.season) return recipe.season === season
+    return t.learned.includes(id)
+  }
+  const affordableTea = (id) => {
+    const recipe = RECIPES[id]
+    if (!recipe) return false
+    for (const [name, n] of Object.entries(recipe.cost || {})) if (count(name) < n) return false
+    if (recipe.anyFish && anyFishCount(s.bag) < recipe.anyFish) return false
+    return true
+  }
+  function fishStock() {
+    return Object.entries(s.bag)
+      .filter(([name, n]) => n > 0 && isFish(name))
+      .sort((a, b) => price(a[0]) - price(b[0]))
+  }
+  function spendTea(id) {
+    if (!affordableTea(id)) return false
+    const recipe = RECIPES[id]
+    for (const [name, n] of Object.entries(recipe.cost || {})) remove(name, n)
+    if (recipe.anyFish) {
+      let left = recipe.anyFish
+      for (const [name] of fishStock()) {
+        const take = Math.min(left, s.bag[name])
+        if (take > 0) remove(name, take)
+        left -= take
+        if (!left) break
+      }
+    }
+    return true
+  }
+  // Brew one tea or bake one treat into the bag. Seasonal recipes are only
+  // available in their own season and never enter `learned`.
+  function brew(id, season = '春') {
+    if (!availableTea(id, season) || !spendTea(id)) return false
+    const recipe = RECIPES[id]
+    s.bag[recipe.name] = (s.bag[recipe.name] || 0) + 1
+    if (!t.made.includes(id)) t.made.push(id)
+    commit()
+    return true
+  }
+  // Apply a finished party atomically: hearts, tastes, return gifts, coins,
+  // the memory card, recipe unlocks and the daily goal counter.
+  function finishTea(summary) {
+    const stamp = j.day || dayStamp(new Date())
+    const discovered = []
+    const hearts = []
+    for (const g of summary.guests) {
+      const fav = FAVORITES[g.id]
+      t.tastes[g.id] ||= {}
+      for (const kind of ['tea', 'treat']) {
+        if (!g.favored?.[kind] || t.tastes[g.id][kind]) continue
+        const rid = fav?.[kind]
+        if (!rid) continue
+        t.tastes[g.id][kind] = true
+        discovered.push({ animal: g.id, name: g.name, kind, recipe: rid, recipeName: recipeName(rid) })
+      }
+      if (g.mood >= 2) {
+        const before = j.friends[g.id] || 0
+        if (before < BEST && t.heartDay[g.id] !== stamp) {
+          const res = befriend(g.id, 1, BEST)
+          t.heartDay[g.id] = stamp
+          const gift = res.became ? animalKinds[g.kind]?.gift : ''
+          if (gift) s.bag[gift] = (s.bag[gift] || 0) + 1
+          hearts.push({ id: g.id, name: g.name, hearts: res.hearts, gain: res.hearts - before, became: res.became, gift })
+        }
+      }
+    }
+    const gifts = []
+    for (const g of summary.guests) {
+      if (g.mood < 3) continue
+      const name = RETURN_GIFTS[g.kind]
+      if (!name) continue
+      s.bag[name] = (s.bag[name] || 0) + 1
+      const found = gifts.find((x) => x.name === name)
+      if (found) found.n++
+      else gifts.push({ name, n: 1 })
+    }
+    j.coins += summary.coins || 0
+    t.parties++
+    record('tea')
+    const memory = {
+      season: summary.season,
+      day: summary.day,
+      tea: summary.tea,
+      treats: [...summary.treats],
+      guests: summary.guests.map((g) => g.id),
+      tier: summary.tier,
+      comfort: summary.comfort,
+      heat: summary.heat,
+    }
+    t.memories.push(memory)
+    if (t.memories.length > 30) t.memories.splice(0, t.memories.length - 30)
+    const newLearned = []
+    for (const rule of LEARN_RULES) {
+      if (rule.parties != null && t.parties < rule.parties) continue
+      if (rule.tastes != null && tastesFound() < rule.tastes) continue
+      for (const id of rule.ids)
+        if (!t.learned.includes(id)) {
+          t.learned.push(id)
+          newLearned.push(id)
+        }
+    }
+    const result = { memory, hearts, gifts, newLearned, newTastes: discovered, coins: summary.coins || 0 }
+    commit()
+    return result
   }
   // One capsule per local calendar day. `gift` is what came out.
   function gacha(date = new Date(), random = Math.random) {
@@ -255,6 +402,11 @@ export function createJournal(s, commit) {
     affordable,
     spend,
     craft,
+    brew,
+    availableTea,
+    affordableTea,
+    tastesFound,
+    finishTea,
     gacha,
     unlocked,
     spots,

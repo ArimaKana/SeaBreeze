@@ -38,6 +38,7 @@ import {
   Backpack,
   Camera,
   Frame,
+  Coffee,
 } from 'lucide-vue-next'
 import { tools, plants, rooms, houseStyles, furniture, themes, floors, names, size, showcase, accepts } from '../game/catalog.js'
 import { DAYS_PER_SEASON } from '../game/clock.js'
@@ -46,6 +47,7 @@ import { entry } from '../game/world.js'
 import MapView from './Map.vue'
 import Icon from './Icon.vue'
 import Journal from './Journal.vue'
+import Party from './Party.vue'
 import { stickers } from './stickers.js'
 import { housingCosts } from '../game/journal.js'
 const { game } = defineProps({ game: Object })
@@ -84,6 +86,7 @@ const titles = {
   map: '小岛地图',
   help: '游玩指南',
   display: '鱼虫陈列',
+  party: '海风茶话会',
 }
 const takes = { bowl: '鱼', frame: '鱼或昆虫', vivarium: '昆虫' }
 const expansion = computed(() => {
@@ -98,6 +101,7 @@ const icon = {
   settings: Settings,
   help: BookOpen,
   display: Frame,
+  party: Coffee,
 }
 // The showcase being managed, with what is in it and what else the bag could add.
 const shown = computed(() => {
@@ -328,7 +332,7 @@ const canFull = !!document.fullscreenEnabled
     class="shade"
     :class="{ showcase: ui.panel === 'home' && !ui.inside && ui.mode === 'walk' }"
     v-if="ui.panel"
-    @click.self="game.panel()"
+    @pointerdown.self="game.panel()"
   >
     <section :class="['window', 'w-' + ui.panel]" role="dialog" :aria-label="titles[ui.panel]">
       <header>
@@ -337,6 +341,7 @@ const canFull = !!document.fullscreenEnabled
       </header>
       <div class="content">
         <Journal v-if="ui.panel === 'journal'" :game="game" />
+        <Party v-else-if="ui.panel === 'party'" :game="game" />
         <template v-else-if="ui.panel === 'map'">
           <MapView :game="game" large @goto="(p) => game.travel(p)" />
           <p class="explain">
@@ -561,7 +566,13 @@ const canFull = !!document.fullscreenEnabled
             <p>
               岛上住着兔子、小鸟、猫、狗和小熊猫。空手点击它们会轻手轻脚地走过去，靠近后按 E
               抚摸，喂它们爱吃的东西更亲近。跑着靠近会把胆小的动物吓跑。集满 3
-              颗心就是朋友，它会送你一份礼物；手账的「伙伴」页可以查看。
+              颗心就是朋友，它会送你一份礼物；茶会相处还能升到 5 颗心的知己。手账的「伙伴」页可以查看。
+            </p>
+            <h3>海风茶话会</h3>
+            <p>
+              摆一张矮茶桌或茶具桌，在 2.5 格内放好椅子、坐垫或长凳，空手点茶桌（或茶炉）打开准备面板。煮好茶、摆上
+              2–3 款点心，邀请 2–4 位至少 1
+              颗心的朋友就能开始。茶会中点击客人或气泡，按心愿端茶、递点心或陪它聊天；合口味、舒适度和午后时光都会提高热度。所有人尽兴或点「散会」后结算，能获得柚币、口味笔记、新配方、回礼和每日好感，记忆卡会收进手账的「茶会」页。
             </p>
             <p>
               钓到的鱼和捉到的昆虫可以摆进「建造 →

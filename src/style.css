@@ -897,6 +897,19 @@ kbd {
   overflow: hidden;
   flex: 1;
 }
+.window.w-party {
+  width: min(41em, 94vw);
+  height: min(42em, 88vh);
+}
+.window.w-party .content {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex: 1;
+}
+.window.w-party h2 svg {
+  color: #d78a3d;
+}
 .upgrade {
   display: flex;
   flex-direction: column;

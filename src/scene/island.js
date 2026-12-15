@@ -181,6 +181,21 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     false,
     false,
   )
+  // One teacup per guest during a tea party, set down beside each seat.
+  const partyCups = Array.from({ length: 4 }, () =>
+    lib.spawn(
+      world,
+      'party-cup',
+      (p) => {
+        cyl(p, '#fff8e6', 0, 0.03, 0, 0.036, 0.06, 0.027, 12)
+        cyl(p, '#c98b52', 0, 0.058, 0, 0.037, 0.01, 0.029, 12)
+        cyl(p, '#d89a3e', 0, 0.066, 0, 0.031, 0.006, 0.024, 12)
+        ball(p, '#fff8e6', 0.04, 0.042, 0, 0.022, 0.028, 0.018, 8)
+      },
+      false,
+      false,
+    ),
+  )
   const treasures = Array.from({ length: 5 }, () => {
     const earth = lib.spawn(world, 'dig', digMark, false)
     const star = lib.spawn(earth, 'gold-spark', gleam, false, false)
@@ -623,6 +638,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
   const r = rand(909)
   const waterSpots = Array.from({ length: 1900 }, () => ({ x: r() * 62 - 6, z: r() * 62 - 6 }))
   let ghost, ghostId
+  let marksAt = 0
   function update(shot) {
     if (ui.avatarRevision !== appearanceRevision) {
       player.dispose()
@@ -724,21 +740,42 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
         b.transform.setScale(1.25, 1.25, 1.25)
       }
     })
+    const party = ui.party && ui.party.phase !== 'result' ? ui.party : null
     game.animals.forEach((a, i) => {
       const entity = animals[i]
-      entity.isActive = !s.inside && !build && visible(a.x, a.z)
+      const seated = !!party && !!a.seated
+      entity.isActive = ((!s.inside && !build) || (seated && !build)) && visible(a.x, a.z)
       if (!entity.isActive) return
       const pace = a.run > 0 ? 13 : 8
       const hop = a.moving ? Math.abs(Math.sin(time * pace + i)) * (a.run > 0 ? 0.11 : 0.06) : 0
       const joy = a.joy > 0 ? Math.abs(Math.sin(time * 12)) * 0.14 * Math.min(1, a.joy) : 0
-      place(curve, entity, a.x, a.z, (a.angle * 180) / Math.PI, hop + joy)
+      place(
+        curve,
+        entity,
+        a.x,
+        a.z,
+        (a.angle * 180) / Math.PI,
+        hop + joy - (seated ? 0.055 : 0),
+        seated ? Math.sin(time * 2.2 + i) * 2.4 : 0,
+      )
     })
     const beat = ui.heart ? Math.max(0, 1 - (Date.now() - ui.heart.at) / 1200) : 0
-    heart.isActive = beat > 0 && !s.inside
+    heart.isActive = beat > 0 && (!s.inside || !!ui.party)
     if (heart.isActive) {
       place(curve, heart, ui.heart.x, ui.heart.z, 0, 0.95 + (1 - beat) * 0.4)
       const k = 1.2 + Math.sin(beat * Math.PI) * 1.1
       heart.transform.setScale(k, k, k)
+    }
+    for (let i = 0; i < partyCups.length; i++) {
+      const cup = partyCups[i],
+        g = party?.guests[i]
+      const show = !!party && (party.phase === 'hosting' || party.phase === 'ending') && !!g?.arrived
+      cup.isActive = show && visible(g.seat.x, g.seat.z)
+      if (!cup.isActive) continue
+      const dx = party.tx - g.seat.x,
+        dz = party.tz - g.seat.z,
+        len = Math.hypot(dx, dz) || 1
+      place(curve, cup, g.seat.x + (dx / len) * 0.33, g.seat.z + (dz / len) * 0.33, 0, 0.004)
     }
     let leaves = 0,
       n = 0
@@ -850,6 +887,24 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       from && ui.plantTo,
       from ? `${from.x},${from.z}>${ui.plantTo ? ui.plantTo.x + ',' + ui.plantTo.z : ''}@${ui.pick}#${ui.revision}` : '',
     )
+    if (party) {
+      const nowMs = performance.now()
+      if (nowMs - marksAt > 90) {
+        marksAt = nowMs
+        ui.partyMarks = party.guests.map((g) => {
+          const at = project(g.seat.x, g.seat.z, 1.05)
+          return {
+            id: g.id,
+            left: (at.x / width) * 100,
+            top: (at.z / height) * 100,
+            wish: g.wish || '',
+            done: !!g.done,
+            mood: g.mood,
+            frac: g.wish ? Math.max(0, Math.min(1, (g.wishUntil - nowMs) / 18000)) : 0,
+          }
+        })
+      }
+    } else if (ui.partyMarks.length) ui.partyMarks = []
     engine.update()
   }
   // Offline capture supplies the clock and camera. No input handlers or RAF loop.
@@ -883,6 +938,18 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       screen = { x: e.clientX, z: e.clientY },
       hitScale = chaseInfo.active ? Math.max(8.45, 13.49 / aspect) / (span * s.zoom) : 1
     if (ui.mode === 'build') {
+      if (floor) game.click(floor)
+      return
+    }
+    if (ui.party) {
+      if (ui.party.phase === 'result') return
+      for (const a of game.animals) {
+        if (!a.seated) continue
+        if (dist(project(a.x, a.z, 0.55), screen) < height * 0.076 * s.zoom * hitScale) {
+          game.click(a, 'animal')
+          return
+        }
+      }
       if (floor) game.click(floor)
       return
     }

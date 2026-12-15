@@ -20,6 +20,7 @@ import { createIsland } from '../scene/island.js'
 import Icon from './Icon.vue'
 import MapView from './Map.vue'
 import Workshop from './Workshop.vue'
+import PartyHud from './PartyHud.vue'
 const { game } = defineProps({ game: Object })
 const { inToy } = inject('toy')
 const { s, ui } = game
@@ -109,7 +110,7 @@ function press() {
     <div v-if="!loaded" class="loading"><img src="/isle.svg" width="77" />正在上岛…</div>
     <template v-else>
       <template v-if="ui.mode === 'walk' && ui.panel !== 'home'">
-        <div class="island-info">
+        <div class="island-info" v-if="!ui.party">
           <button
             class="time-badge cream"
             @click="game.advanceTime()"
@@ -146,7 +147,7 @@ function press() {
             </button>
           </div>
         </div>
-        <nav class="quick">
+        <nav class="quick" v-if="!ui.party">
           <button
             v-for="[id, label, k] in quick"
             :key="id"
@@ -158,7 +159,7 @@ function press() {
             <span class="cream"><Icon :id="id" /></span><b>{{ ui.inside && id === 'build' ? '装修' : label }}</b>
           </button>
         </nav>
-        <div class="dock cream">
+        <div class="dock cream" v-if="!ui.party">
           <button
             v-for="(t, i) in tools"
             :key="t.id"
@@ -173,8 +174,8 @@ function press() {
           </button>
         </div>
         <div class="actions">
-          <b v-if="ui.boost > 0" class="rush">汽水加速 {{ Math.ceil(ui.boost) }}s</b>
-          <div class="movement">
+          <b v-if="ui.boost > 0 && !ui.party" class="rush">汽水加速 {{ Math.ceil(ui.boost) }}s</b>
+          <div class="movement" v-if="!ui.party">
             <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> {{ ui.chase ? '移动 · 拖动鼠标转视角' : '跑步' }}
           </div>
           <button
@@ -192,6 +193,7 @@ function press() {
             <kbd>空格</kbd><ChevronsUp />跳跃
           </button>
           <button
+            v-if="!ui.party"
             class="act"
             :class="{ bite: ui.fishing?.bite }"
             @pointerdown="press()"
@@ -228,7 +230,15 @@ function press() {
         :style="{ opacity: Math.min(1, (ui.crossing.elapsed - 0.17) * 5.8, (0.68 - ui.crossing.elapsed) * 4.8) }"
       ></div>
       <Workshop :game="game" @edit="emit('edit')" />
-      <div class="toast" v-if="ui.toast" :key="ui.toast" :class="{ alert: ui.fishing?.bite }">{{ ui.toast }}</div>
+      <PartyHud :game="game" />
+      <div
+        class="toast"
+        v-if="ui.toast && ui.party?.phase !== 'result'"
+        :key="ui.toast"
+        :class="{ alert: ui.fishing?.bite }"
+      >
+        {{ ui.toast }}
+      </div>
     </template>
   </main>
 </template>

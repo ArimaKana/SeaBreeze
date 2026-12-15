@@ -4,6 +4,22 @@ import { reactive } from 'vue'
 import { createJournal, catchFish, housingCosts, rollSize, price, FRIEND } from './journal.js'
 import { spawnInsects, stepInsects, spawnAnimals, stepAnimals, nearestAnimal } from './wildlife.js'
 import {
+  TEAS,
+  TREATS,
+  RECIPES,
+  CHATS,
+  isTeaTable,
+  isStove,
+  findSeats,
+  comfort,
+  startHeat,
+  canStartParty,
+  createParty,
+  stepParty,
+  serveWish,
+  settleParty,
+} from './tea.js'
+import {
   tools,
   plants,
   walls,
@@ -54,7 +70,8 @@ import {
 
 const choose = (list) => list[Math.floor(Math.random() * list.length)]
 const duration = (id) => (isTree({ id }) ? 90000 : 35000)
-const canUseFurniture = (o) => o?.id === 'closet' || !!handmade[o?.id] || isDisplay(o)
+const canUseFurniture = (o) =>
+  o?.id === 'closet' || !!handmade[o?.id] || isDisplay(o) || isTeaTable(o?.id) || isStove(o?.id)
 const namesFor = (obj) => names[obj.id] || obj.id
 const FULL = 45000
 const GREET = 20000
@@ -185,6 +202,12 @@ export function createGame(s, storage) {
     display: null,
     heart: null,
     gentle: false,
+    partyTab: '茶席',
+    partyRef: null,
+    partyGuests: [],
+    party: null,
+    partyPick: null,
+    partyMarks: [],
   })
   const journal = createJournal(s, () => {
     save(true)
@@ -225,6 +248,7 @@ export function createGame(s, storage) {
     sown = false,
     run = null,
     tuneTimer = 0,
+    lastTune = 0,
     lastPlantSound = 0,
     lastSowSound = 0
   const sound = (n = 0) => {
@@ -296,7 +320,7 @@ export function createGame(s, storage) {
     return true
   }
   function jump() {
-    if (ui.mode !== 'walk' || ui.air || ui.panel || ui.crossing || ui.fishing) return false
+    if (ui.party?.phase === 'result' || ui.mode !== 'walk' || ui.air || ui.panel || ui.crossing || ui.fishing) return false
     clearRoute()
     ui.swing = 0
     ui.shake = null
@@ -345,7 +369,7 @@ export function createGame(s, storage) {
     clearRoute()
   }
   function toggleView() {
-    if (ui.crossing) return false
+    if (ui.crossing || ui.party) return false
     if (ui.mode === 'build') {
       note('建造时请使用俯瞰视角')
       return false
@@ -372,6 +396,7 @@ export function createGame(s, storage) {
   }
   function panel(name = '') {
     if (name && ui.crossing) return
+    if (name && ui.party) return
     if (name && ui.fishing) ui.fishing = null
     resetMove()
     ui.panel = name
@@ -379,7 +404,7 @@ export function createGame(s, storage) {
     if (name) sound()
   }
   function tool(id) {
-    if (ui.mode === 'build' || ui.panel || ui.crossing) return
+    if (ui.party || ui.mode === 'build' || ui.panel || ui.crossing) return
     ui.seed = ''
     ui.fishing = null
     clearRoute()
@@ -393,6 +418,7 @@ export function createGame(s, storage) {
     note(t.name + ' · ' + t.tip, 2)
   }
   function seed(id) {
+    if (ui.party) return
     panel()
     ui.tool = 'hand'
     ui.seed = id
@@ -447,6 +473,7 @@ export function createGame(s, storage) {
     ui.tick++
   }
   function changeFloor() {
+    if (ui.party) return false
     panel()
     ui.upstairs = s.upstairs = !s.upstairs
     ui.swing = 0
@@ -463,11 +490,12 @@ export function createGame(s, storage) {
   // A second switch right after the first is a double tap, not a decision.
   // Walking has its own hold and release rule in the tick instead.
   function stairs() {
-    if (!s.inside || !s.loft || ui.mode === 'build' || ui.crossing) return false
+    if (ui.party || !s.inside || !s.loft || ui.mode === 'build' || ui.crossing) return false
     if (performance.now() - stairAt < 600) return false
     return changeFloor()
   }
   function door() {
+    if (ui.party) return false
     panel()
     ui.upstairs = s.upstairs = false
     s.inside = !s.inside
@@ -483,7 +511,7 @@ export function createGame(s, storage) {
     save()
   }
   function crossDoor() {
-    if (ui.crossing || ui.mode === 'build') return
+    if (ui.party || ui.crossing || ui.mode === 'build') return
     panel()
     ui.seed = ''
     ui.tool = 'hand'
@@ -495,6 +523,7 @@ export function createGame(s, storage) {
     sound(1)
   }
   function travel(p) {
+    if (ui.party) return false
     panel()
     if (ui.mode === 'build') {
       ui.pan = { ...p }
@@ -709,6 +738,8 @@ export function createGame(s, storage) {
           music: '播放',
           lantern: '开关',
         }[o.id]
+      else if (isTeaTable(o?.id)) label = '茶话会'
+      else if (isStove(o?.id)) label = '煮茶'
       else if (isDisplay(o)) label = '陈列'
       else if (o?.id === 'closet') label = '换装'
       else if (isTree(o) && !o.ready) label = '摇树'
@@ -790,6 +821,11 @@ export function createGame(s, storage) {
   }
   function action(point) {
     if (ui.panel || ui.mode === 'build' || wait > 0 || ui.crossing || ui.air) return
+    if (ui.party) {
+      if (ui.party.phase === 'result') return
+      if (point?.kind === 'animal' && point.animal) return tapGuest(point.animal.id)
+      return partyAction()
+    }
     if (ui.fishing) {
       const hook = ui.fishing
       ui.fishing = null
@@ -822,6 +858,7 @@ export function createGame(s, storage) {
     }
     if (canUseFurniture(o) && t === 'hand' && !ui.seed && dist(p, s.player) <= 2.6) {
       turnTo(p)
+      if (isTeaTable(o.id) || isStove(o.id)) return openParty(o)
       if (o.id === 'closet') return panel('wardrobe')
       if (isDisplay(o)) return openDisplay(o)
       if (o.id === 'tank') openJournal('图鉴')
@@ -1054,6 +1091,19 @@ export function createGame(s, storage) {
   }
   function click(p, kind) {
     if (ui.panel || ui.crossing || ui.air) return
+    if (ui.party) {
+      if (ui.party.phase === 'result') return
+      if (kind === 'animal') return tapGuest(p.id)
+      if (kind === 'bug' || kind === 'door' || kind === 'stairs') return
+      const path = goNear(s, cell(p), walkable(s, round(p.x), round(p.z)) ? 0 : 1)
+      if (path) {
+        clearRoute()
+        route = path
+        ui.go = cell(p)
+        if (!route.length) ui.go = null
+      }
+      return
+    }
     if (ui.fishing) {
       action()
       return
@@ -1112,6 +1162,394 @@ export function createGame(s, storage) {
       arrival = null
     }
   }
+
+  // ── Tea party ─────────────────────────────────────────────────────
+  function partyTable() {
+    const ref = ui.partyRef
+    const o = ref && s[ref.area]?.items?.[key(ref.x, ref.z)]
+    return isTeaTable(o?.id) ? o : null
+  }
+  function partySetup() {
+    const table = partyTable()
+    if (!table) return null
+    const c = comfort(s, table)
+    return {
+      table,
+      seats: findSeats(s, table),
+      comfort: c,
+      tea: table.tea || '',
+      treats: [...(table.treats || [])],
+      season: ui.season,
+      hour: ui.hour,
+      heat: startHeat(c.total, table.tea, ui.hour, ui.season),
+      error: canStartParty(s, table, ui.partyGuests),
+    }
+  }
+  function openParty(o) {
+    if (!o || ui.party) return false
+    ui.partyRef = { area: areaKey(s), x: o.x, z: o.z }
+    ui.partyGuests = []
+    ui.partyTab = isStove(o.id) ? '茶点' : '茶席'
+    panel('party')
+    return true
+  }
+  function brew(id) {
+    if (ui.party) return false
+    const recipe = RECIPES[id]
+    if (!recipe || !journal.brew(id, ui.season)) return false
+    note((TEAS[id] ? '煮好了 ' : '做好了 ') + recipe.name + ' ×1')
+    return true
+  }
+  function saveTable() {
+    change(false)
+    save(true)
+  }
+  function placeTea(id) {
+    const table = partyTable()
+    const recipe = TEAS[id]
+    if (!table || !recipe || ui.party || !(s.bag[recipe.name] > 0)) return false
+    journal.remove(recipe.name, 1)
+    if (table.tea && TEAS[table.tea]) s.bag[TEAS[table.tea].name] = (s.bag[TEAS[table.tea].name] || 0) + 1
+    table.tea = id
+    saveTable()
+    sound(2)
+    return true
+  }
+  function takeTea() {
+    const table = partyTable()
+    if (!table || !table.tea || ui.party) return false
+    const recipe = TEAS[table.tea]
+    if (recipe) s.bag[recipe.name] = (s.bag[recipe.name] || 0) + 1
+    delete table.tea
+    saveTable()
+    sound(1)
+    return true
+  }
+  function placeTreat(id) {
+    const table = partyTable()
+    const recipe = TREATS[id]
+    if (!table || !recipe || ui.party || !(s.bag[recipe.name] > 0)) return false
+    const list = (table.treats ||= [])
+    if (list.length >= 3 || list.includes(id)) return false
+    journal.remove(recipe.name, 1)
+    list.push(id)
+    saveTable()
+    sound(2)
+    return true
+  }
+  function takeTreat(i) {
+    const table = partyTable()
+    if (!table || ui.party) return false
+    const list = table.treats || []
+    const id = list[i]
+    if (!id) return false
+    list.splice(i, 1)
+    if (!list.length) delete table.treats
+    const recipe = TREATS[id]
+    if (recipe) s.bag[recipe.name] = (s.bag[recipe.name] || 0) + 1
+    saveTable()
+    sound(1)
+    return true
+  }
+  function toggleGuest(id) {
+    if (ui.party) return false
+    const a = animals.find((x) => x.id === id)
+    if (!a || (s.journal.friends?.[id] || 0) < 1) {
+      note((a?.name || '这位朋友') + '还不够熟悉（至少 1 颗心）')
+      return false
+    }
+    const at = ui.partyGuests.indexOf(id)
+    if (at >= 0) ui.partyGuests.splice(at, 1)
+    else if (ui.partyGuests.length >= 4) {
+      note('最多邀请 4 位朋友')
+      return false
+    } else ui.partyGuests.push(id)
+    sound()
+    return true
+  }
+  // Grid route for a guest to reach the cells beside a seat. Returns null
+  // when the seat is not reachable on foot, so the guest can pop in instead.
+  function seatRoute(from, seat, maxLen = 16) {
+    const a = areaOf(s)
+    const start = cell(from)
+    const goal = (x, z) => walkable(s, x, z) && Math.max(Math.abs(x - seat.x), Math.abs(z - seat.z)) <= 1
+    if (goal(start.x, start.z)) return []
+    if (!inside(a, start.x, start.z)) return null
+    const seen = new Set([key(start.x, start.z)])
+    const queue = [{ x: start.x, z: start.z, prev: null, steps: 0 }]
+    for (let n = 0; n < queue.length; n++) {
+      const cur = queue[n]
+      if (cur.steps >= maxLen) continue
+      for (const [dx, dz] of [
+        [0, 1],
+        [1, 0],
+        [-1, 0],
+        [0, -1],
+        [1, 1],
+        [-1, 1],
+        [1, -1],
+        [-1, -1],
+      ]) {
+        const x = cur.x + dx,
+          z = cur.z + dz,
+          k = key(x, z)
+        if (seen.has(k) || !inside(a, x, z) || !walkable(s, x, z) || !canStep(a, cur, x, z)) continue
+        if (dx && dz && (!walkable(s, x, cur.z) || !walkable(s, cur.x, z))) continue
+        seen.add(k)
+        const node = { x, z, prev: cur, steps: cur.steps + 1 }
+        if (goal(x, z)) {
+          const path = []
+          for (let t = node; t.prev; t = t.prev) path.push({ x: t.x, z: t.z })
+          return path.reverse()
+        }
+        queue.push(node)
+      }
+    }
+    return null
+  }
+  function arriveGuest(g, a) {
+    g.arrived = true
+    g.route = null
+    if (!a) return
+    a.x = g.seat.x
+    a.z = g.seat.z
+    a.angle = g.angle
+    a.goal = null
+    a.moving = false
+    a.run = 0
+    a.follow = 0
+    a.seated = true
+    a.joy = 0.7
+  }
+  function startParty() {
+    if (ui.party) return false
+    const table = partyTable()
+    const guestIds = [...ui.partyGuests]
+    const err = canStartParty(s, table, guestIds)
+    if (err) {
+      note(err)
+      sound(3)
+      return false
+    }
+    const now = performance.now()
+    const party = createParty(s, table, guestIds, { now, hour: ui.hour, season: ui.season })
+    party.guests.forEach((g, i) => {
+      const a = animals.find((x) => x.id === g.id)
+      if (!a) {
+        g.arrived = true
+        return
+      }
+      a.follow = 0
+      a.goal = null
+      a.moving = false
+      a.run = 0
+      if (!s.inside) {
+        const route = seatRoute({ x: a.x, z: a.z }, g.seat)
+        if (route && route.length) {
+          g.route = route
+          g.routeIndex = 0
+        } else if (route) g.arriveAt = now
+      }
+      if (!g.route && !g.arrived) g.arriveAt = now + 350 + i * 220
+    })
+    ui.party = party
+    ui.partyPick = null
+    ui.partyMarks = []
+    ui.partyGuests = []
+    panel()
+    note('茶话会开始啦，点点客人回应心愿吧', 3)
+    sound(2)
+    return true
+  }
+  function partyTick(now, dt) {
+    const p = ui.party
+    if (!p || p.phase === 'result') return
+    const ids = new Set(p.guests.map((g) => g.id))
+    stepAnimals(
+      animals.filter((a) => !ids.has(a.id)),
+      dt,
+      s,
+      s.player,
+      ui.velocity > 3.4,
+    )
+    if (p.phase === 'gather') {
+      let all = true
+      for (const g of p.guests) {
+        const a = animals.find((x) => x.id === g.id)
+        if (!g.arrived && g.route && g.routeIndex < g.route.length && a) {
+          let step = (animalKinds[a.kind]?.speed || 2) * 1.8 * dt
+          while (step > 0 && g.routeIndex < g.route.length) {
+            const wp = g.route[g.routeIndex]
+            const dx = wp.x - a.x,
+              dz = wp.z - a.z,
+              len = Math.hypot(dx, dz)
+            if (len <= step) {
+              a.x = wp.x
+              a.z = wp.z
+              g.routeIndex++
+              step -= len
+              a.moving = true
+              a.run = 1
+            } else {
+              a.x += (dx / Math.max(len, 1e-4)) * step
+              a.z += (dz / Math.max(len, 1e-4)) * step
+              a.angle = Math.atan2(dx, dz)
+              a.moving = true
+              a.run = 1
+              step = 0
+            }
+          }
+          if (g.routeIndex >= g.route.length) {
+            g.route = null
+            g.arriveAt = now
+          }
+        }
+        if (!g.arrived && g.arriveAt && now >= g.arriveAt) arriveGuest(g, a)
+        if (!g.arrived) all = false
+      }
+      if (all || now >= p.gatherUntil) {
+        for (const g of p.guests) if (!g.arrived) arriveGuest(g, animals.find((x) => x.id === g.id))
+        p.phase = 'hosting'
+        p.hostingAt = now
+        p.guests.forEach((g, i) => {
+          g.nextWishAt = Math.max(g.nextWishAt, now + 800 + i * 360)
+        })
+        if (p.music && s.sound) {
+          melody(MUSIC_SONG, 0.2)
+          lastTune = now
+        }
+        note('大家入座啦，点点客人回应心愿吧', 3)
+        sound(1)
+      }
+      return
+    }
+    const events = stepParty(p, now)
+    for (const ev of events) {
+      if (ev.type === 'ending') {
+        note('大家都心满意足啦！', 2.4)
+        sound(2)
+      } else if (ev.type === 'finish') {
+        finishParty()
+        return
+      }
+    }
+    if (p.music && p.phase === 'hosting' && s.sound && now - lastTune > 2500) {
+      melody(MUSIC_SONG, 0.2)
+      lastTune = now
+    }
+  }
+  function tapGuest(id) {
+    const p = ui.party
+    if (!p || p.phase !== 'hosting') return false
+    const g = p.guests.find((x) => x.id === id)
+    if (!g) return false
+    if (g.done) {
+      note(g.name + '已经心满意足啦')
+      return false
+    }
+    if (!g.wish) {
+      note(g.name + '正陶醉在茶香里…')
+      return false
+    }
+    if (g.wish === 'treat') {
+      ui.partyPick = ui.partyPick === id ? null : id
+      sound()
+      return true
+    }
+    return serveParty(id, g.wish)
+  }
+  function serveParty(id, kind, treatId) {
+    const p = ui.party
+    if (!p) return false
+    const res = serveWish(p, id, kind, treatId, performance.now())
+    if (!res.ok) {
+      if (res.reason) note(res.reason)
+      return false
+    }
+    const g = p.guests.find((x) => x.id === id)
+    if (res.fav || res.done) sound(2)
+    else sound(1)
+    ui.heart = { x: g.seat.x, z: g.seat.z, at: Date.now() }
+    let line
+    if (res.fav) {
+      const name = res.kind === 'tea' ? TEAS[res.recipe]?.name : TREATS[res.recipe]?.name
+      line = '哇，是' + name + '！' + g.name + '最喜欢这个啦！'
+    } else if (res.kind === 'chat') {
+      line = choose(CHATS[g.kind] || CHATS.rabbit)
+    } else if (res.kind === 'tea') {
+      line = g.name + '喝了一口茶，露出满足的表情'
+    } else {
+      line = g.name + '开心地吃起了' + (TREATS[res.recipe]?.name || '点心')
+    }
+    if (res.done) line += ' · ' + g.name + '心满意足啦'
+    note(line, 2.6)
+    ui.partyPick = null
+    return true
+  }
+  function partyAction() {
+    const p = ui.party
+    if (!p || p.phase !== 'hosting') return false
+    const guests = p.guests.filter((g) => !g.done && g.wish)
+    if (!guests.length) {
+      note('客人们正享受着茶香…')
+      return false
+    }
+    const pick = guests.sort(
+      (a, b) =>
+        Math.hypot(a.seat.x - s.player.x, a.seat.z - s.player.z) -
+        Math.hypot(b.seat.x - s.player.x, b.seat.z - s.player.z),
+    )[0]
+    return tapGuest(pick.id)
+  }
+  function finishParty() {
+    const p = ui.party
+    if (!p || p.phase === 'result') return false
+    const summary = settleParty(p)
+    summary.season = ui.season
+    summary.day = ui.day
+    const table = s[p.area]?.items?.[key(p.x, p.z)]
+    if (table && isTeaTable(table.id)) {
+      delete table.tea
+      delete table.treats
+    }
+    for (const g of p.guests) {
+      const a = animals.find((x) => x.id === g.id)
+      if (!a) continue
+      a.seated = false
+      a.goal = null
+      a.moving = false
+      a.run = 0
+      a.follow = 0
+      a.joy = 0.9
+      if (a.home) {
+        a.x = a.home.x
+        a.z = a.home.z
+      }
+    }
+    tuneStop?.()
+    tuneStop = null
+    tuneTimer = 0
+    const outcome = journal.finishTea(summary)
+    p.phase = 'result'
+    p.result = { ...summary, ...outcome }
+    ui.partyPick = null
+    save(true)
+    return true
+  }
+  function endParty() {
+    const p = ui.party
+    if (!p || p.phase === 'result') return false
+    return finishParty()
+  }
+  function closePartyResult() {
+    const p = ui.party
+    if (!p || p.phase !== 'result') return false
+    ui.party = null
+    ui.partyMarks = []
+    ui.partyPick = null
+    sound()
+    return true
+  }
   function categories() {
     return s.inside
       ? ['家具', '陈列', '地面', '墙体', '移动', '拆除']
@@ -1163,12 +1601,12 @@ export function createGame(s, storage) {
     sound()
   }
   function furnish() {
-    if (ui.crossing) return
+    if (ui.party || ui.crossing) return
     build()
     tab('家具', '客厅')
   }
   function build(move = false) {
-    if (ui.crossing) return
+    if (ui.party || ui.crossing) return
     panel()
     clearRange()
     ui.mode = 'build'
@@ -1255,6 +1693,7 @@ export function createGame(s, storage) {
       if (atHome(s, x, z)) return '在房屋菜单中为小屋选址'
       if (o?.id === 'bridge' && dist(s.player, p) < 0.72) return '先从桥上走开吧'
       if (o?.show?.length) return '先把里面的鱼虫取出来吧'
+      if (o?.tea || o?.treats?.length) return '先把桌上的茶点取下来吧'
       return ''
     }
     if (ui.tab === '地面') {
@@ -1441,7 +1880,9 @@ export function createGame(s, storage) {
     stepInsects(insects, elapsed, ui.hour, s)
     // Animals live on the island whether or not the player is indoors. A
     // running player scares the shy ones; tiptoeing up to them does not.
-    stepAnimals(animals, dt, s, s.player, ui.velocity > 3.4)
+    // Invited guests are seated by the tea party while it is running.
+    if (ui.party) partyTick(now, dt)
+    else stepAnimals(animals, dt, s, s.player, ui.velocity > 3.4)
     if (ui.fishing) {
       if (now > ui.fishing.biteAt + 3000) {
         ui.fishing = null
@@ -1632,6 +2073,11 @@ export function createGame(s, storage) {
     if (['Space', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'ArrowDown'].includes(k)) e.preventDefault()
     if (ui.crossing || e.repeat) return
     if (k === 'Escape') {
+      if (ui.party) {
+        if (ui.party.phase === 'result') closePartyResult()
+        else endParty()
+        return
+      }
       if (ui.panel) panel()
       else if (ui.lifted) tab('移动')
       else if (ui.mode === 'build') finish()
@@ -1641,6 +2087,12 @@ export function createGame(s, storage) {
     }
     if (ui.panel) return
     keys.add(k)
+    if (ui.party) {
+      if (ui.party.phase === 'result') return
+      if (k === 'Space') jump()
+      else if (k === 'KeyE') partyAction()
+      return
+    }
     if (ui.mode === 'build') {
       if (k === 'KeyB') finish()
       if (k === 'KeyR') ui.rot = (ui.rot + 1) % 4
@@ -1673,6 +2125,20 @@ export function createGame(s, storage) {
     displayTake,
     openJournal,
     freeHousing,
+    partyTable,
+    partySetup,
+    openParty,
+    brew,
+    placeTea,
+    takeTea,
+    placeTreat,
+    takeTreat,
+    toggleGuest,
+    startParty,
+    tapGuest,
+    serveParty,
+    endParty,
+    closePartyResult,
     save,
     change,
     resetMove,
