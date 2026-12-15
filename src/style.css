@@ -1127,12 +1127,6 @@ kbd {
   .tray .subs button {
     padding: 0.6em 0.84em;
   }
-  .tray .subs .wide {
-    display: none;
-  }
-  .tray .subs .tight {
-    display: inline;
-  }
   .tray .build-info {
     left: 1em;
     transform: none;
