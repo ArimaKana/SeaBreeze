@@ -226,6 +226,7 @@ export function createGame(s, storage) {
   const keys = new Set(),
     stick = { x: 0, z: 0 },
     history = []
+  let buildStart = null
   const insects = spawnInsects(s),
     animals = spawnAnimals(s)
   let route = [],
@@ -1226,7 +1227,7 @@ export function createGame(s, storage) {
     const table = isTeaTable(o.id) ? o : nearestTeaTable()
     ui.partyRef = table ? { area: areaKey(s), x: table.x, z: table.z } : null
     ui.partyGuests = []
-    ui.partyTab = isStove(o.id) ? '茶点' : '茶席'
+    ui.partyTab = isStove(o.id) ? '煮茶' : '茶席'
     panel('party')
     return true
   }
@@ -1649,6 +1650,7 @@ export function createGame(s, storage) {
     ui.mode = 'build'
     ui.tool = 'hand'
     ui.seed = ''
+    buildStart = JSON.stringify([areaKey(s), areaOf(s), s.house])
     history.length = 0
     ui.undo = 0
     const area = areaOf(s)
@@ -1672,8 +1674,34 @@ export function createGame(s, storage) {
     ui.undo = 0
     ui.target = null
     ui.toast = ''
+    buildStart = null
     save(true)
     sound(2)
+  }
+  function cancelBuild() {
+    if (ui.mode !== 'build') return false
+    if (buildStart) {
+      const [areaName, area, house] = JSON.parse(buildStart)
+      s[areaName] = area
+      s.house = house
+      ui.shapeRevision++
+    }
+    buildStart = null
+    resetMove()
+    clearRange()
+    panel()
+    ui.mode = 'walk'
+    if (ui.chase) resetCamera()
+    ui.lifted = null
+    history.length = 0
+    ui.undo = 0
+    ui.target = null
+    ui.toast = ''
+    change()
+    save(true)
+    sound(1)
+    note('已取消本次建造')
+    return true
   }
   function snapshot() {
     if (stroke) return
@@ -2200,6 +2228,7 @@ export function createGame(s, storage) {
     theme,
     build,
     finish,
+    cancelBuild,
     categories,
     choices,
     undo,

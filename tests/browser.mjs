@@ -171,6 +171,11 @@ try {
   await click('空手')
   await click('建造')
   checkTopRight(await button('完成').boundingBox())
+  assert(await button('取消').isVisible())
+  await click('取消')
+  await button('建造').waitFor()
+  await click('建造')
+  checkTopRight(await button('完成').boundingBox())
   await click('砖块')
   await shot('build')
   const { width: w, height: h } = page.viewportSize()
@@ -192,6 +197,7 @@ try {
   await click('卧室')
   await shot('furniture')
   // A theme has its own tab with every piece flat and no room row.
+  const short = mobile && !tablet
   const saved = (id, present) =>
     page.waitForFunction(
       ([id, present]) =>
@@ -200,14 +206,14 @@ try {
       [id, present],
       { timeout: 8000 },
     )
-  await click('海盐船舱')
-  assert.equal(await page.getByRole('button', { name: '听雨茶寮', exact: true }).count(), 1)
-  assert.equal(await page.getByRole('button', { name: '蔷薇客厅', exact: true }).count(), 1)
-  assert.equal(await page.getByRole('button', { name: '星夜阁楼', exact: true }).count(), 1)
-  assert.equal(await page.getByRole('button', { name: '松果营地', exact: true }).count(), 1)
-  assert.equal(await page.getByRole('button', { name: '蜜糖甜品屋', exact: true }).count(), 1)
-  assert.equal(await page.getByRole('button', { name: '玻璃花房', exact: true }).count(), 1)
-  assert.equal(await page.getByRole('button', { name: '暖炉冬屋', exact: true }).count(), 1)
+  await click(short ? '船舱' : '海盐船舱')
+  assert.equal(await page.getByRole('button', { name: short ? '茶寮' : '听雨茶寮', exact: true }).count(), 1)
+  assert.equal(await page.getByRole('button', { name: short ? '蔷薇' : '蔷薇客厅', exact: true }).count(), 1)
+  assert.equal(await page.getByRole('button', { name: short ? '星夜' : '星夜阁楼', exact: true }).count(), 1)
+  assert.equal(await page.getByRole('button', { name: short ? '松果' : '松果营地', exact: true }).count(), 1)
+  assert.equal(await page.getByRole('button', { name: short ? '蜜糖' : '蜜糖甜品屋', exact: true }).count(), 1)
+  assert.equal(await page.getByRole('button', { name: short ? '花房' : '玻璃花房', exact: true }).count(), 1)
+  assert.equal(await page.getByRole('button', { name: short ? '暖炉' : '暖炉冬屋', exact: true }).count(), 1)
   assert.equal(await page.getByRole('button', { name: '卧室', exact: true }).count(), 0)
   await shot('theme')
   await click('救生圈')
@@ -215,7 +221,7 @@ try {
   await saved('lifeRing', true)
   await click('撤销')
   await saved('lifeRing', false)
-  await click('奶油原木')
+  await click(short ? '原木' : '奶油原木')
   await click('卧室')
   await click('圆凳')
   await page.mouse.click(w * 0.466, h * 0.5)

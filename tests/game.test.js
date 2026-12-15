@@ -305,6 +305,44 @@ test('floor brushes, wall placement, undo and removal are consistent', () => {
   g.buildAt(p)
   assert(walkable(g.s, 5, 4))
 })
+test('cancelling build rolls back the island and room edits made during the session', () => {
+  let saved
+  const g = play({
+      setItem(_, text) {
+        saved = text
+      },
+    }),
+    s = g.s,
+    p = { x: 5, z: 4 }
+  areaFree(s, 4, 3, 4, 4)
+  const floor = ground(s.island, p.x, p.z)
+  const islandItems = JSON.stringify(s.island.items)
+  g.build()
+  g.tab('地面')
+  g.ui.pick = 'stone'
+  assert(g.buildAt(p))
+  g.tab('墙体')
+  g.ui.pick = 'panel'
+  assert(g.buildAt(p))
+  assert.notEqual(ground(s.island, p.x, p.z), floor)
+  assert(g.cancelBuild())
+  assert.equal(g.ui.mode, 'walk')
+  assert.equal(g.ui.undo, 0)
+  assert.equal(ground(s.island, p.x, p.z), floor)
+  assert.equal(JSON.stringify(s.island.items), islandItems)
+  assert.equal(JSON.stringify(JSON.parse(saved).island.items), islandItems)
+  assert.equal(g.cancelBuild(), false)
+
+  g.door()
+  assert(s.inside)
+  const roomItems = JSON.stringify(s.room.items)
+  g.build()
+  g.tab('墙体')
+  g.ui.pick = 'plaster'
+  assert(g.buildAt({ x: 3, z: 3 }))
+  assert(g.cancelBuild())
+  assert.equal(JSON.stringify(s.room.items), roomItems)
+})
 test('moving home rejects blocked sites and preserves rooms, expansion retains partitions and furniture', () => {
   const g = play(),
     s = g.s

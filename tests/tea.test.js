@@ -258,7 +258,7 @@ test('a tea corner opens the panel, swaps tea and treats on the table, blocks de
   Object.assign(s.player, { x: 10, z: 15 })
   g.action({ x: 10, z: 14 })
   assert.equal(g.ui.panel, 'party')
-  assert.equal(g.ui.partyTab, '茶点')
+  assert.equal(g.ui.partyTab, '煮茶')
   g.panel()
 
   g.openParty(table)
@@ -345,7 +345,7 @@ test('the tea entry finds the nearest table, guides an empty area and jumps to f
   Object.assign(s.player, { x: 11, z: 13 })
   g.action({ x: 11, z: 12 })
   assert.equal(g.ui.panel, 'party')
-  assert.equal(g.ui.partyTab, '茶点')
+  assert.equal(g.ui.partyTab, '煮茶')
   assert.equal(g.partySetup().table, near)
   g.panel()
 

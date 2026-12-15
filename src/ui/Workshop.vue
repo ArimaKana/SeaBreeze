@@ -206,6 +206,7 @@ const canFull = !!document.fullscreenEnabled
         >
           <Undo2 />{{ ui.lifted ? '放回' : '撤销' }}
         </button>
+        <button v-if="!moving" class="pill" @click="game.cancelBuild()"><X />取消</button>
         <button class="pill primary" @click="game.finish()">
           <component :is="moving ? X : Check" />{{ moving ? '取消' : '完成' }}
         </button>
@@ -587,7 +588,7 @@ const canFull = !!document.fullscreenEnabled
             <p>
               按 B 开始建造或装修。按 F
               摆放家具，室外也能摆。在「园林」里可以找到亭子、月洞门和翠竹。点击格子放置，R 旋转，Z
-              撤销。选择「移动」调整现有物件。用
+              撤销；「完成」左边的「取消」会放弃本次建造的改动并恢复原状。选择「移动」调整现有物件。用
               WASD、右键拖动或手指滑动平移视角，滚轮或双指缩放。拖动鼠标可连续铺地、建墙或种植物；「植物」页的「种一片」可以框选一整片。同层相邻的围栏或隔断能自动转角。河水上可铺栈桥。
             </p>
             <p>

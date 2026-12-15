@@ -29,7 +29,7 @@ const { game } = defineProps({ game: Object })
 const { s, ui, journal } = game
 const j = s.journal
 const report = ref('')
-const tabs = ['茶席', '茶点', '邀请']
+const tabs = ['茶席', '煮茶', '烘焙', '邀请']
 const setup = computed(() => {
   void ui.revision
   return game.partySetup()
@@ -139,7 +139,7 @@ function start() {
           <p>客人尽兴后会送上回礼；每位朋友每天最多通过茶会增加 1 颗心，最多 5 颗心成为知己。</p>
         </div>
       </template>
-      <template v-else-if="ui.partyTab === '茶点'">
+      <template v-else-if="ui.partyTab === '煮茶'">
         <div class="on-table">
           <b>桌上</b>
           <span class="chip tea" v-if="setup.tea">
@@ -153,7 +153,6 @@ function start() {
           </span>
           <span class="chip none" v-if="!setup.treats.length">还没摆点心</span>
         </div>
-        <h3 class="section"><Coffee />煮茶</h3>
         <div class="recipe" v-for="id in TEA_IDS" :key="id" :class="{ locked: !unlocked(id), on: setup.tea === id }">
           <div class="info">
             <b>{{ TEAS[id].name }}<small>{{ TEAS[id].note }}</small></b>
@@ -184,7 +183,22 @@ function start() {
             <span class="badge" v-else-if="setup.tea === id">已在桌上</span>
           </div>
         </div>
-        <h3 class="section"><Cookie />烘焙点心</h3>
+        <p class="hints-line">煮好的茶会放进背包，再点「摆上桌」放到茶桌。</p>
+      </template>
+      <template v-else-if="ui.partyTab === '烘焙'">
+        <div class="on-table">
+          <b>桌上</b>
+          <span class="chip tea" v-if="setup.tea">
+            <Coffee />{{ TEAS[setup.tea].name }}
+            <button aria-label="把茶取回背包" @click="game.takeTea()"><X /></button>
+          </span>
+          <span class="chip none" v-else>还没摆茶</span>
+          <span class="chip" v-for="(id, i) in setup.treats" :key="id">
+            <Cookie />{{ TREATS[id].name }}
+            <button aria-label="把点心取回背包" @click="game.takeTreat(i)"><X /></button>
+          </span>
+          <span class="chip none" v-if="!setup.treats.length">还没摆点心</span>
+        </div>
         <div
           class="recipe"
           v-for="id in TREAT_IDS"
