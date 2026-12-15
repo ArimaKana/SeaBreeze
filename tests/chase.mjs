@@ -128,7 +128,9 @@ try {
   await flush()
   const looked = await read()
   const turn = Math.atan2(looked.player.x - walked.player.x, looked.player.z - walked.player.z)
-  const yaw = 200 * 0.0055
+  // Facing +z, the camera's screen right is world -x, so turning right
+  // decreases the yaw.
+  const yaw = -200 * 0.0055
   assert(
     Math.abs(angleDiff(turn, yaw)) < 0.2,
     'W follows the rotated camera heading: ' + turn + ' vs ' + yaw,
@@ -142,7 +144,7 @@ try {
   const strafed = await read()
   const side = Math.atan2(strafed.player.x - looked.player.x, strafed.player.z - looked.player.z)
   assert(
-    Math.abs(angleDiff(side, yaw + Math.PI / 2)) < 0.22,
+    Math.abs(angleDiff(side, yaw - Math.PI / 2)) < 0.22,
     'D strafes right relative to the camera: ' + side,
   )
   await shot('strafe')
@@ -218,7 +220,7 @@ try {
   assert(pad, 'touch joystick is visible')
   const cx = pad.x + pad.width / 2,
     cy = pad.y + pad.height / 2
-  const touchYaw = 200 * 0.0055
+  const touchYaw = -200 * 0.0055
   await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: cx, y: cy, id: 2 }] })
   await client.send('Input.dispatchTouchEvent', {
     type: 'touchMove',

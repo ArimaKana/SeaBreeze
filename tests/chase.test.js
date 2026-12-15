@@ -118,9 +118,9 @@ test('WASD moves relative to the camera and the character faces its movement', (
   g.keys.add('KeyD')
   g.step(10)
   g.keys.clear()
-  assert(Math.abs(g.s.player.x - (OPEN.x + 2.8)) < 1e-6)
+  assert(Math.abs(g.s.player.x - (OPEN.x - 2.8)) < 1e-6)
   assert(Math.abs(g.s.player.z - OPEN.z) < 1e-9)
-  assert(Math.abs(g.s.player.angle - Math.PI / 2) < 1e-9)
+  assert(Math.abs(g.s.player.angle + Math.PI / 2) < 1e-9)
   assert.equal(g.ui.camYaw, 0, 'strafing does not turn the camera')
 
   Object.assign(g.s.player, { ...OPEN, angle: 0 })
@@ -128,9 +128,9 @@ test('WASD moves relative to the camera and the character faces its movement', (
   g.keys.add('KeyA')
   g.step(10)
   g.keys.clear()
-  assert(Math.abs(g.s.player.x - (OPEN.x - 2.8)) < 1e-6)
+  assert(Math.abs(g.s.player.x - (OPEN.x + 2.8)) < 1e-6)
   assert(Math.abs(g.s.player.z - OPEN.z) < 1e-9)
-  assert(Math.abs(g.s.player.angle + Math.PI / 2) < 1e-9)
+  assert(Math.abs(g.s.player.angle - Math.PI / 2) < 1e-9)
 
   Object.assign(g.s.player, { ...OPEN, angle: 0 })
   g.step()
@@ -138,9 +138,9 @@ test('WASD moves relative to the camera and the character faces its movement', (
   g.keys.add('KeyD')
   g.step(10)
   g.keys.clear()
-  assert(Math.abs(g.s.player.x - (OPEN.x + 2.8 * Math.SQRT1_2)) < 1e-6)
+  assert(Math.abs(g.s.player.x - (OPEN.x - 2.8 * Math.SQRT1_2)) < 1e-6)
   assert(Math.abs(g.s.player.z - (OPEN.z + 2.8 * Math.SQRT1_2)) < 1e-6)
-  assert(Math.abs(g.s.player.angle - Math.PI / 4) < 1e-9)
+  assert(Math.abs(g.s.player.angle + Math.PI / 4) < 1e-9)
 })
 
 test('dragging rotates the chase camera and movement follows the new heading', () => {
@@ -150,7 +150,7 @@ test('dragging rotates the chase camera and movement follows the new heading', (
 
   assert.equal(g.look(100, 25), true)
   const yaw = g.ui.camYaw
-  assert(Math.abs(yaw - 0.55) < 1e-9, 'dragging right turns the view right')
+  assert(Math.abs(yaw + 0.55) < 1e-9, 'dragging right turns the view right (toward -x at yaw 0)')
   assert(Math.abs(g.ui.camPitch - 0.08) < 1e-9, 'dragging down tilts the view down')
   g.look(0, 100000)
   assert.equal(g.ui.camPitch, 0.34)

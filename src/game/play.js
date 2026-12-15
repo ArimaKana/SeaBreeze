@@ -307,15 +307,17 @@ export function createGame(s, storage) {
     ui.camYaw = s.player.angle || 0
     ui.camPitch = 0
   }
+  // The camera looks along (sin yaw, cos yaw), so its screen right is
+  // (-cos yaw, sin yaw) in world space.
   function chaseMove(dx, dz) {
     const yaw = ui.camYaw || 0,
       c = Math.cos(yaw),
       sin = Math.sin(yaw)
-    return { x: dx * c - dz * sin, z: -dx * sin - dz * c }
+    return { x: -dx * c - dz * sin, z: dx * sin - dz * c }
   }
   function look(dx, dy) {
     if (!ui.chase || s.inside || ui.mode !== 'walk' || ui.crossing || ui.panel) return false
-    ui.camYaw = wrapAngle((ui.camYaw || 0) + dx * 0.0055)
+    ui.camYaw = wrapAngle((ui.camYaw || 0) - dx * 0.0055)
     ui.camPitch = clamp((ui.camPitch || 0) + dy * 0.0032, -0.16, 0.34)
     return true
   }
