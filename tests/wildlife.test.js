@@ -111,8 +111,10 @@ test('small animals keep their distance instead of stacking together', () => {
   const list = spawnAnimals(s)
   const overlap = (a, b) => dist(a, b)
   for (let i = 0; i < list.length; i++)
-    for (let j = i + 1; j < list.length; j++)
+    for (let j = i + 1; j < list.length; j++) {
       assert(overlap(list[i], list[j]) >= 0.8, `${list[i].id} and ${list[j].id} spawned together`)
+      assert(overlap(list[i], list[j]) >= 4, `${list[i].id} and ${list[j].id} live too close`)
+    }
   // All ten crowded on one spot with the player beside them: they spread out.
   clear(s, 8, 8, 36, 36)
   const spot = { x: 12, z: 12 }
@@ -129,6 +131,27 @@ test('small animals keep their distance instead of stacking together', () => {
         overlap(list[i], list[j]) >= 0.75,
         `${list[i].id} and ${list[j].id} still overlap at ${overlap(list[i], list[j])}`,
       )
+})
+test('animals are scattered across the island and stroll at a relaxed pace', () => {
+  const s = freshWorld()
+  const list = spawnAnimals(s)
+  const xs = list.map((a) => a.x),
+    zs = list.map((a) => a.z)
+  assert(Math.max(...xs) - Math.min(...xs) >= 30, 'animals cluster in one part of the island')
+  assert(Math.max(...zs) - Math.min(...zs) >= 28, 'animals cluster in one part of the island')
+  // Every quarter of the island is home to someone.
+  for (const [west, north] of [
+    [true, true],
+    [true, false],
+    [false, true],
+    [false, false],
+  ])
+    assert(
+      list.filter((a) => (a.x < s.island.w / 2) === west && (a.z < s.island.h / 2) === north).length >= 2,
+      'an empty quarter of the island',
+    )
+  // No one is faster than a slow walk beside the player any more.
+  for (const [kind, cfg] of Object.entries(animalKinds)) assert(cfg.speed <= 1.6, kind + ' is still too fast')
 })
 test('animals spawn on open ground, shy ones flee a runner and friendly ones come over', () => {
   const s = freshWorld()

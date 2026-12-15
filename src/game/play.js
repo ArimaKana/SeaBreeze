@@ -1305,6 +1305,21 @@ export function createGame(s, storage) {
     sound()
     return true
   }
+  // Guests close enough to stroll over walk to their seat during the gather
+  // moment. Anyone farther away follows the scent of tea and settles in
+  // without a long cross-island trek.
+  const WALK_BUDGET = 2800
+  function routeTime(a, route) {
+    let len = 0,
+      x = a.x,
+      z = a.z
+    for (const wp of route) {
+      len += Math.hypot(wp.x - x, wp.z - z)
+      x = wp.x
+      z = wp.z
+    }
+    return (len / Math.max(0.1, (animalKinds[a.kind]?.speed || 2) * 1.8)) * 1000
+  }
   // Grid route for a guest to reach the cells beside a seat. Returns null
   // when the seat is not reachable on foot, so the guest can pop in instead.
   function seatRoute(from, seat, maxLen = 16) {
@@ -1371,6 +1386,7 @@ export function createGame(s, storage) {
     }
     const now = performance.now()
     const party = createParty(s, table, guestIds, { now, hour: ui.hour, season: ui.season })
+    let byScent = false
     party.guests.forEach((g, i) => {
       const a = animals.find((x) => x.id === g.id)
       if (!a) {
@@ -1383,19 +1399,26 @@ export function createGame(s, storage) {
       a.run = 0
       if (!s.inside) {
         const route = seatRoute({ x: a.x, z: a.z }, g.seat)
-        if (route && route.length) {
+        if (route && route.length && routeTime(a, route) <= WALK_BUDGET) {
           g.route = route
           g.routeIndex = 0
-        } else if (route) g.arriveAt = now
+        } else if (route && !route.length) g.arriveAt = now
+        else {
+          // Too far to walk over during the gather moment: the guest follows
+          // the tea's scent straight to the table instead.
+          g.scent = true
+          byScent = true
+          g.arriveAt = now + 350 + i * 220
+        }
       }
-      if (!g.route && !g.arrived) g.arriveAt = now + 350 + i * 220
+      if (!g.route && !g.arrived && !g.arriveAt) g.arriveAt = now + 350 + i * 220
     })
     ui.party = party
     ui.partyPick = null
     ui.partyMarks = []
     ui.partyGuests = []
     panel()
-    note('茶话会开始啦，点点客人回应心愿吧', 3)
+    note(byScent ? '茶话会开始啦，远处的朋友循着茶香入座啦' : '茶话会开始啦，点点客人回应心愿吧', 3)
     sound(2)
     return true
   }

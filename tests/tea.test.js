@@ -464,6 +464,34 @@ test('wishes are served once each, favorites add extra mood and heat, and the se
   assert.deepEqual(TIER_COINS, [0, 10, 20, 35])
 })
 
+test('near guests walk to their seat while far guests follow the tea scent in', () => {
+  const g = setup()
+  const s = g.s
+  const table = garden(g)
+  Object.assign(s.bag, { 雏菊清茶: 1, 胡萝卜蛋糕: 1, 苹果派: 1 })
+  s.journal.friends['rabbit-white'] = 1
+  s.journal.friends['bird-blue'] = 1
+  const rabbit = g.animals.find((a) => a.id === 'rabbit-white')
+  const bird = g.animals.find((a) => a.id === 'bird-blue')
+  Object.assign(rabbit, { x: 19, z: 17, home: { x: 19, z: 17 }, goal: null, wait: 99 })
+  Object.assign(bird, { x: 8, z: 8, home: { x: 8, z: 8 }, goal: null, wait: 99 })
+  g.openParty(table)
+  assert(g.placeTea('daisy'))
+  assert(g.placeTreat('applePie'))
+  assert(g.placeTreat('carrotCake'))
+  assert(g.toggleGuest('rabbit-white'))
+  assert(g.toggleGuest('bird-blue'))
+  const now = performance.now()
+  assert(g.startParty())
+  const p = g.ui.party
+  const r = p.guests.find((x) => x.id === 'rabbit-white')
+  const b = p.guests.find((x) => x.id === 'bird-blue')
+  // The rabbit is near enough to walk over during the gather moment.
+  assert(r.route && r.route.length > 0 && !r.scent && !r.arriveAt)
+  // The bird is across the garden: it follows the tea's scent instead of
+  // spending the gather moment walking and then popping in mid-route.
+  assert(!b.route && b.scent && b.arriveAt > now && b.arriveAt <= p.gatherUntil)
+})
 test('serving finishes the party, writes hearts, tastes, gifts, coins, memory and unlocks atomically', () => {
   const g = setup()
   const s = g.s

@@ -27,7 +27,7 @@ const wishIcon = { tea: Coffee, treat: Cookie, chat: MessageCircle }
 const dones = computed(() => p.value?.guests.filter((g) => g.done).length || 0)
 const phaseText = computed(() => {
   if (!p.value) return ''
-  if (p.value.phase === 'gather') return '客人们正在入座…'
+  if (p.value.phase === 'gather') return '客人们正循着茶香赶来…'
   if (p.value.phase === 'ending') return '大家都心满意足啦！'
   return '点点客人，回应心愿'
 })

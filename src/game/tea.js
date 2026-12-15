@@ -282,6 +282,7 @@ export function createParty(s, table, guestIds, env = {}) {
       route: null,
       routeIndex: 0,
       arriveAt: 0,
+      scent: false,
     }
   })
   return {
