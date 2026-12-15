@@ -13,9 +13,9 @@ try {
     async (selection) => (await import('/tests/portraits.js')).render(selection),
     process.argv[2],
   )
-  await mkdir('./public/look', { recursive: true })
+  await mkdir('./src/assets/look', { recursive: true })
   for (const [name, content] of Object.entries(data))
-    await writeFile('./public/look/' + name + '.webp', Buffer.from(content, 'base64'))
+    await writeFile('./src/assets/look/' + name + '.webp', Buffer.from(content, 'base64'))
   console.log('Rendered', Object.keys(data).length, 'styles')
 } finally {
   await browser.close()

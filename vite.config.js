@@ -5,6 +5,7 @@ export default defineConfig({
   base: './',
   plugins: [vue()],
   build: {
+    assetsInlineLimit: 0,
     chunkSizeWarningLimit: 1550,
     rollupOptions: {
       output: {

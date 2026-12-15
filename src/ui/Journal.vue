@@ -14,6 +14,7 @@ import {
   isTeaName,
 } from '../game/tea.js'
 import { stickers } from './stickers.js'
+import { lookImage } from './lookImages.js'
 import Icon from './Icon.vue'
 const { game } = defineProps({ game: Object })
 const { s, ui, journal } = game
@@ -233,7 +234,7 @@ function ship(name, n) {
       <template v-else-if="ui.journalTab === '手作'">
         <p v-if="!report" class="tip">集齐材料学会配方，就能在庭院和客厅反复摆放。</p>
         <div class="task" v-for="(r, id) in recipes" :key="id">
-          <img :src="'./look/object-' + id + '.webp'" alt="" />
+          <img :src="lookImage('object-' + id)" alt="" />
           <div class="desc">
             <b>{{ handmade[id] }}</b>
             <p>{{ r.hint }}</p>

@@ -49,6 +49,7 @@ import Icon from './Icon.vue'
 import Journal from './Journal.vue'
 import Party from './Party.vue'
 import { stickers } from './stickers.js'
+import { lookImage } from './lookImages.js'
 import { housingCosts } from '../game/journal.js'
 const { game } = defineProps({ game: Object })
 const { s, ui } = game
@@ -127,12 +128,12 @@ const selectedStyle = computed(() => {
   void ui.revision
   return s.house.style
 })
-const facadeImage = (style) => './look/home-' + s.house.level + '-' + style + '.webp'
+const facadeImage = (style) => lookImage('home-' + s.house.level + '-' + style)
 const moving = computed(() => ui.tab === '选址')
 const grid = computed(() => size(ui.pick, ui.rot).join(' × '))
 const buildTitle = computed(() => (moving.value ? '房屋选址' : ui.inside ? '室内装修' : '海岛建造'))
 function itemImage(id) {
-  return './look/object-' + id + '.webp'
+  return lookImage('object-' + id)
 }
 function measure() {
   const el = list.value
@@ -495,7 +496,7 @@ const canFull = !!document.fullscreenEnabled
         </template>
         <template v-else-if="ui.panel === 'settings'">
           <div class="profile">
-            <img :src="'./look/hair-' + game.appearance().hair + '.webp'" alt="" />
+            <img :src="lookImage('hair-' + game.appearance().hair)" alt="" />
             <div>
               <h3>{{ user.name }}</h3>
               海风茶话会 · {{ user.status }}

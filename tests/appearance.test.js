@@ -33,7 +33,7 @@ test('every face and outfit option has a rendered thumbnail', () => {
     for (const choice of Object.keys(group.choices)) {
       if (group.id === 'bag' && choice === 'none') continue
       const file = group.id + '-' + choice + '.webp'
-      assert(existsSync(new URL('../public/look/' + file, import.meta.url)), file)
+      assert(existsSync(new URL('../src/assets/look/' + file, import.meta.url)), file)
     }
   }
 })

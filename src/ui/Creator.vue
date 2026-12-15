@@ -19,6 +19,7 @@ import { groups, colors, defaultLook, randomLook } from '../game/look.js'
 import { wearGroups, outfitGroups, wearColors, outfits, currentOutfit, randomOutfit } from '../game/outfits.js'
 import Icon from './Icon.vue'
 import Feature from './Feature.vue'
+import { lookImage } from './lookImages.js'
 
 import { effectiveLook } from '../game/toy.js'
 const props = defineProps({ initial: Object, wardrobe: Boolean })
@@ -212,7 +213,7 @@ function confirm() {
             <Ban v-if="group.id === 'bag' && id === 'none'" class="empty-pack" /><img
               v-else
               alt=""
-              :src="'./look/' + group.id + '-' + id + '.webp'"
+              :src="lookImage(group.id + '-' + id)"
               draggable="false"
             />
             <span v-if="dressing">{{ label }}</span>
