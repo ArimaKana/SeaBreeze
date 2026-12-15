@@ -324,7 +324,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       entity.transform.setRotation(0, angle, 0)
       const scale = isTree(o) ? 0.95 + Math.sin(o.x * 19 + o.z) * 0.08 : 1
       if (scale !== 1) entity.transform.setScale(scale, scale, scale)
-      const animate = isDisplay(o) ? displayMovers(lib, entity, o) : movingPart(lib, entity, o.id)
+      const animate = isDisplay(o) ? displayMovers(lib, entity, o) : movingPart(lib, entity, o.id, o, s)
       entries.set(k, { o, animate, form: name, entity, angle, x: c.x, z: c.z })
     }
     if (!deco.length) {

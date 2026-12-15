@@ -162,6 +162,9 @@ function ship(name, n) {
             <p>{{ r.hint }}</p>
             <div class="bill" v-if="!j.known.includes(id)">
               <span v-if="r.species" :class="{ need: count < r.species }">图鉴 {{ count }}/{{ r.species }}</span>
+              <span v-if="r.known" :class="{ need: j.known.length < r.known }"
+                >已学手作 {{ j.known.length }}/{{ r.known }}</span
+              >
               <span v-for="(n, name) in r.cost" :key="name" :class="{ need: journal.count(name) < n }"
                 >{{ name }} {{ journal.count(name) }}/{{ n }}</span
               >
@@ -171,7 +174,7 @@ function ship(name, n) {
           <button
             v-else
             class="pill primary"
-            :disabled="!journal.affordable(r.cost) || r.species > count"
+            :disabled="!journal.affordable(r.cost) || r.species > count || (r.known || 0) > j.known.length"
             @click="make(id)"
           >
             制作

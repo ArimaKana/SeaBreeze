@@ -28,10 +28,20 @@ export const rollSize = (name, perfect = false) =>
 
 export const recipes = {
   mill: { cost: { 木材: 3, 向日葵: 1 }, hint: '扇叶随风转动' },
+  bubble: { cost: { 木材: 2, 黏土: 2 }, hint: '吹出一串串泡泡' },
+  chime: { cost: { 木材: 2, 黏土: 1, 松果: 2 }, hint: '风吹过，叮叮当当' },
   juice: { cost: { 木材: 2, 柑橘: 3, 柚币: 35 }, hint: '喝汽水，跑得更快' },
+  bait: { cost: { 木材: 2, 小麦: 2, 柚币: 30 }, hint: '撒一把饵，鱼群聚过来' },
+  nectar: { cost: { 木材: 2, 郁金香: 1, 白雏菊: 1, 柚币: 30 }, hint: '花香引蝶，挥网更顺手' },
+  fountain: { cost: { 石材: 4, 黏土: 2, 铁矿石: 1, 柚币: 70 }, hint: '水雾滋润附近作物' },
   tank: { cost: { 石材: 2, 铁矿石: 1, 柚币: 60 }, species: 3, hint: '观察小鱼，翻阅图鉴' },
+  gacha: { cost: { 木材: 4, 铁矿石: 2, 黏土: 1, 柚币: 90 }, hint: '每天扭一次，看看运气' },
   lighthouse: { cost: { 星砂: 1, 木材: 5, 石材: 4, 柚币: 180 }, hint: '点亮海岸，快速打开地图' },
+  music: { cost: { 木材: 2, 珍珠: 1, 琥珀: 1, 柚币: 150 }, species: 8, hint: '打开盒盖，听一段小曲' },
+  lantern: { cost: { 木材: 2, 琥珀: 2, 铁矿石: 1, 柚币: 120 }, known: 3, hint: '天一黑就亮起暖光' },
 }
+const gachaPool = ['苹果', '柑橘', '蜜桃', '松果', '小麦', '木材', '石材', '黏土']
+const pick = (list, random = Math.random) => list[Math.floor(random() * list.length)]
 export const housingCosts = [
   { 木材: 4, 石材: 2, 柚币: 100 },
   { 木材: 10, 石材: 6, 铁矿石: 3, 柚币: 360 },
@@ -96,10 +106,10 @@ function scatter(s, stamp) {
 }
 
 // Called after the bite. Quicker responses reveal larger and rarer catches.
-export function catchFish(sea, delay, random = Math.random) {
+export function catchFish(sea, delay, random = Math.random, lure = false) {
   const pool = (sea ? seaFish : fish).map((name) => fauna[name])
-  const perfect = delay >= 0 && delay <= 800
-  const rare = random() < (perfect ? 0.45 : 0.12)
+  const perfect = delay >= 0 && delay <= (lure ? 1200 : 800)
+  const rare = random() < (perfect ? (lure ? 0.65 : 0.45) : lure ? 0.3 : 0.12)
   const list = pool.filter((f) => f.rare === rare)
   return { name: list[Math.floor(random() * list.length)].name, perfect }
 }
@@ -202,11 +212,32 @@ export function createJournal(s, commit) {
   }
   function craft(id) {
     const recipe = recipes[id]
-    if (!recipe || j.known.includes(id) || recipe.species > Object.keys(j.book).length || !spend(recipe.cost))
+    if (
+      !recipe ||
+      j.known.includes(id) ||
+      (recipe.species || 0) > Object.keys(j.book).length ||
+      (recipe.known || 0) > j.known.length ||
+      !spend(recipe.cost)
+    )
       return false
     j.known.push(id)
     commit()
     return true
+  }
+  // One capsule per local calendar day. `gift` is what came out.
+  function gacha(date = new Date(), random = Math.random) {
+    const day = dayStamp(date)
+    if (j.gachaDay === day) return null
+    j.gachaDay = day
+    const roll = random()
+    let gift
+    if (roll < 0.1) gift = { name: pick(['珍珠', '琥珀', '星砂'], random), n: 1 }
+    else if (roll < 0.55) gift = { name: '柚币', n: 15 + Math.floor(random() * 31) }
+    else gift = { name: pick(gachaPool, random), n: 2 + Math.floor(random() * 2) }
+    if (gift.name === '柚币') j.coins += gift.n
+    else s.bag[gift.name] = (s.bag[gift.name] || 0) + gift.n
+    commit()
+    return gift
   }
   const unlocked = () => Object.fromEntries(j.known.map((id) => [id, handmade[id]]))
   const spots = () => j.spots.filter((p) => !p.dug && openSoil(s, p))
@@ -224,6 +255,7 @@ export function createJournal(s, commit) {
     affordable,
     spend,
     craft,
+    gacha,
     unlocked,
     spots,
     spotAt,

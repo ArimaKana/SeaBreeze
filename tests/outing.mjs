@@ -24,7 +24,7 @@ try {
     name: '小栗',
     look: defaultLook(),
     sound: false,
-    bag: { 向日葵: 1, 木材: 9, 柑橘: 3, 锦鲤: 2, 蓝闪蝶: 1, 石材: 2, 铁矿石: 1, 小丑鱼: 1 },
+    bag: { 向日葵: 1, 木材: 9, 柑橘: 3, 锦鲤: 2, 蓝闪蝶: 1, 石材: 2, 铁矿石: 1, 小丑鱼: 1, 黏土: 2 },
   }
   await page.addInitScript(
     ([key, state]) => {
@@ -87,6 +87,13 @@ try {
   await click('完成')
   assert(Object.values((await read()).island.items).some((o) => o.id === 'mill'))
   await shot('mill')
+  // A second recipe consumes its own materials and appears on the craft page.
+  await click('手账')
+  await click('手作')
+  await click('制作')
+  assert((await read()).journal.known.includes('bubble'))
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(350)
   // Batch planting, on an open patch away from the house and the treasure spots.
   const fresh = async () => {
     await page.waitForTimeout(2500)
@@ -179,7 +186,7 @@ try {
   assert.equal(saved.journal.coins, 288)
   assert.equal(saved.journal.book.锦鲤.count, 2)
   assert(saved.journal.spots[0].dug)
-  assert.deepEqual(saved.journal.known, ['mill'])
+  assert.deepEqual(saved.journal.known, ['mill', 'bubble'])
   assert.deepEqual(errors, [])
   console.log(
     'Passed',

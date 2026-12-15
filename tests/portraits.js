@@ -129,7 +129,9 @@ export async function render(selection) {
       ? oriental
       : selection === 'displays'
         ? displays
-        : { ...oriental, ...handmade, ...plants, ...garden, ...walls, ...furnitureNames, ...displays },
+        : selection === 'crafts'
+          ? handmade
+          : { ...oriental, ...handmade, ...plants, ...garden, ...walls, ...furnitureNames, ...displays },
   )) {
     let mid
     const model = lib.spawn(root, 'option', (p) => {

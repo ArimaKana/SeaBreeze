@@ -247,9 +247,17 @@ export const sets = [
 export const themes = [{ name: '奶油原木', short: '原木' }, ...sets]
 export const handmade = {
   mill: '向日葵风车',
+  bubble: '海风泡泡机',
+  chime: '松果风铃',
   juice: '橘子汽水摊',
+  bait: '海盐鱼饵桶',
+  nectar: '花蜜小台',
+  fountain: '庭院喷泉',
   tank: '珊瑚水族箱',
+  gacha: '海岛扭蛋机',
   lighthouse: '海岬灯塔',
+  music: '贝壳八音盒',
+  lantern: '琥珀暖灯',
 }
 export const rooms = [
   { name: '柚香小屋', w: 8, h: 6, roof: '#df5940' },
@@ -387,6 +395,7 @@ export const largeItems = {
   gardenWall: [2, 1],
   juice: [2, 1],
   tank: [2, 1],
+  fountain: [2, 2],
   sofa: [2, 1],
   shelf: [2, 1],
   tv: [2, 1],

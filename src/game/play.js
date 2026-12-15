@@ -1,4 +1,4 @@
-import { islandTime } from './clock.js'
+import { islandTime, islandHour } from './clock.js'
 import { landTools, initRelief, elevation, levelAt, canStep, brushLevel, reliefEdits } from './landform.js'
 import { reactive } from 'vue'
 import { createJournal, catchFish, housingCosts, rollSize, price, FRIEND } from './journal.js'
@@ -83,6 +83,47 @@ export function chime(n = 0) {
     /* Audio is optional on embedded browsers. */
   }
 }
+const MUSIC_SONG = [523, 659, 784, 659, 587, 698, 880, 784, 659, 587, 523, 784]
+let tuneStop = null
+export function melody(notes, beat = 0.2) {
+  try {
+    audio ||= new AudioContext()
+    if (audio.state === 'suspended') audio.resume()
+    tuneStop?.()
+    const t = audio.currentTime + 0.02
+    const nodes = []
+    notes.forEach((freq, i) => {
+      const o = audio.createOscillator(),
+        g = audio.createGain(),
+        at = t + i * beat
+      o.type = 'triangle'
+      o.frequency.value = freq
+      g.gain.setValueAtTime(0.0001, at)
+      g.gain.exponentialRampToValueAtTime(0.075, at + 0.018)
+      g.gain.exponentialRampToValueAtTime(0.0001, at + beat * 1.6)
+      o.connect(g)
+      g.connect(audio.destination)
+      o.start(at)
+      o.stop(at + beat * 1.8)
+      nodes.push(o)
+    })
+    const stop = () => {
+      for (const n of nodes) {
+        try {
+          n.stop()
+        } catch {
+          /* already stopped */
+        }
+      }
+    }
+    tuneStop = stop
+    setTimeout(() => {
+      if (tuneStop === stop) tuneStop = null
+    }, notes.length * beat * 1000 + 500)
+  } catch {
+    /* Audio is optional on embedded browsers. */
+  }
+}
 
 export function createGame(s, storage) {
   initRelief(s)
@@ -98,6 +139,8 @@ export function createGame(s, storage) {
     journalTab: '目标',
     bookTab: '淡水鱼',
     boost: 0,
+    bait: 0,
+    nectar: 0,
     groundRevision: 1,
     mapRevision: 1,
     panel: '',
@@ -180,6 +223,7 @@ export function createGame(s, storage) {
     actHeld = false,
     sown = false,
     run = null,
+    tuneTimer = 0,
     lastPlantSound = 0,
     lastSowSound = 0
   const sound = (n = 0) => {
@@ -469,11 +513,31 @@ export function createGame(s, storage) {
   }
   function netTarget(p) {
     if (s.inside) return null
+    const reach = ui.nectar > 0 ? 1.25 : 1
     return insects
       .filter(
-        (i) => i.until <= Date.now() && !i.asleep && ahead(i) && dist(i, s.player) < 2.41 && dist(i, p) < 1.46,
+        (i) =>
+          i.until <= Date.now() &&
+          !i.asleep &&
+          ahead(i) &&
+          dist(i, s.player) < 2.41 * reach &&
+          dist(i, p) < 1.46 * reach,
       )
       .sort((a, b) => dist(a, p) - dist(b, p))[0]
+  }
+  function playSong() {
+    if (tuneTimer) {
+      clearTimeout(tuneTimer)
+      tuneTimer = 0
+      tuneStop?.()
+      tuneStop = null
+      return false
+    }
+    melody(MUSIC_SONG, 0.2)
+    tuneTimer = setTimeout(() => {
+      tuneTimer = 0
+    }, MUSIC_SONG.length * 200 + 100)
+    return true
   }
   function ahead(p) {
     const { x, z, angle } = s.player
@@ -597,7 +661,21 @@ export function createGame(s, storage) {
     else if (p.kind === 'door') label = s.inside ? '出门' : '进屋'
     else if (p.kind === 'animal') label = foodFor(p.animal) ? '喂食' : '抚摸'
     else if (t === 'hand') {
-      if (handmade[o?.id]) label = { mill: '转动', juice: '汽水', tank: '观察', lighthouse: '地图' }[o.id]
+      if (handmade[o?.id])
+        label = {
+          mill: '转动',
+          juice: '汽水',
+          tank: '观察',
+          lighthouse: '地图',
+          bubble: '吹泡泡',
+          bait: '撒饵',
+          nectar: '引蝶',
+          fountain: '浇水',
+          gacha: '扭蛋',
+          chime: '摇铃',
+          music: '播放',
+          lantern: '开关',
+        }[o.id]
       else if (isDisplay(o)) label = '陈列'
       else if (o?.id === 'closet') label = '换装'
       else if (isTree(o) && !o.ready) label = '摇树'
@@ -686,7 +764,7 @@ export function createGame(s, storage) {
       wait = 0.3
       const delay = performance.now() - hook.biteAt
       if (hook.bite && delay <= 3000) {
-        const { name, perfect } = catchFish(hook.sea, delay)
+        const { name, perfect } = catchFish(hook.sea, delay, Math.random, ui.bait > 0)
         impact('rod', hook)
         reward(name, 1, perfect)
       } else note('鱼儿还没咬钩，等浮标下沉再收竿')
@@ -722,6 +800,58 @@ export function createGame(s, storage) {
       if (o.id === 'mill') {
         ui.shake = { x: o.x, z: o.z }
         note('风车转起来啦！')
+      }
+      if (o.id === 'bubble') {
+        ui.shake = { x: o.x, z: o.z }
+        note('泡泡机吹出一串泡泡')
+      }
+      if (o.id === 'bait') {
+        ui.bait = 60
+        ui.shake = { x: o.x, z: o.z }
+        note('撒下一把鱼饵 · 60 秒鱼群聚集')
+      }
+      if (o.id === 'nectar') {
+        ui.nectar = 60
+        ui.shake = { x: o.x, z: o.z }
+        note('花香飘起来了 · 60 秒挥网更顺手')
+      }
+      if (o.id === 'chime') {
+        ui.shake = { x: o.x, z: o.z }
+        note('风铃叮叮当当响起来')
+      }
+      if (o.id === 'music') {
+        ui.shake = { x: o.x, z: o.z }
+        note(playSong() ? '音乐盒响起一段小曲' : '音乐盒停下来了')
+      }
+      if (o.id === 'gacha') {
+        ui.shake = { x: o.x, z: o.z }
+        const gift = journal.gacha()
+        note(gift ? `扭蛋机掉出了 ${gift.name} × ${gift.n}` : '今天已经扭过了，明天再来吧')
+      }
+      if (o.id === 'lantern') {
+        const hour = islandHour(s)
+        const lit = o.lamp ?? (hour < 5.5 || hour >= 18.5)
+        o.lamp = !lit
+        dirty = true
+        ui.shake = { x: o.x, z: o.z }
+        note(o.lamp ? '暖灯亮起来了' : '暖灯关上了')
+      }
+      if (o.id === 'fountain') {
+        const now = Date.now()
+        let watered = 0
+        for (const crop of Object.values(a.items)) {
+          if (!isPlant(crop) || !crop.ready) continue
+          if (Math.hypot(crop.x - o.x, crop.z - o.z) > 6.5) continue
+          crop.ready = now + Math.max(0, (crop.ready - now) * 0.38 - 5000)
+          crop.wet = true
+          watered++
+        }
+        if (watered) {
+          mature(s)
+          change(false)
+        }
+        ui.shake = { x: o.x, z: o.z }
+        note(watered ? `喷泉浇灌了附近 ${watered} 株作物` : '附近没有需要浇水的作物')
       }
       ui.swing = 1
       wait = 0.36
@@ -1255,6 +1385,8 @@ export function createGame(s, storage) {
     if (ui.panel) return
     elapsed += dt
     ui.boost = Math.max(0, ui.boost - dt)
+    ui.bait = Math.max(0, ui.bait - dt)
+    ui.nectar = Math.max(0, ui.nectar - dt)
     wait = Math.max(0, wait - dt)
     const swingDuration = ui.tool === 'hand' ? 0.45 : ui.tool === 'can' ? 0.76 : 0.54
     ui.swing = Math.max(0, ui.swing - dt / swingDuration)
