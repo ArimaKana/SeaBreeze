@@ -14,12 +14,13 @@ test('the trailer covers the 0.1.0 highlights with aligned wipes and music', asy
   const { bar, cut, fps, frames, startFrame, wipes } = await import(cutUrl.href)
   const shots = cut.map(([name]) => name)
   assert.equal(new Set(shots).size, shots.length)
-  assert.deepEqual(shots.slice(-4), ['seasons', 'dusk', 'teaparty', 'invitation'])
-  for (const required of ['chase', 'animals', 'befriend', 'room', 'crafts', 'fishing', 'seed', 'teaparty']) {
+  assert(!shots.includes('letter') && !shots.includes('animals'))
+  assert.deepEqual(shots.slice(-3), ['seasons', 'dusk', 'invitation'])
+  for (const required of ['shore', 'welcome', 'chase', 'teaparty', 'befriend', 'room', 'crafts', 'fishing', 'seed']) {
     assert(shots.includes(required), 'Missing required 0.1.0 shot: ' + required)
   }
-  assert(startFrame.chase < startFrame.animals && startFrame.animals < startFrame.house)
-  assert(startFrame.house < startFrame.seasons && startFrame.seasons < startFrame.teaparty)
+  assert(startFrame.chase < startFrame.teaparty && startFrame.teaparty < startFrame.befriend)
+  assert(startFrame.house < startFrame.seasons && startFrame.seasons < startFrame.invitation)
   assert(wipes.includes(startFrame.teaparty) && wipes.includes(startFrame.invitation))
   assert(wipes.every((frame) => frame > 0 && frame < frames && frame % bar === 0))
   if (existsSync(scoreUrl)) {
@@ -64,10 +65,9 @@ test('the trailer keeps its camera, 0.1.0 features, seasons and rewards in sync 
         maxPartyHeat = Math.max(maxPartyHeat, ui.party.heat)
       }
     }
-    if (name === 'chase') assert(s.player.z < 15 && !ui.air, 'chase should run north across bridge')
-    if (name === 'animals') {
-      const peacock = game.animals.find((an) => an.id === 'peacock')
-      assert(peacock && !peacock.tight, 'peacock should fan its train in the open')
+    if (name === 'chase') {
+      assert(s.player.z < 15 && !ui.air, 'chase should run north across bridge')
+      assert.equal(s.island.items['34,16']?.rot, 1, 'north-south bridge should be rotated 90 degrees')
     }
     if (name === 'befriend') assert(sawHeart, 'befriend should trigger petting heart')
     if (name === 'room') {
