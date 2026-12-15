@@ -19,7 +19,7 @@ import { Horizon } from './curve.js'
 import { quatFromUnitVectors, smooth } from './geometry.js'
 import { stage } from './light.js'
 import { canvas2d, library, picture, surface, group, box, ball, cyl, ring, turn, rod, shape, join } from './shapes.js'
-import { toolEffects, beachSteps, aimMarker } from './effects.js'
+import { toolEffects, beachSteps, aimMarker, wetSoil } from './effects.js'
 import { playerModel } from './player.js'
 import { nature } from './nature.js'
 import { bugModel, animalModel, displayModel, displayMovers } from './creatures.js'
@@ -117,6 +117,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
   const effects = toolEffects(lib, world, curve, { spout: () => player.spout() })
   const markTool = aimMarker(lib, world, curve)
   const steps = beachSteps(lib, world, curve)
+  const wet = wetSoil(lib, world, curve)
   const ocean = rollingSurface(lib, world, 'sea', sea(), s.island.w, 'sea')
   const cliffs = cliffFaces(lib, world, ui.season)
   const water = world.createChild('Ripples')
@@ -714,7 +715,8 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     )
     if (!shot) markTool(game, time)
     steps(s, ui, player.strike, time)
-    effects(s.inside || build ? null : ui.impact, time)
+    effects(s.inside || build ? null : ui.impact, time, a)
+    wet(game, time)
     const spots = s.inside || build ? [] : game.journal.spots()
     treasures.forEach(({ earth, star }, i) => {
       const treasure = spots[i]

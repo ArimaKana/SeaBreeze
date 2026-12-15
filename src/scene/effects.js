@@ -2,7 +2,7 @@ import { UnlitMaterial } from '@galacean/engine'
 import { createCanvasTexture } from './geometry.js'
 import { place } from './terrain.js'
 import { ground } from '../game/world.js'
-import { round } from '../game/catalog.js'
+import { round, isPlant } from '../game/catalog.js'
 import { ball, box, tau, turn, picture, canvas2d, surface } from './shapes.js'
 import { smooth } from './geometry.js'
 
@@ -22,6 +22,25 @@ export function toolEffects(lib, world, curve, avatar) {
     pool = [],
     start = 0
   const groups = new Map()
+  // Soft rings spread over the tile as the water lands; they stay separate
+  // from the droplets so they read as a ground-level answer.
+  const rippleTexture = createCanvasTexture(lib.engine, rippleCanvas())
+  const ripples = Array.from({ length: 3 }, (_, i) => {
+    const mat = surface(lib.engine)
+    mat.baseTexture = rippleTexture
+    mat.isTransparent = true
+    const entity = lib.spawn(
+      world,
+      'water-ripple-' + i,
+      (p) => {
+        picture(p, mat, 0, 0, 0, 1.34, 1.34).rotation.x = -turn
+      },
+      false,
+      false,
+    )
+    entity.isActive = false
+    return { entity, mat, at: -1, x: 0, z: 0 }
+  })
   function pieces(kind) {
     if (groups.has(kind)) return groups.get(kind)
     const bits = Array.from({ length: 10 }, (_, i) =>
@@ -45,12 +64,31 @@ export function toolEffects(lib, world, curve, avatar) {
     groups.set(kind, bits)
     return bits
   }
-  return (impact, time) => {
+  return (impact, time, area) => {
     if (token !== impact) {
       for (const piece of pool) piece.isActive = false
       token = impact
       start = time
       pool = impact ? pieces(impact.kind) : []
+      for (const [i, ripple] of ripples.entries()) {
+        ripple.at = impact?.kind === 'can' ? time + 0.3 + i * 0.085 : -1
+        if (ripple.at >= 0) {
+          ripple.x = impact.x
+          ripple.z = impact.z
+        }
+      }
+    }
+    for (const ripple of ripples) {
+      const age = ripple.at < 0 ? -1 : time - ripple.at
+      ripple.entity.isActive = age >= 0 && age < 0.6
+      if (!ripple.entity.isActive) continue
+      const k = age / 0.6,
+        grow = 1 - Math.pow(1 - k, 2.1),
+        scale = 0.34 + 0.9 * grow
+      ripple.mat.baseColor.a = 0.86 * Math.pow(1 - k, 1.35)
+      const lift = area && ground(area, round(ripple.x), round(ripple.z)) === 'grass' ? 0.14 : 0.08
+      place(curve, ripple.entity, ripple.x, ripple.z, 0, lift)
+      ripple.entity.transform.setScale(scale, scale, scale)
     }
     if (!pool.length) return
     const { kind, x, z } = token
@@ -82,6 +120,162 @@ export function toolEffects(lib, world, curve, avatar) {
     }
     if (elapsed > 1) pool = []
   }
+}
+function rippleCanvas() {
+  const c = canvas2d(128),
+    ctx = c,
+    mid = 64
+  ctx.filter = 'blur(5px)'
+  ctx.strokeStyle = '#8fe6f0a8'
+  ctx.lineWidth = 13
+  ctx.beginPath()
+  ctx.arc(mid, mid, 41, 0, tau)
+  ctx.stroke()
+  ctx.filter = 'none'
+  ctx.strokeStyle = '#f2fdffed'
+  ctx.lineWidth = 5.4
+  ctx.beginPath()
+  ctx.arc(mid, mid, 41, 0, tau)
+  ctx.stroke()
+  ctx.strokeStyle = '#c9f7fb9e'
+  ctx.lineWidth = 3
+  ctx.beginPath()
+  ctx.arc(mid, mid, 28, -2.35, -0.55)
+  ctx.stroke()
+  ctx.beginPath()
+  ctx.arc(mid, mid, 28, 0.7, 2.1)
+  ctx.stroke()
+  return c.canvas
+}
+// A dark damp patch with a few glossy beads stays under every watered
+// seedling until it grows up. Drawn once as a shared transparent decal and
+// recycled across the island, so large beds do not create extra textures.
+export function wetSoil(lib, world, curve) {
+  const texture = createCanvasTexture(lib.engine, wetSoilCanvas())
+  const mat = surface(lib.engine)
+  mat.baseTexture = texture
+  mat.isTransparent = true
+  mat.baseColor.set(1, 1, 1, 1)
+  const patches = Array.from({ length: 96 }, (_, i) => {
+    const patch = lib.spawn(
+      world,
+      'wet-soil-' + i,
+      (p) => {
+        picture(p, mat, 0, 0, 0, 1.16, 1.1).rotation.x = -turn
+      },
+      false,
+      false,
+    )
+    patch.isActive = false
+    return patch
+  })
+  const born = new Map()
+  return (game, time) => {
+    const { s, ui } = game
+    if (s.inside || ui.mode === 'build') {
+      for (const patch of patches) patch.isActive = false
+      return
+    }
+    const live = new Set(),
+      wet = []
+    for (const o of Object.values(s.island.items)) if (isPlant(o) && o.ready && o.wet) wet.push(o)
+    wet.sort((a, b) => a.z - b.z || a.x - b.x)
+    let slot = 0
+    for (const o of wet) {
+      const id = o.x + ',' + o.z
+      live.add(id)
+      if (!born.has(id)) born.set(id, time)
+      if (slot >= patches.length) continue
+      const patch = patches[slot++],
+        age = time - born.get(id),
+        t = Math.min(1, age / 0.32),
+        scale = 1 - 0.32 * Math.pow(1 - t, 3)
+      patch.isActive = true
+      const lift = ground(s.island, o.x, o.z) === 'grass' ? 0.12 : 0.075
+      place(curve, patch, o.x, o.z, (o.x * 73 + o.z * 191) % 360, lift)
+      patch.transform.setScale(scale, scale, scale)
+    }
+    for (const id of born.keys()) if (!live.has(id)) born.delete(id)
+    for (let i = slot; i < patches.length; i++) patches[i].isActive = false
+  }
+}
+function wetSoilCanvas() {
+  const c = canvas2d(160),
+    ctx = c,
+    mid = 80
+  ctx.save()
+  ctx.translate(mid, mid + 2)
+  // Irregular damp blotch: a soft central pool with two lobes so the edge
+  // reads as soaked earth instead of a perfect disc.
+  ctx.filter = 'blur(3.5px)'
+  const damp = ctx.createRadialGradient(0, 0, 8, 0, 0, 66)
+  damp.addColorStop(0, '#2c2517a8')
+  damp.addColorStop(0.48, '#2f2a1b94')
+  damp.addColorStop(0.8, '#33312063')
+  damp.addColorStop(1, '#38372400')
+  ctx.fillStyle = damp
+  ctx.beginPath()
+  ctx.ellipse(0, 0, 62, 56, 0.05, 0, tau)
+  ctx.fill()
+  ctx.beginPath()
+  ctx.ellipse(-37, 19, 32, 26, 0.45, 0, tau)
+  ctx.fill()
+  ctx.beginPath()
+  ctx.ellipse(33, -25, 31, 25, -0.35, 0, tau)
+  ctx.fill()
+  ctx.filter = 'none'
+  // Cool damp rims and scattered little beads.
+  ctx.strokeStyle = '#bfeee93d'
+  ctx.lineWidth = 3.2
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  ctx.arc(0, 0, 48, -2.62, -1.38)
+  ctx.stroke()
+  ctx.beginPath()
+  ctx.arc(0, 0, 49, 0.36, 1.14)
+  ctx.stroke()
+  const beads = [
+    [-19, -13, 15, 9.5, -0.35],
+    [18, 15, 10, 6.5, 0.3],
+    [9, -28, 6, 4, 0.1],
+    [-31, 12, 5, 3.4, 0.6],
+  ]
+  for (const [x, y, rx, ry, a] of beads) {
+    ctx.fillStyle = '#79d9e68f'
+    ctx.beginPath()
+    ctx.ellipse(x, y, rx, ry, a, 0, tau)
+    ctx.fill()
+    ctx.strokeStyle = '#c9f4f47a'
+    ctx.lineWidth = 1.7
+    ctx.beginPath()
+    ctx.ellipse(x - rx * 0.16, y - ry * 0.2, rx * 0.62, ry * 0.5, a, Math.PI * 1.05, Math.PI * 1.72)
+    ctx.stroke()
+  }
+  ctx.fillStyle = '#e9ffffc4'
+  for (const [x, y, r] of [
+    [-22, -15, 2.1],
+    [17, 13, 1.6],
+    [-29, 13, 1.3],
+  ]) {
+    ctx.beginPath()
+    ctx.arc(x, y, r, 0, tau)
+    ctx.fill()
+  }
+  // Speckled grit keeps it grounded in the same hand-painted soil style.
+  ctx.fillStyle = '#1c19104d'
+  for (const [x, y, r] of [
+    [-34, -18, 2.2],
+    [26, -8, 1.8],
+    [8, 30, 2.4],
+    [37, 20, 1.6],
+    [-6, -38, 1.5],
+  ]) {
+    ctx.beginPath()
+    ctx.arc(x, y, r, 0, tau)
+    ctx.fill()
+  }
+  ctx.restore()
+  return c.canvas
 }
 // One decal for each outline and state, independent of scene brightness.
 export function aimMarker(lib, world, curve) {
