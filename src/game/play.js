@@ -1471,7 +1471,7 @@ export function createGame(s, storage) {
     const g = p.guests.find((x) => x.id === id)
     if (res.fav || res.done) sound(2)
     else sound(1)
-    ui.heart = { x: g.seat.x, z: g.seat.z, at: Date.now() }
+    ui.heart = { x: g.seat.x, z: g.seat.z, lift: g.lift || 0, at: Date.now() }
     let line
     if (res.fav) {
       const name = res.kind === 'tea' ? TEAS[res.recipe]?.name : TREATS[res.recipe]?.name

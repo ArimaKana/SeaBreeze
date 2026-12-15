@@ -89,6 +89,23 @@ export const SEATS = {
   logBench: 2,
   windowSeat: 2,
 }
+// Top surface of each seat model in scene units, measured from the ground.
+// Guests are raised by this much so they sit on the seat instead of inside it.
+export const SEAT_HEIGHT = {
+  cushion: 0.15,
+  stool: 0.525,
+  chair: 0.53,
+  barrelStool: 0.67,
+  cupcakeStool: 0.7,
+  velvetChair: 0.525,
+  rockingChair: 0.535,
+  ironChair: 0.52,
+  beanBag: 0.52,
+  bench: 0.55,
+  logBench: 0.665,
+  windowSeat: 0.52,
+}
+export const seatHeight = (id) => SEAT_HEIGHT[id] || 0
 export const SEAT_RADIUS = 2.5
 const TEAHOUSE = new Set([
   'tatami',
@@ -230,7 +247,8 @@ export function createParty(s, table, guestIds, env = {}) {
       kind: r.kind,
       look: r.look,
       name: r.name,
-      seat: { x: seat.x, z: seat.z },
+      seat: { x: seat.x, z: seat.z, id: seat.seat },
+      lift: seatHeight(seat.seat),
       angle: Math.atan2(tc.x - seat.x, tc.z - seat.z),
       mood: 0,
       done: false,

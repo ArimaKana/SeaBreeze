@@ -741,6 +741,10 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       }
     })
     const party = ui.party && ui.party.phase !== 'result' ? ui.party : null
+    const seatLift = (id) => {
+      const g = party?.guests.find((x) => x.id === id)
+      return g ? Math.max(0, (g.lift || 0) - 0.03) : 0
+    }
     game.animals.forEach((a, i) => {
       const entity = animals[i]
       const seated = !!party && !!a.seated
@@ -755,14 +759,14 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
         a.x,
         a.z,
         (a.angle * 180) / Math.PI,
-        hop + joy - (seated ? 0.055 : 0),
+        hop + joy + (seated ? seatLift(a.id) : 0),
         seated ? Math.sin(time * 2.2 + i) * 2.4 : 0,
       )
     })
     const beat = ui.heart ? Math.max(0, 1 - (Date.now() - ui.heart.at) / 1200) : 0
     heart.isActive = beat > 0 && (!s.inside || !!ui.party)
     if (heart.isActive) {
-      place(curve, heart, ui.heart.x, ui.heart.z, 0, 0.95 + (1 - beat) * 0.4)
+      place(curve, heart, ui.heart.x, ui.heart.z, 0, 0.95 + (ui.heart.lift || 0) + (1 - beat) * 0.4)
       const k = 1.2 + Math.sin(beat * Math.PI) * 1.1
       heart.transform.setScale(k, k, k)
     }
@@ -892,7 +896,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       if (nowMs - marksAt > 90) {
         marksAt = nowMs
         ui.partyMarks = party.guests.map((g) => {
-          const at = project(g.seat.x, g.seat.z, 1.05)
+          const at = project(g.seat.x, g.seat.z, 1.05 + (g.lift || 0))
           return {
             id: g.id,
             left: (at.x / width) * 100,
@@ -945,7 +949,9 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       if (ui.party.phase === 'result') return
       for (const a of game.animals) {
         if (!a.seated) continue
-        if (dist(project(a.x, a.z, 0.55), screen) < height * 0.076 * s.zoom * hitScale) {
+        const g = ui.party.guests.find((x) => x.id === a.id)
+        const y = 0.55 + Math.max(0, (g?.lift || 0) - 0.03)
+        if (dist(project(a.x, a.z, y), screen) < height * 0.076 * s.zoom * hitScale) {
           game.click(a, 'animal')
           return
         }

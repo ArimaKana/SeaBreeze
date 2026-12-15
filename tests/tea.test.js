@@ -17,6 +17,8 @@ import {
   RETURN_GIFTS,
   CHATS,
   SEATS,
+  SEAT_HEIGHT,
+  seatHeight,
   SEAT_RADIUS,
   isTeaTable,
   isStove,
@@ -115,6 +117,10 @@ test('tea recipes, seasonal teas, treats and animal tastes are complete', () => 
   assert.equal(recipeIdByName('雏菊清茶'), 'daisy')
   assert(isTeaName('苹果派') && isTeaName('夏·海风冰茶') && !isTeaName('苹果') && !isTeaName('木材'))
   for (const id of ['cushion', 'stool', 'chair', 'bench']) assert(SEATS[id] > 0)
+  // Every seat has a surface height so guests do not sit inside tall stools.
+  for (const id of Object.keys(SEATS)) assert(seatHeight(id) > 0, id + ' has a seat height')
+  assert.equal(seatHeight('stool'), SEAT_HEIGHT.stool)
+  assert.equal(seatHeight('unknown'), 0)
   assert(isTeaTable('teaTable') && isTeaTable('tea') && isStove('teaStove'))
   assert.equal(anyFishCount({ 鲫鱼: 2, 锦鲤: 1, 木材: 4 }), 3)
 })
@@ -330,6 +336,10 @@ test('wishes are served once each, favorites add extra mood and heat, and the se
   const dc = Math.hypot(party.guests[0].seat.x - party.tx, party.guests[0].seat.z - party.tz)
   const dr = Math.hypot(party.guests[1].seat.x - party.tx, party.guests[1].seat.z - party.tz)
   assert(dc < dr)
+  assert.equal(party.guests[0].seat.id, 'stool')
+  assert.equal(party.guests[0].lift, SEAT_HEIGHT.stool)
+  assert.equal(party.guests[1].lift, SEAT_HEIGHT.cushion)
+  assert(party.guests[0].lift > party.guests[1].lift)
   assert.equal(stepParty(party, 1100).length, 0) // nothing happens while guests gather
 
   party.phase = 'hosting'
