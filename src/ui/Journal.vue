@@ -160,22 +160,25 @@ function ship(name, n) {
           {{ FRIEND }} 颗心就是朋友，在茶会上好好招待，还能升到 {{ BEST }} 颗心的知己。
         </p>
         <div class="sheet pals">
-          <figure v-for="(a, i) in game.animals" :key="a.id" class="sticker pal">
+          <figure v-for="a in game.animals" :key="a.id" class="sticker pal">
             <div class="slot">
               <svg viewBox="0 0 80 60" role="img" :aria-label="a.name">
                 <g filter="url(#die)" v-html="stickers[a.name]"></g>
               </svg>
             </div>
             <figcaption>
-              <b>{{ a.name }}</b>
-              <span class="hearts" :aria-label="hearts(a.id) + ' 颗心'">
-                <Heart
-                  v-for="n in BEST"
-                  :key="n"
-                  :class="{ on: n <= hearts(a.id), best: n > FRIEND && n <= hearts(a.id) }"
-                />
-              </span>
-              <small>爱吃 {{ likes(a) }} · 朋友会送{{ animalKinds[a.kind].gift }}</small>
+              <div class="pal-head">
+                <b>{{ a.name }}</b>
+                <span class="hearts" :aria-label="hearts(a.id) + ' 颗心'">
+                  <Heart
+                    v-for="n in BEST"
+                    :key="n"
+                    :class="{ on: n <= hearts(a.id), best: n > FRIEND && n <= hearts(a.id) }"
+                  />
+                </span>
+              </div>
+              <small>爱吃 {{ likes(a) }}</small>
+              <small>朋友会送 {{ animalKinds[a.kind].gift }}</small>
             </figcaption>
           </figure>
         </div>
@@ -473,7 +476,7 @@ function ship(name, n) {
   display: grid;
   place-items: center;
 }
-.sticker svg {
+.sticker .slot svg {
   width: 7.5em;
   overflow: visible;
   filter: drop-shadow(0 0.2em 0.2em #6b442355);
@@ -499,7 +502,7 @@ function ship(name, n) {
   border-radius: 1.2em;
   background: #fffaf0cc;
 }
-.sticker.unknown svg {
+.sticker.unknown .slot svg {
   width: 5.6em;
   filter: brightness(0);
   opacity: 0.14;
@@ -510,43 +513,73 @@ function ship(name, n) {
   color: #a6997e;
 }
 .pals {
-  grid-template-columns: repeat(2, 1fr);
-  gap: 0.7em 0.5em;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55em 0.5em;
+  padding: 0.75em 0.65em 0.9em;
 }
 .pal {
   transform: none;
   animation: none;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  justify-items: start;
-  gap: 0.5em;
+  justify-items: stretch;
+  gap: 0.3em 0.42em;
+  padding: 0.5em 0.62em 0.52em 0.35em;
+  border-radius: 1.05em;
+  background: #fff8e8;
+  box-shadow:
+    inset 0 0 0 2px #f2e4c4,
+    0 0.14em 0 #eadfc8;
   text-align: left;
 }
 .pal .slot {
-  width: 6.4em;
+  width: 4.7em;
+}
+.pal .slot svg {
+  width: 5.35em;
 }
 .pal figcaption {
   justify-items: start;
+  gap: 0.12em;
+  min-width: 0;
+}
+.pal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3em;
+  width: 100%;
+  margin-bottom: 0.08em;
+}
+.pal-head b {
+  flex: none;
+  font-size: 0.96em;
+  padding: 0.06em 0.62em;
+  white-space: nowrap;
 }
 .pal small {
-  font-size: 0.72em;
-  line-height: 1.35;
+  font-size: 0.7em;
+  line-height: 1.32;
+  color: #8f6a48;
 }
 .hearts {
   display: flex;
-  gap: 0.12em;
+  flex: none;
+  gap: 0.04em;
 }
 .hearts svg {
-  width: 1.05em;
-  height: 1.05em;
-  color: #e6d7b3;
+  width: 0.92em;
+  height: 0.92em;
+  color: #e0cfab;
   filter: none;
 }
 .hearts svg.on {
   color: #f0685a;
+  fill: currentColor;
 }
 .hearts svg.on.best {
   color: #f0a93a;
+  fill: currentColor;
 }
 .muted {
   font-size: 0.84em;
@@ -732,11 +765,25 @@ function ship(name, n) {
   .slot {
     width: 6.6em;
   }
-  .sticker svg {
+  .sticker .slot svg {
     width: 5.9em;
   }
-  .sticker.unknown svg {
+  .sticker.unknown .slot svg {
     width: 4.4em;
+  }
+  .pal {
+    padding: 0.42em 0.5em 0.44em 0.3em;
+    gap: 0.24em 0.32em;
+  }
+  .pal .slot {
+    width: 4.1em;
+  }
+  .pal .slot svg {
+    width: 4.7em;
+  }
+  .pals {
+    gap: 0.45em 0.4em;
+    padding: 0.55em 0.5em 0.65em;
   }
 }
 </style>
