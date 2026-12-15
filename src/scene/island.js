@@ -897,7 +897,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     )
     if (party) {
       const nowMs = performance.now()
-      if (nowMs - marksAt > 90) {
+      if (capture || nowMs - marksAt > 90) {
         marksAt = nowMs
         ui.partyMarks = party.guests.map((g) => {
           const at = project(g.seat.x, g.seat.z, 1.05 + (g.lift || 0))
@@ -915,6 +915,16 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     } else if (ui.partyMarks.length) ui.partyMarks = []
     engine.update()
   }
+  const ray = new Ray(),
+    v2 = new Vector2(),
+    v3 = new Vector3()
+  function project(x, z, y = 0) {
+    return screenPoint(v3.set(x, curve.surface(x, z) + y, z))
+  }
+  function screenPoint(point) {
+    camera.worldToViewportPoint(point, v3)
+    return { x: v3.x * width, z: v3.y * height }
+  }
   // Offline capture supplies the clock and camera. No input handlers or RAF loop.
   if (capture) {
     return {
@@ -925,16 +935,6 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       },
       dispose: () => engine.destroy(),
     }
-  }
-  const ray = new Ray(),
-    v2 = new Vector2(),
-    v3 = new Vector3()
-  function project(x, z, y = 0) {
-    return screenPoint(v3.set(x, curve.surface(x, z) + y, z))
-  }
-  function screenPoint(point) {
-    camera.worldToViewportPoint(point, v3)
-    return { x: v3.x * width, z: v3.y * height }
   }
   function locate(e, level = 0) {
     camera.viewportPointToRay(v2.set(e.clientX / width, e.clientY / height), ray)
