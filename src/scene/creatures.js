@@ -1,6 +1,6 @@
 import { group, ball, box, cyl, rod, shape, turn, PI } from './shapes.js'
-import { coneGeom } from './geometry.js'
-import { fish, seaFish, butterflies, beetles } from '../game/catalog.js'
+import { coneGeom, smooth } from './geometry.js'
+import { fish, seaFish, butterflies, beetles, animalKinds } from '../game/catalog.js'
 
 const sides = [-1, 1]
 const FISH = new Set([...fish, ...seaFish])
@@ -613,29 +613,35 @@ function whiskers(p, color, x, y, z, len = 0.11) {
     rod(p, color, [s * x, y - 0.018, z], [s * (x + len * 0.92), y - 0.03, z - 0.02], 0.006, 0.004, 5)
   }
 }
-function rabbit(p, look) {
+// Every animal is a few rigid parts drawn in model space, each hinged at its
+// own pivot: a body, a head, one part per leg and sometimes a tail.
+// Legs are [front-left, front-right, hind-left, hind-right]; a bird has two.
+const legNode = (legs, hind, s) => legs[(hind ? 2 : 0) + (s > 0 ? 1 : 0)]
+function rabbit(parts, look) {
+  const { body, head, legs } = parts
   const grey = look === 'grey'
   const fur = grey ? '#a9aeb7' : '#fffdf6',
     shade = grey ? '#8a909c' : '#f1e8d8',
     belly = grey ? '#e9ecf1' : '#ffffff',
     earIn = grey ? '#e7b9c0' : '#ffc4cd'
-  ball(p, belly, 0, 0.16, -0.25, 0.062, 0.062, 0.058, 10)
-  ball(p, fur, 0, 0.21, -0.06, 0.155, 0.165, 0.19, 12)
-  ball(p, belly, 0, 0.18, 0.06, 0.115, 0.125, 0.1, 10)
+  ball(body, belly, 0, 0.16, -0.25, 0.062, 0.062, 0.058, 10)
+  ball(body, fur, 0, 0.21, -0.06, 0.155, 0.165, 0.19, 12)
+  ball(body, belly, 0, 0.18, 0.06, 0.115, 0.125, 0.1, 10)
   for (const s of sides) {
-    ball(p, shade, s * 0.105, 0.14, -0.08, 0.075, 0.115, 0.12, 10)
-    ball(p, fur, s * 0.085, 0.045, 0.1, 0.06, 0.048, 0.115, 10)
-    ball(p, fur, s * 0.09, 0.235, 0.09, 0.045, 0.06, 0.05, 8)
-    const ear = group(p, s * 0.085, 0.545, 0.05).setRotation(0, 0, -s * 0.12)
+    ball(legNode(legs, true, s), shade, s * 0.105, 0.14, -0.08, 0.075, 0.115, 0.12, 10)
+    ball(legNode(legs, false, s), fur, s * 0.085, 0.045, 0.1, 0.06, 0.048, 0.115, 10)
+    ball(body, fur, s * 0.09, 0.235, 0.09, 0.045, 0.06, 0.05, 8)
+    const ear = group(head, s * 0.085, 0.545, 0.05).setRotation(0, 0, -s * 0.12)
     ball(ear, fur, 0, 0, 0, 0.048, 0.145, 0.038, 10)
     ball(ear, earIn, 0, -0.005, 0.028, 0.026, 0.105, 0.022, 8)
   }
-  ball(p, fur, 0, 0.36, 0.075, 0.195, 0.175, 0.175, 14)
-  ball(p, belly, 0, 0.325, 0.225, 0.075, 0.06, 0.045, 10)
-  ball(p, '#ff9aa8', 0, 0.345, 0.268, 0.022, 0.017, 0.015, 8)
-  animalEye(p, 0.095, 0.385, 0.215, 0.038)
+  ball(head, fur, 0, 0.36, 0.075, 0.195, 0.175, 0.175, 14)
+  ball(head, belly, 0, 0.325, 0.225, 0.075, 0.06, 0.045, 10)
+  ball(head, '#ff9aa8', 0, 0.345, 0.268, 0.022, 0.017, 0.015, 8)
+  animalEye(head, 0.095, 0.385, 0.215, 0.038)
 }
-function bird(p, look) {
+function bird(parts, look) {
+  const { body, head, legs } = parts
   const pal = {
     blue: ['#4d9fe8', '#2f7cc4', '#bfe6ff', '#fff4d6'],
     yellow: ['#ffd24a', '#e8ab2c', '#fff0b0', '#fff6dd'],
@@ -643,30 +649,32 @@ function bird(p, look) {
   }[look] || ['#4d9fe8', '#2f7cc4', '#bfe6ff', '#fff4d6']
   const [main, dark, light, belly] = pal
   for (const s of sides) {
-    cyl(p, '#f09a34', s * 0.055, 0.045, 0.015, 0.017, 0.09, 0.015, 8)
-    ball(p, '#f09a34', s * 0.062, 0.012, 0.05, 0.03, 0.012, 0.05, 8)
+    const leg = legNode(legs, false, s)
+    cyl(leg, '#f09a34', s * 0.055, 0.045, 0.015, 0.017, 0.09, 0.015, 8)
+    ball(leg, '#f09a34', s * 0.062, 0.012, 0.05, 0.03, 0.012, 0.05, 8)
   }
-  ball(p, dark, 0, 0.15, -0.22, 0.055, 0.045, 0.14, 10).rotation.x = -0.25
-  for (const s of sides) ball(p, main, s * 0.045, 0.15, -0.2, 0.042, 0.04, 0.13, 8).rotation.x = -0.2
-  ball(p, main, 0, 0.21, -0.02, 0.16, 0.17, 0.185, 14)
-  ball(p, belly, 0, 0.175, 0.065, 0.115, 0.13, 0.115, 12)
+  ball(body, dark, 0, 0.15, -0.22, 0.055, 0.045, 0.14, 10).rotation.x = -0.25
+  for (const s of sides) ball(body, main, s * 0.045, 0.15, -0.2, 0.042, 0.04, 0.13, 8).rotation.x = -0.2
+  ball(body, main, 0, 0.21, -0.02, 0.16, 0.17, 0.185, 14)
+  ball(body, belly, 0, 0.175, 0.065, 0.115, 0.13, 0.115, 12)
   for (const s of sides) {
-    ball(p, dark, s * 0.145, 0.215, -0.035, 0.045, 0.115, 0.13, 10).rotation.z = -s * 0.18
-    ball(p, light, s * 0.165, 0.21, -0.02, 0.018, 0.07, 0.075, 8).rotation.z = -s * 0.18
+    ball(body, dark, s * 0.145, 0.215, -0.035, 0.045, 0.115, 0.13, 10).rotation.z = -s * 0.18
+    ball(body, light, s * 0.165, 0.21, -0.02, 0.018, 0.07, 0.075, 8).rotation.z = -s * 0.18
   }
-  ball(p, main, 0, 0.395, 0.055, 0.125, 0.12, 0.12, 12)
+  ball(head, main, 0, 0.395, 0.055, 0.125, 0.12, 0.12, 12)
   for (const [x, y, z, r] of [
     [0, 0.505, 0.03, 0.035],
     [-0.028, 0.495, 0.025, 0.028],
     [0.028, 0.495, 0.025, 0.028],
   ])
-    ball(p, dark, x, y, z, r, r * 1.25, r * 0.8, 8).rotation.z = x * 3
-  ball(p, belly, 0, 0.36, 0.14, 0.075, 0.058, 0.05, 8)
-  shape(p, coneGeom(0.055, 0.14, 8), '#ffae3c', 0, 0.385, 0.2).rotation.x = turn
-  animalEye(p, 0.068, 0.42, 0.148, 0.03)
-  for (const s of sides) ball(p, '#ffb6c1', s * 0.085, 0.37, 0.13, 0.028, 0.02, 0.02, 6)
+    ball(head, dark, x, y, z, r, r * 1.25, r * 0.8, 8).rotation.z = x * 3
+  ball(head, belly, 0, 0.36, 0.14, 0.075, 0.058, 0.05, 8)
+  shape(head, coneGeom(0.055, 0.14, 8), '#ffae3c', 0, 0.385, 0.2).rotation.x = turn
+  animalEye(head, 0.068, 0.42, 0.148, 0.03)
+  for (const s of sides) ball(head, '#ffb6c1', s * 0.085, 0.37, 0.13, 0.028, 0.02, 0.02, 6)
 }
-function cat(p, look) {
+function cat(parts, look) {
+  const { body, head, legs } = parts
   const orange = look !== 'tuxedo'
   const fur = orange ? '#f59d3f' : '#3a3b44',
     dark = orange ? '#dd7a28' : '#2a2b32',
@@ -681,36 +689,37 @@ function cat(p, look) {
   ]
   for (let i = 0; i < tail.length; i++) {
     const [x, y, z, r] = tail[i]
-    ball(p, i === tail.length - 1 ? cream : fur, x, y, z, r, r * 1.3, r, 8)
-    if (orange && (i === 1 || i === 2)) ball(p, dark, x, y, z, r * 1.04, r * 0.4, r * 1.04, 8)
+    ball(parts.tail, i === tail.length - 1 ? cream : fur, x, y, z, r, r * 1.3, r, 8)
+    if (orange && (i === 1 || i === 2)) ball(parts.tail, dark, x, y, z, r * 1.04, r * 0.4, r * 1.04, 8)
   }
-  ball(p, fur, 0, 0.205, -0.075, 0.15, 0.155, 0.205, 12)
-  ball(p, cream, 0, 0.2, 0.035, 0.108, 0.14, 0.1, 10)
+  ball(body, fur, 0, 0.205, -0.075, 0.15, 0.155, 0.205, 12)
+  ball(body, cream, 0, 0.2, 0.035, 0.108, 0.14, 0.1, 10)
   for (const s of sides) {
-    ball(p, fur, s * 0.075, 0.085, 0.045, 0.048, 0.085, 0.05, 10)
-    ball(p, cream, s * 0.078, 0.035, 0.085, 0.055, 0.038, 0.07, 10)
-    ball(p, fur, s * 0.09, 0.09, -0.15, 0.055, 0.095, 0.065, 10)
-    ball(p, cream, s * 0.092, 0.035, -0.115, 0.058, 0.038, 0.075, 10)
+    ball(legNode(legs, false, s), fur, s * 0.075, 0.085, 0.045, 0.048, 0.085, 0.05, 10)
+    ball(legNode(legs, false, s), cream, s * 0.078, 0.035, 0.085, 0.055, 0.038, 0.07, 10)
+    ball(legNode(legs, true, s), fur, s * 0.09, 0.09, -0.15, 0.055, 0.095, 0.065, 10)
+    ball(legNode(legs, true, s), cream, s * 0.092, 0.035, -0.115, 0.058, 0.038, 0.075, 10)
   }
-  ball(p, fur, 0, 0.375, 0.115, 0.19, 0.17, 0.17, 14)
+  ball(head, fur, 0, 0.375, 0.115, 0.19, 0.17, 0.17, 14)
   if (!orange) {
-    ball(p, cream, 0, 0.32, 0.235, 0.115, 0.085, 0.06, 10)
+    ball(head, cream, 0, 0.32, 0.235, 0.115, 0.085, 0.06, 10)
   }
-  ball(p, cream, 0, 0.33, 0.25, 0.085, 0.06, 0.05, 10)
+  ball(head, cream, 0, 0.33, 0.25, 0.085, 0.06, 0.05, 10)
   for (const s of sides) {
-    const ear = group(p, s * 0.105, 0.525, 0.085).setRotation(0, 0, -s * 0.2)
+    const ear = group(head, s * 0.105, 0.525, 0.085).setRotation(0, 0, -s * 0.2)
     ball(ear, fur, 0, 0, 0, 0.062, 0.09, 0.045, 8)
     ball(ear, earIn, 0, 0.002, 0.026, 0.036, 0.058, 0.022, 8)
   }
   if (orange)
     for (const x of [-0.045, 0, 0.045])
-      ball(p, dark, x, 0.495, 0.17, 0.012, 0.036, 0.028, 6).rotation.z = x * 3.5
-  ball(p, '#ff9aa5', 0, 0.355, 0.295, 0.028, 0.02, 0.018, 8)
-  ball(p, '#7a4a3f', 0, 0.322, 0.288, 0.014, 0.008, 0.008, 6)
-  animalEye(p, 0.088, 0.405, 0.235, 0.043)
-  whiskers(p, orange ? '#fff8ea' : '#fffdf6', 0.075, 0.338, 0.27, 0.105)
+      ball(head, dark, x, 0.495, 0.17, 0.012, 0.036, 0.028, 6).rotation.z = x * 3.5
+  ball(head, '#ff9aa5', 0, 0.355, 0.295, 0.028, 0.02, 0.018, 8)
+  ball(head, '#7a4a3f', 0, 0.322, 0.288, 0.014, 0.008, 0.008, 6)
+  animalEye(head, 0.088, 0.405, 0.235, 0.043)
+  whiskers(head, orange ? '#fff8ea' : '#fffdf6', 0.075, 0.338, 0.27, 0.105)
 }
-function dog(p, look) {
+function dog(parts, look) {
+  const { body, head, legs } = parts
   const shiba = look !== 'white'
   const fur = shiba ? '#e8a051' : '#fffbf2',
     dark = shiba ? '#c97f36' : '#f0e6d6',
@@ -726,7 +735,7 @@ function dog(p, look) {
     ]
     for (let i = 0; i < tail.length; i++) {
       const [x, y, z, r] = tail[i]
-      ball(p, i === tail.length - 1 ? cream : fur, x, y, z, r, r * 1.1, r, 8)
+      ball(parts.tail, i === tail.length - 1 ? cream : fur, x, y, z, r, r * 1.1, r, 8)
     }
   } else {
     const tail = [
@@ -734,37 +743,38 @@ function dog(p, look) {
       [0, 0.35, -0.295, 0.05],
       [0, 0.45, -0.3, 0.046],
     ]
-    tail.forEach(([x, y, z, r], i) => ball(p, i === 2 ? cream : fur, x, y, z, r, r * 1.25, r, 8))
+    tail.forEach(([x, y, z, r], i) => ball(parts.tail, i === 2 ? cream : fur, x, y, z, r, r * 1.25, r, 8))
   }
-  ball(p, fur, 0, 0.245, -0.06, 0.17, 0.17, 0.225, 12)
-  ball(p, cream, 0, 0.225, 0.05, 0.12, 0.14, 0.11, 10)
+  ball(body, fur, 0, 0.245, -0.06, 0.17, 0.17, 0.225, 12)
+  ball(body, cream, 0, 0.225, 0.05, 0.12, 0.14, 0.11, 10)
   for (const s of sides) {
-    ball(p, fur, s * 0.085, 0.1, 0.055, 0.055, 0.1, 0.06, 10)
-    ball(p, cream, s * 0.088, 0.035, 0.1, 0.06, 0.038, 0.075, 10)
-    ball(p, fur, s * 0.095, 0.105, -0.15, 0.06, 0.105, 0.07, 10)
-    ball(p, cream, s * 0.098, 0.035, -0.11, 0.062, 0.038, 0.078, 10)
+    ball(legNode(legs, false, s), fur, s * 0.085, 0.1, 0.055, 0.055, 0.1, 0.06, 10)
+    ball(legNode(legs, false, s), cream, s * 0.088, 0.035, 0.1, 0.06, 0.038, 0.075, 10)
+    ball(legNode(legs, true, s), fur, s * 0.095, 0.105, -0.15, 0.06, 0.105, 0.07, 10)
+    ball(legNode(legs, true, s), cream, s * 0.098, 0.035, -0.11, 0.062, 0.038, 0.078, 10)
   }
-  ball(p, cream, 0, 0.31, 0.095, 0.135, 0.1, 0.09, 10)
-  ball(p, fur, 0, 0.41, 0.12, 0.195, 0.17, 0.17, 14)
-  for (const s of sides) ball(p, cream, s * 0.105, 0.36, 0.205, 0.085, 0.075, 0.075, 10)
-  ball(p, cream, 0, 0.355, 0.255, 0.09, 0.065, 0.065, 10)
+  ball(body, cream, 0, 0.31, 0.095, 0.135, 0.1, 0.09, 10)
+  ball(head, fur, 0, 0.41, 0.12, 0.195, 0.17, 0.17, 14)
+  for (const s of sides) ball(head, cream, s * 0.105, 0.36, 0.205, 0.085, 0.075, 0.075, 10)
+  ball(head, cream, 0, 0.355, 0.255, 0.09, 0.065, 0.065, 10)
   if (shiba)
-    for (const s of sides) ball(p, cream, s * 0.06, 0.478, 0.235, 0.028, 0.022, 0.02, 6)
-  ball(p, '#2e2a29', 0, 0.385, 0.318, 0.036, 0.028, 0.025, 8)
-  ball(p, '#5a4034', 0, 0.345, 0.3, 0.014, 0.008, 0.008, 6)
-  animalEye(p, 0.085, 0.44, 0.245, 0.036)
+    for (const s of sides) ball(head, cream, s * 0.06, 0.478, 0.235, 0.028, 0.022, 0.02, 6)
+  ball(head, '#2e2a29', 0, 0.385, 0.318, 0.036, 0.028, 0.025, 8)
+  ball(head, '#5a4034', 0, 0.345, 0.3, 0.014, 0.008, 0.008, 6)
+  animalEye(head, 0.085, 0.44, 0.245, 0.036)
   for (const s of sides) {
     if (shiba) {
-      const ear = group(p, s * 0.115, 0.59, 0.115).setRotation(0, 0, -s * 0.2)
+      const ear = group(head, s * 0.115, 0.59, 0.115).setRotation(0, 0, -s * 0.2)
       shape(ear, coneGeom(0.072, 0.135, 8), fur)
       shape(ear, coneGeom(0.038, 0.08, 8), earIn, 0, -0.015, 0.035)
     } else {
-      ball(p, '#f2dfc6', s * 0.195, 0.42, 0.1, 0.055, 0.135, 0.065, 10).rotation.z = s * 0.22
-      ball(p, earIn, s * 0.185, 0.4, 0.15, 0.03, 0.085, 0.03, 8).rotation.z = s * 0.22
+      ball(head, '#f2dfc6', s * 0.195, 0.42, 0.1, 0.055, 0.135, 0.065, 10).rotation.z = s * 0.22
+      ball(head, earIn, s * 0.185, 0.4, 0.15, 0.03, 0.085, 0.03, 8).rotation.z = s * 0.22
     }
   }
 }
-function redpanda(p) {
+function redpanda(parts) {
+  const { body, head, legs } = parts
   const rust = '#c9532b',
     rustDark = '#a53f20',
     dark = '#3a2621',
@@ -778,37 +788,226 @@ function redpanda(p) {
     [0.115, 0.4, -0.3, 0.055, cream],
     [0.13, 0.475, -0.24, 0.047, rustDark],
   ]
-  for (const [x, y, z, r, c] of tail) ball(p, c, x, y, z, r, r, r * 1.05, 8)
-  ball(p, rust, 0, 0.24, -0.04, 0.15, 0.165, 0.21, 12)
-  ball(p, dark, 0, 0.14, 0.0, 0.135, 0.115, 0.2, 10)
-  ball(p, dark, 0, 0.19, 0.09, 0.105, 0.135, 0.115, 10)
+  for (const [x, y, z, r, c] of tail) ball(parts.tail, c, x, y, z, r, r, r * 1.05, 8)
+  ball(body, rust, 0, 0.24, -0.04, 0.15, 0.165, 0.21, 12)
+  ball(body, dark, 0, 0.14, 0.0, 0.135, 0.115, 0.2, 10)
+  ball(body, dark, 0, 0.19, 0.09, 0.105, 0.135, 0.115, 10)
   for (const s of sides) {
-    ball(p, dark, s * 0.075, 0.09, 0.055, 0.052, 0.095, 0.055, 10)
-    ball(p, dark, s * 0.078, 0.035, 0.095, 0.058, 0.038, 0.07, 10)
-    ball(p, dark, s * 0.09, 0.09, -0.15, 0.058, 0.095, 0.07, 10)
-    ball(p, dark, s * 0.092, 0.035, -0.115, 0.06, 0.038, 0.075, 10)
+    ball(legNode(legs, false, s), dark, s * 0.075, 0.09, 0.055, 0.052, 0.095, 0.055, 10)
+    ball(legNode(legs, false, s), dark, s * 0.078, 0.035, 0.095, 0.058, 0.038, 0.07, 10)
+    ball(legNode(legs, true, s), dark, s * 0.09, 0.09, -0.15, 0.058, 0.095, 0.07, 10)
+    ball(legNode(legs, true, s), dark, s * 0.092, 0.035, -0.115, 0.06, 0.038, 0.075, 10)
   }
-  ball(p, rust, 0, 0.4, 0.09, 0.19, 0.17, 0.17, 14)
-  ball(p, white, 0, 0.355, 0.195, 0.125, 0.095, 0.08, 12)
+  ball(head, rust, 0, 0.4, 0.09, 0.19, 0.17, 0.17, 14)
+  ball(head, white, 0, 0.355, 0.195, 0.125, 0.095, 0.08, 12)
   for (const s of sides) {
-    ball(p, white, s * 0.125, 0.385, 0.175, 0.085, 0.085, 0.07, 10)
-    ball(p, white, s * 0.062, 0.505, 0.185, 0.032, 0.034, 0.035, 8)
-    const ear = group(p, s * 0.13, 0.55, 0.06).setRotation(0, 0, -s * 0.25)
+    ball(head, white, s * 0.125, 0.385, 0.175, 0.085, 0.085, 0.07, 10)
+    ball(head, white, s * 0.062, 0.505, 0.185, 0.032, 0.034, 0.035, 8)
+    const ear = group(head, s * 0.13, 0.55, 0.06).setRotation(0, 0, -s * 0.25)
     ball(ear, rust, 0, 0, 0, 0.068, 0.068, 0.04, 10)
     ball(ear, white, 0, -0.005, 0.024, 0.045, 0.045, 0.03, 8)
     ball(ear, rustDark, 0, -0.008, 0.04, 0.024, 0.024, 0.02, 6)
   }
-  ball(p, '#2f2320', 0, 0.39, 0.285, 0.035, 0.028, 0.025, 8)
-  ball(p, '#4a2f2a', 0, 0.355, 0.275, 0.016, 0.008, 0.008, 6)
-  animalEye(p, 0.082, 0.43, 0.235, 0.036)
+  ball(head, '#2f2320', 0, 0.39, 0.285, 0.035, 0.028, 0.025, 8)
+  ball(head, '#4a2f2a', 0, 0.355, 0.275, 0.016, 0.008, 0.008, 6)
+  animalEye(head, 0.082, 0.43, 0.235, 0.036)
 }
-export function animalModel(p, kind, look) {
-  if (kind === 'rabbit') rabbit(p, look)
-  else if (kind === 'bird') bird(p, look)
-  else if (kind === 'cat') cat(p, look)
-  else if (kind === 'dog') dog(p, look)
-  else if (kind === 'redpanda') redpanda(p)
-  else rabbit(p, look)
+// Hinges in model space (`at`) and how each kind moves.
+//   stride  leg swing in degrees           lift   how far a swinging foot rises
+//   bob     body bounce per step            lean   nose-down tilt at a run
+//   waddle  body roll while walking         twist  body yaw per step
+//   nod     head bob
+//   rock    nose pitch of a hopping rabbit  reach  head thrust, for birds
+//   sway    tail sway in degrees            wag    tail sways per stride
+// A rabbit bounds: its front pair and hind pair move together, half a step
+// apart. Everything else trots on diagonal pairs.
+const RIGS = {
+  rabbit: {
+    build: rabbit,
+    at: {
+      body: [0, 0.21, -0.06],
+      head: [0, 0.27, 0.02],
+      legs: [
+        [-0.085, 0.13, 0.08],
+        [0.085, 0.13, 0.08],
+        [-0.105, 0.2, -0.08],
+        [0.105, 0.2, -0.08],
+      ],
+    },
+    bound: true,
+    stride: 34,
+    lift: 0.034,
+    bob: 0.055,
+    rock: 10,
+    nod: 6,
+  },
+  bird: {
+    build: bird,
+    at: {
+      body: [0, 0.21, -0.02],
+      head: [0, 0.3, 0.03],
+      legs: [
+        [-0.055, 0.095, 0.015],
+        [0.055, 0.095, 0.015],
+      ],
+    },
+    stride: 36,
+    lift: 0.024,
+    bob: 0.028,
+    lean: 9,
+    waddle: 9,
+    twist: 9,
+    nod: 10,
+    reach: 0.02,
+  },
+  cat: {
+    build: cat,
+    at: {
+      body: [0, 0.205, -0.075],
+      head: [0, 0.27, 0.05],
+      legs: [
+        [-0.075, 0.16, 0.045],
+        [0.075, 0.16, 0.045],
+        [-0.09, 0.17, -0.15],
+        [0.09, 0.17, -0.15],
+      ],
+      tail: [0, 0.15, -0.24],
+    },
+    stride: 34,
+    lift: 0.03,
+    bob: 0.034,
+    lean: 6,
+    waddle: 3.5,
+    twist: 5,
+    nod: 6,
+    sway: 18,
+    wag: 1,
+  },
+  dog: {
+    build: dog,
+    at: {
+      body: [0, 0.245, -0.06],
+      head: [0, 0.3, 0.06],
+      legs: [
+        [-0.085, 0.19, 0.055],
+        [0.085, 0.19, 0.055],
+        [-0.095, 0.2, -0.15],
+        [0.095, 0.2, -0.15],
+      ],
+      tail: [0, 0.27, -0.25],
+    },
+    stride: 36,
+    lift: 0.032,
+    bob: 0.038,
+    lean: 8,
+    waddle: 4,
+    twist: 6,
+    nod: 7,
+    sway: 24,
+    wag: 1.7,
+  },
+  redpanda: {
+    build: redpanda,
+    at: {
+      body: [0, 0.24, -0.04],
+      head: [0, 0.29, 0.04],
+      legs: [
+        [-0.075, 0.17, 0.055],
+        [0.075, 0.17, 0.055],
+        [-0.09, 0.17, -0.15],
+        [0.09, 0.17, -0.15],
+      ],
+      tail: [0, 0.15, -0.2],
+    },
+    stride: 32,
+    lift: 0.03,
+    bob: 0.034,
+    lean: 5,
+    waddle: 5,
+    twist: 6,
+    nod: 6,
+    sway: 15,
+    wag: 0.9,
+  },
+}
+// One root entity per animal with every part as a child mesh hinged at its
+// pivot. `tick` plays the stride from the distance the animal really covers,
+// so wandering, fleeing and walking to a tea seat all move the legs. It
+// returns the stride phase, which the contact sheet spaces its frames by.
+export function animalRig(lib, parent, a, index = 0) {
+  const g = { waddle: 0, twist: 0, lean: 0, rock: 0, reach: 0, sway: 0, wag: 1, ...(RIGS[a.kind] || RIGS.rabbit) }
+  const at = g.at
+  const parts = { body: group(), head: group(), legs: at.legs.map(() => group()), tail: at.tail ? group() : null }
+  g.build(parts, a.look)
+  const entity = parent.createChild('animal-' + a.id)
+  const rel = (pivot, from) => [pivot[0] - from[0], pivot[1] - from[1], pivot[2] - from[2]]
+  function mount(name, node, pivot, under) {
+    if (!node.children.length) return null
+    const part = lib.spawn(under, 'animal-' + a.id + ':' + name, (p) =>
+      group(p, -pivot[0], -pivot[1], -pivot[2]).add(node),
+    )
+    part.transform.setPosition(...rel(pivot, under === entity ? [0, 0, 0] : at.body))
+    return part
+  }
+  const body = mount('body', parts.body, at.body, entity)
+  const head = mount('head', parts.head, at.head, body)
+  const legs = parts.legs.map((node, i) => mount('leg' + i, node, at.legs[i], body))
+  const tail = parts.tail && mount('tail', parts.tail, at.tail, body)
+  const headAt = rel(at.head, at.body),
+    legAt = at.legs.map((pivot) => rel(pivot, at.body))
+  const seed = index * 1.7 + 0.4
+  let phase = seed,
+    gait = 0,
+    sprint = 0,
+    seen = false,
+    lastX = 0,
+    lastZ = 0
+  function tick(a, time, dt) {
+    const pace = animalKinds[a.kind]?.speed || 2
+    // A jump across the map (taking a seat, coming back into view) is no stride.
+    const moved = seen && dt > 0 ? Math.hypot(a.x - lastX, a.z - lastZ) : 0
+    const v = moved < 1.5 ? Math.min(pace * 2.2, moved / (dt || 1)) : 0
+    seen = true
+    lastX = a.x
+    lastZ = a.z
+    const ease = (rate) => 1 - Math.exp(-rate * dt)
+    gait += (smooth(0.12, 0.6, v) - gait) * ease(10)
+    sprint += (smooth(1.25, 1.75, v / pace) - sprint) * ease(7)
+    phase += dt * (12 + 10 * sprint) * (0.6 + 0.4 * Math.min(1.5, v / pace))
+    const still = 1 - gait
+    const joy = a.joy > 0 ? Math.abs(Math.sin(time * 12)) * Math.min(1, a.joy) : 0
+    const pitch = g.bound ? g.rock * Math.sin(phase) * gait * (1 + 0.4 * sprint) : g.lean * sprint
+    const bounce = 0.5 + 0.5 * Math.cos(g.bound ? phase : phase * 2)
+    body.transform.setPosition(at.body[0], at.body[1] + g.bob * bounce * gait * (1 + 0.9 * sprint) + joy * 0.14, at.body[2])
+    const turn = Math.sin(phase) * gait
+    body.transform.setRotation(pitch, g.twist * turn, g.waddle * turn)
+    body.transform.setScale(1, 1 + 0.016 * Math.sin(time * 2.5 + seed) * still, 1)
+    head.transform.setPosition(headAt[0], headAt[1], headAt[2] + g.reach * Math.sin(phase * 2) * gait)
+    head.transform.setRotation(
+      g.nod * Math.cos(phase * 2) * gait - pitch * 0.4,
+      5 * Math.sin(time * 0.7 + seed) * still - g.twist * 0.5 * turn,
+      0,
+    )
+    for (let i = 0; i < legs.length; i++) {
+      const leg = legs[i]
+      if (!leg) continue
+      const hind = i >= 2
+      const phi = phase + (g.bound ? (hind ? 0 : PI) : i === 0 || i === 3 ? 0 : PI)
+      // The foot is in the air while it swings forward and planted while it
+      // travels back under the body.
+      const forward = Math.max(0, Math.cos(phi))
+      leg.transform.setPosition(legAt[i][0], legAt[i][1] + forward * g.lift * gait * (1 + 0.6 * sprint), legAt[i][2])
+      leg.transform.setRotation(
+        -Math.sin(phi) * g.stride * gait * (1 + 0.35 * sprint) + (hind ? 1 : -1) * 18 * joy,
+        0,
+        0,
+      )
+    }
+    if (tail) tail.transform.setRotation(0, g.sway * (Math.sin(phase * g.wag) * gait + 0.3 * Math.sin(time * 1.6 + seed) * still), 0)
+    return phase
+  }
+  tick(a, 0, 0)
+  return { entity, tick }
 }
 
 // ---------- display furniture ----------

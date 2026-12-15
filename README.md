@@ -150,8 +150,11 @@ node tests/walls.mjs
 node tests/walls.mjs mobile
 node tests/views.mjs final dist wardrobe hair retina
 node tests/motion.mjs
+node tests/fauna.mjs
 ```
 
 单元测试覆盖移动与寻路、工具、成长、换装、墙体拼接、建造、搬迁、装修、曲面拾取、手账、存档、鱼虫陈列、小动物和茶话会。island 脚本通过模拟 Toy SDK 验证授权、关注状态、云档、快进与二楼装修。正式发布前还需在 B 站 Toy 真机环境联调。运行 outing、island、terrain、walls、motion 和带 dist 的 views 脚本前先执行 npm run build。浏览器测试需要本机 Chrome，使用临时 Vite 服务、独立浏览器上下文和模拟触摸设备，截图输出到 `.checks/`。生产构建在 `dist/` 中，使用静态 HTTP 服务即可运行。
 
 菜单缩略图已随项目提供。修改模型后运行 `node tests/portraits.mjs` 可重新从 Galacean 场景生成缩略图。
+
+`node tests/fauna.mjs [种类] [quarter|side|front|high]` 把每只小动物一个步幅内的姿态渲染成对照图（`node tests/fauna.mjs rabbit side` 只看兔子的侧面），用于调整步态。

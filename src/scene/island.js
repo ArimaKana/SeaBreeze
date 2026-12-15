@@ -22,7 +22,7 @@ import { canvas2d, library, picture, surface, group, box, ball, cyl, ring, turn,
 import { toolEffects, beachSteps, aimMarker, wetSoil } from './effects.js'
 import { playerModel } from './player.js'
 import { nature } from './nature.js'
-import { bugModel, animalModel, displayModel, displayMovers } from './creatures.js'
+import { bugModel, animalRig, displayModel, displayMovers } from './creatures.js'
 import { cottage, doorLeaf, interior, outdoor, wallModel } from './cottage.js'
 import { craftModel, movingPart, digMark, gleam } from './crafts.js'
 import { furnitureModel } from './furniture.js'
@@ -168,10 +168,11 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       false,
     ),
   )
-  // One entity per insect and per animal, baked from its species or kind.
+  // One entity per insect, baked from its species. Animals are rigs of hinged
+  // parts that play a stride while they move.
   const flies = game.insects.map((i) => bugFlies(i.name))
   game.insects.forEach((i) => bugs.push(lib.spawn(world, 'bug-' + i.name, (p) => bugModel(p, i.name))))
-  const animals = game.animals.map((a) => lib.spawn(world, 'animal-' + a.id, (p) => animalModel(p, a.kind, a.look)))
+  const animals = game.animals.map((a, i) => animalRig(lib, world, a, i))
   const heart = lib.spawn(
     world,
     'heart',
@@ -748,20 +749,18 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       return g ? Math.max(0, (g.lift || 0) - 0.03) : 0
     }
     game.animals.forEach((a, i) => {
-      const entity = animals[i]
+      const rig = animals[i]
       const seated = !!party && !!a.seated
-      entity.isActive = ((!s.inside && !build) || (seated && !build)) && visible(a.x, a.z)
-      if (!entity.isActive) return
-      const pace = a.run > 0 ? 13 : 8
-      const hop = a.moving ? Math.abs(Math.sin(time * pace + i)) * (a.run > 0 ? 0.11 : 0.06) : 0
-      const joy = a.joy > 0 ? Math.abs(Math.sin(time * 12)) * 0.14 * Math.min(1, a.joy) : 0
+      rig.entity.isActive = ((!s.inside && !build) || (seated && !build)) && visible(a.x, a.z)
+      if (!rig.entity.isActive) return
+      rig.tick(a, time, dt)
       place(
         curve,
-        entity,
+        rig.entity,
         a.x,
         a.z,
         (a.angle * 180) / Math.PI,
-        hop + joy + (seated ? seatLift(a.id) : 0),
+        seated ? seatLift(a.id) : 0,
         seated ? Math.sin(time * 2.2 + i) * 2.4 : 0,
       )
     })
