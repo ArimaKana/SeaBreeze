@@ -178,6 +178,11 @@ const PLAY_SPAN = 2.4
 const REST_MIN = 12
 const REST_SPAN = 8
 const PLAYMATES = 2
+// On its own an animal strolls well below the speed it can trot at, and stops
+// for long enough to sit down, graze or wash before it moves on.
+const STROLL = 0.58
+const LINGER_MIN = 2.4
+const LINGER_SPAN = 5.6
 const KEEP = 1.55
 const KEEP_SLACK = 0.2
 function separate(s, list, player) {
@@ -381,7 +386,7 @@ function wander(s, a, random) {
   for (let i = 0; i < 8; i++) {
     const x = round(a.home.x + (random() * 2 - 1) * 3),
       z = round(a.home.z + (random() * 2 - 1) * 3)
-    if (dist({ x, z }, a.home) <= 3.6 && free(s, a, x, z)) return { x, z }
+    if (dist({ x, z }, a.home) <= 3.6 && free(s, a, x, z)) return { x, z, stroll: true }
   }
   return null
 }
@@ -470,9 +475,9 @@ export function stepAnimals(list, dt, s, player, hurry, random = Math.random) {
         len = Math.hypot(dx, dz)
       if (len < 0.07) {
         a.goal = null
-        a.wait = 1.2 + random() * 3.2
+        a.wait = LINGER_MIN + random() * LINGER_SPAN
       } else {
-        const step = Math.min(len, kind.speed * (a.run > 0 ? 1.9 : 1) * dt)
+        const step = Math.min(len, kind.speed * (a.run > 0 ? 1.9 : a.goal.stroll ? STROLL : 1) * dt)
         const ux = dx / len,
           uz = dz / len
         const nx = a.x + ux * step,

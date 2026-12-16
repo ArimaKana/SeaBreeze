@@ -785,6 +785,13 @@ function tiedTail(h, color, tie, s, high) {
   hairTie(h, tie, anchor, axis)
 }
 
+// A part that hangs from a point of the head and may swing there.
+function hang(h, at, make) {
+  const hinge = group(h, ...at)
+  make(group(hinge, -at[0], -at[1], -at[2]))
+  ;(h.hanging ||= []).push(hinge)
+}
+
 const HAIR_STYLES = {
   breeze(h, color) {
     shell(h, color, {
@@ -886,43 +893,45 @@ const HAIR_STYLES = {
         -0.305 - 0.605 * t,
         -0.242 + 0.108 * t + lift * (0.071 - 0.026 * t),
       ]
-      lock(h, color, [point(-0.14), point(0.12), point(0.55), point(1.035)], 0.108, 0.088, 'leaf', FORWARD)
-      for (let i = 0; i < 7; i++) {
-        const t = i / 7,
-          d = i % 2 ? 1 : -1
-        lock(
-          h,
-          tone(color, i % 2 ? 0.016 : 0),
-          [
-            point(t - 0.107, d * 0.1, -0.42),
-            point(t + 0.011, d, 0.32),
-            point(t + 0.116, d * 0.05, 0.94),
-            point(t + 0.207, -d * 0.67, 0.14),
-          ],
-          0.084 - 0.036 * t,
-          0.074 - 0.026 * t,
-          'swept',
-          FORWARD,
-        )
-      }
-      const tie = group(h, ...point(0.988)).setRotation(0, 0, 0.198 * s)
-      orb(tie, '#c3893d', 0, 0, 0, 0.076, 0.031, 0.068, 18)
-      for (const d of [-1, 1]) {
-        lock(
-          tie,
-          color,
-          [
-            [0, -0.008, 0],
-            [0.021 * d, -0.071, 0.006],
-            [0.062 * d, -0.135, 0.022],
-            [0.09 * d, -0.139, 0.029],
-          ],
-          0.046,
-          0.038,
-          'swept',
-          FORWARD,
-        )
-      }
+      hang(h, point(0), (braid) => {
+        lock(braid, color, [point(-0.14), point(0.12), point(0.55), point(1.035)], 0.108, 0.088, 'leaf', FORWARD)
+        for (let i = 0; i < 7; i++) {
+          const t = i / 7,
+            d = i % 2 ? 1 : -1
+          lock(
+            braid,
+            tone(color, i % 2 ? 0.016 : 0),
+            [
+              point(t - 0.107, d * 0.1, -0.42),
+              point(t + 0.011, d, 0.32),
+              point(t + 0.116, d * 0.05, 0.94),
+              point(t + 0.207, -d * 0.67, 0.14),
+            ],
+            0.084 - 0.036 * t,
+            0.074 - 0.026 * t,
+            'swept',
+            FORWARD,
+          )
+        }
+        const tie = group(braid, ...point(0.988)).setRotation(0, 0, 0.198 * s)
+        orb(tie, '#c3893d', 0, 0, 0, 0.076, 0.031, 0.068, 18)
+        for (const d of [-1, 1]) {
+          lock(
+            tie,
+            color,
+            [
+              [0, -0.008, 0],
+              [0.021 * d, -0.071, 0.006],
+              [0.062 * d, -0.135, 0.022],
+              [0.09 * d, -0.139, 0.029],
+            ],
+            0.046,
+            0.038,
+            'swept',
+            FORWARD,
+          )
+        }
+      })
     }
   },
   fluffy(h, color, tie, extra) {
@@ -1392,10 +1401,12 @@ const HAIR_STYLES = {
   },
   ponytail(h, color, tie, extra) {
     gatheredHair(h, color)
-    const tail = new GeomNode().setRotation(0, 0.61, 0)
-    if (extra === 'cap' || extra === 'hat') tail.setPosition(0, -0.371, 0.018).setScale(0.94, 0.702, 0.94)
-    h.add(tail)
-    tiedTail(tail, color, tie, 1, true)
+    const low = extra === 'cap' || extra === 'hat'
+    hang(h, low ? [0.212, -0.045, -0.392] : [0.226, 0.464, -0.436], (p) => {
+      const tail = group(p).setRotation(0, 0.61, 0)
+      if (low) tail.setPosition(0, -0.371, 0.018).setScale(0.94, 0.702, 0.94)
+      tiedTail(tail, color, tie, 1, true)
+    })
     sweptBangs(h, color)
   },
   bun(h, color) {
@@ -1786,8 +1797,12 @@ const HAIR_STYLES = {
   },
   twintails(h, color, tie, extra) {
     gatheredHair(h, color)
-    const tails = extra === 'cap' || extra === 'hat' ? group(h, 0, -0.263, 0).setScale(1, 0.773, 1) : h
-    for (const side of [-1, 1]) tiedTail(tails, color, tie, side, false)
+    // Under a hat they start lower.
+    const [drop, size] = extra === 'cap' || extra === 'hat' ? [-0.263, 0.773] : [0, 1]
+    for (const side of [-1, 1])
+      hang(h, [side * 0.5, drop + 0.255 * size, -0.152], (p) =>
+        tiedTail(group(p, 0, drop, 0).setScale(1, size, 1), color, tie, side, false),
+      )
     sweptBangs(h, color)
   },
 }
@@ -1832,12 +1847,15 @@ function coiffure(g, look, tie, extra) {
   HAIR_STYLES[look.hair](hair, color, tie, extra)
   if (extra !== 'cap' && extra !== 'hat') {
     g.add(hair)
-    return
+    return { under: hair, hinges: hair.hanging || [] }
   }
   // Fit the crown beneath the hat's lining. Do this in head space after
   // rotating individual locks, so loose curls cannot poke through the dome.
-  const pieces = []
+  const pieces = [],
+    hanging = hair.hanging || []
+  hair.children = hair.children.filter((node) => !hanging.includes(node))
   hair.collect(null, pieces)
+  g.add(...hanging)
   const low = extra === 'cap'
   for (const { geom, material } of pieces) {
     const pos = geom.positions
@@ -1857,6 +1875,7 @@ function coiffure(g, look, tie, extra) {
     }
     g.add(new GeomNode(geom, material))
   }
+  return { under: g, hinges: hanging }
 }
 
 function buildHead(g, look, palette, extra) {
@@ -1879,9 +1898,10 @@ function buildHead(g, look, palette, extra) {
   } else if (look.nose === 'round') ball(g, nc, 0, -0.221, nz + 0.002, 0.024, 0.018, 0.021)
   else if (look.nose === 'wide') ball(g, nc, 0, -0.219, nz + 0.003, 0.044, 0.023, 0.024)
   else ball(g, tone(skin, -0.024, 0.016), 0, -0.221, nz, 0.009, 0.006, 0.006)
-  coiffure(g, look, palette.accent, extra)
+  const hanging = coiffure(g, look, palette.accent, extra)
   if (extra === 'glasses') addGlasses(g)
   if (extra === 'flower') hairFlower(g)
+  return hanging
 }
 
 function hairFlower(g) {
@@ -1967,13 +1987,14 @@ function bakerCap(p) {
 export function makeFace(engine, mount, look) {
   // Scale the complete skull, hairstyle and accessories together so the fringe,
   // nose and glasses keep their contact points on the deeper face.
-  const parent = new GeomNode().setScale(1, 0.995, 1.111)
+  const fit = [1, 0.995, 1.111]
+  const parent = new GeomNode().setScale(...fit)
   mount.add(parent)
   const { canvas } = canvas2d(512)
   paintFace(canvas, look, look.extra, false)
   const face = surface(engine, canvas)
   parent.add(new GeomNode(getHeadGeom(), face))
-  buildHead(parent, look, { accent: '#ea5b3d' }, look.extra)
+  const { under, hinges } = buildHead(parent, look, { accent: '#ea5b3d' }, look.extra)
   if (look.extra === 'cap') bakerCap(parent)
   if (look.extra === 'bow') {
     for (const s of [-1, 1])
@@ -1987,6 +2008,15 @@ export function makeFace(engine, mount, look) {
     paintFace(canvas, look, look.extra, blink)
     face.baseTexture.setImageSource(canvas, 0, true)
     face.baseTexture.generateMipmaps()
+  }
+  // Takes the braids and tails off the head, for a model that swings them.
+  update.unpin = () => {
+    under.children = under.children.filter((node) => !hinges.includes(node))
+    return hinges.map((hinge) => {
+      const { x, y, z } = hinge.position
+      hinge.setPosition(0, 0, 0)
+      return { at: [x * fit[0], y * fit[1], z * fit[2]], node: new GeomNode().setScale(...fit).add(hinge) }
+    })
   }
   update.dispose = () => {
     const tex = face.baseTexture

@@ -60,9 +60,19 @@ for (const { id, kind, look } of animalRoster) {
       assert(Math.abs(hold.reduce((a, b) => a + b) - 1) < 1e-5)
       ;[bone.x, bone.y, bone.z, bone.w].forEach((b, n) => hold[n] && used.add(b))
     })
-    // Body, head and legs, and a tail for those that can wag or fold theirs.
+    // Body, head and thighs, then a tail, two ears and two wings for those that
+    // can move theirs, then a shin and a foot for every leg. The hind legs of a
+    // rabbit or squirrel and a rabbit's arms have no knee.
     for (let b = 0; b < legs + 2; b++) assert(used.has(b), 'bone ' + b)
-    assert(Math.max(...used) <= legs + 2)
+    for (let i = 0; i < legs; i++) {
+      const kneeless = kind === 'rabbit' || (kind === 'squirrel' && i > 1)
+      assert.equal(used.has(legs + 7 + i), !kneeless, 'shin ' + i)
+      assert(used.has(legs * 2 + 7 + i), 'foot ' + i)
+    }
+    assert.equal(used.has(legs + 2), kind !== 'rabbit' && kind !== 'bird')
+    for (const b of [legs + 3, legs + 4]) assert.equal(used.has(b), legs === 4, 'ear ' + b)
+    for (const b of [legs + 5, legs + 6]) assert.equal(used.has(b), kind === 'bird', 'wing ' + b)
+    assert(Math.max(...used) < legs * 3 + 7)
     for (const list of [geom.positions, geom.normals, geom.colors]) assert(list.every(Number.isFinite))
     assert(geom.colors.every((v) => v >= 0 && v <= 1.001))
     const low = Math.min(...at.map((p) => p[1]))

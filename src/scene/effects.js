@@ -399,17 +399,17 @@ export function beachSteps(lib, world, curve) {
   let next = 0,
     grain = 0,
     wasAir = false
-  return (state, ui, strike, time) => {
+  return (state, ui, strike, time, ahead = 0.086) => {
     const { player, island } = state
     const active = !state.inside && ui.mode === 'walk'
     const land = wasAir && !ui.air && ui.landing > 0
     wasAir = !!ui.air
-    const step = (side) => {
+    const step = (side, ahead = 0.086) => {
       const angle = player.angle,
         c = Math.cos(angle),
         d = Math.sin(angle)
-      const x = player.x + side * 0.136 * c + 0.086 * d,
-        z = player.z - side * 0.136 * d + 0.086 * c
+      const x = player.x + side * 0.1 * c + ahead * d,
+        z = player.z - side * 0.1 * d + ahead * c
       for (const [dx, dz] of [
         [0, 0],
         [0.103, 0.161],
@@ -436,7 +436,7 @@ export function beachSteps(lib, world, curve) {
       if (land) {
         step(-1)
         step(1)
-      } else if (strike) step(strike)
+      } else if (strike) step(strike, ahead)
     }
     for (const t of tracks) {
       const age = time - t.born

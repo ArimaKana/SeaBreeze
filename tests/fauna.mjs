@@ -3,8 +3,9 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { createServer } from 'vite'
 
 // Renders the stride sheets in tests/fauna.js to .checks/fauna-*.png, plus a
-// turnaround of every animal standing still (fauna-turn).
-// Usage: node tests/fauna.mjs [kind] [quarter|side|front|high]
+// turnaround of every animal standing still (fauna-turn) and everything each
+// kind does while it stands about or is happy (fauna-acts).
+// Usage: node tests/fauna.mjs [kind|all] [quarter|side|front|high] [walk,acts,…]
 // Pass a kind (rabbit, bird, cat, dog, redpanda, deer, sheep, alpaca, peacock,
 // squirrel) to zoom in on one of them.
 const server = await createServer({ server: { host: '127.0.0.1', port: 5188 } })
@@ -18,7 +19,7 @@ try {
   await mkdir('.checks', { recursive: true })
   const only = process.argv[2] && process.argv[2] !== 'all' ? process.argv[2] : null
   const view = process.argv[3] || 'quarter'
-  for (const mode of ['idle', 'walk', 'run', 'turn']) {
+  for (const mode of process.argv[4]?.split(',') || ['idle', 'stroll', 'walk', 'run', 'turn', 'acts']) {
     const data = await page.evaluate(
       async ([mode, only, view]) => (await import('/tests/fauna.js')).render({ mode, only, view, cell: only ? 220 : 150 }),
       [mode, only, view],

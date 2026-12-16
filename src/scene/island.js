@@ -722,7 +722,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       curve.surface(p.x, avatar.z) + step,
     )
     if (!shot) markTool(game, time)
-    steps(s, ui, player.strike, time)
+    steps(s, ui, player.strike, time, player.ahead)
     effects(s.inside || build ? null : ui.impact, time, a)
     wet(game, time)
     const spots = s.inside || build ? [] : game.journal.spots()

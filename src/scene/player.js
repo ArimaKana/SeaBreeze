@@ -1,11 +1,12 @@
 import { Skin, SkinnedMeshRenderer } from '@galacean/engine-core'
-import { Matrix, Vector3, Vector4 } from '@galacean/engine-math'
+import { Matrix, Quaternion, Vector3, Vector4 } from '@galacean/engine-math'
 import { group, box, ball, lathe, rod, cyl, ring, turn, tau, canvas2d, surface, picture } from './shapes.js'
 import { body, sleeveCuff, forearm, thigh, shin, shoe } from './clothing.js'
 import { rig, shirtMesh } from './shirt.js'
 import { outfits } from '../game/outfits.js'
 import { makeFace } from './face.js'
 import { DEG, clamp, lerp, smooth, computeVertexNormals, createModelMesh, paintGeom } from './geometry.js'
+import { MODEL_SCALE, ANKLE, footOf, hipOf, spring, strideOf } from './gait.js'
 
 const cream = '#fff5d9',
   leather = '#d67a3f',
@@ -102,6 +103,20 @@ const gestures = {
   can: [17, 36, 9, 39, 12],
 }
 
+const X = new Vector3(1, 0, 0),
+  Y = new Vector3(0, 1, 0),
+  Z = new Vector3(0, 0, 1)
+const turned = (axis, angle) => {
+  const q = new Quaternion()
+  Quaternion.rotationAxisAngle(axis, angle, q)
+  return q
+}
+const along = (...list) =>
+  list.reduce((a, b) => {
+    Quaternion.multiply(a, b, a)
+    return a
+  })
+
 function bindShirt(spine, limbs, lib, wear) {
   const geom = paintGeom(computeVertexNormals(shirtMesh(wear.top)), wear.topColor)
   const arms = limbs.map(({ upper }) => upper)
@@ -160,19 +175,26 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
     owned.push(part)
     return part
   }
-  let blink
+  let blink, strands
   const head = piece(neck, 'head', (p) => {
     blink = makeFace(lib.engine, p, look)
+    strands = blink.unpin()
     if (look.extra === 'hat') sunHat(p)
   })
   // Chin sits at the pivot. Looking around never lengthens the neck.
   head.transform.setScale(0.875, 0.929, 0.877)
   head.transform.setPosition(0, 0.423, 0.013)
+  // Braids and tails swing from the head on springs of their own.
+  const tails = strands.map(({ at, node }, i) => {
+    const entity = piece(head, 'Tail' + i, (p) => p.add(node))
+    entity.transform.setPosition(...at)
+    return { entity, side: Math.sign(at[0]) || 1, high: at[1] > 0, x: { x: 0, v: 0 }, z: { x: 0, v: 0 } }
+  })
   let skirt
   const torso = piece(spine, 'clothes', (p) => {
     skirt = body(p, wear, lib.engine)
   })
-  const { chest, hip, legLength, armLength, shoulder, stance, ankle } = rig
+  const { chest, hip, legLength, armLength, shoulder, stance } = rig
   torso.transform.setScale(...chest)
   torso.transform.setPosition(0, -hip * chest[1], 0)
   const skirtRig = skirt && bindSkirt(torso, lib, skirt)
@@ -218,7 +240,7 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
     false,
     false,
   )
-  const scale = 0.804
+  const scale = MODEL_SCALE
   root.transform.setScale(scale, scale, scale)
   let held,
     id,
@@ -227,25 +249,37 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
     yaw = portrait ? initialAngle : -0.13,
     bank = 0,
     toolWeight = 0
+  const lean = { x: 0, v: 0 }
   function update(player, time, dt, ui, groundItem, elevation = 0, groundY = elevation) {
     const approach = (a, b, k) => lerp(a, b, 1 - Math.exp(-k * dt))
     const turnAngle = Math.atan2(Math.sin(player.angle - yaw), Math.cos(player.angle - yaw))
     yaw += turnAngle * (1 - Math.exp(-17 * dt))
-    speed = approach(speed, ui.moving ? clamp((ui.velocity || 3.59) / 3.59, 0, 1.54) : 0, ui.moving ? 13 : 19)
-    bank = approach(bank, clamp(turnAngle, -1, 1) * Math.min(1, speed), 9)
+    // Tiles per second, so the legs keep pace with the ground.
+    const before = speed
+    speed = approach(speed, ui.moving ? clamp(ui.velocity || 3.59, 0, 7.4) : 0, ui.moving ? 13 : 17)
     const flying = ui.air ? smooth(0, 0.07, ui.air.age) : 0
+    const grounded = 1 - flying
     const tuck = flying * (1 - smooth(3, 9, Math.abs(ui.air?.speed || 0)) * 0.75)
     const landing = ui.landing || 0
-    const walk = clamp(speed, 0, 1) * (1 - flying),
-      run = smooth(0.86, 1.44, speed) * (1 - flying)
+    const stride = strideOf(speed)
+    const walk = stride.step * grounded,
+      run = stride.run * grounded,
+      dash = smooth(5.8, 7, speed) * grounded
+    bank = approach(bank, clamp(turnAngle, -1, 1) * walk, 9)
     const previous = phase
-    phase += dt * (9.2 + 3.4 * walk + 4.9 * run) * Math.min(1, speed * 3.8) * (1 - flying)
+    phase += ((dt * tau) / stride.period) * smooth(0.02, 0.3, speed) * grounded
     const contact = Math.floor(phase / Math.PI)
     update.strike = walk > 0.25 && contact !== Math.floor(previous / Math.PI) ? (contact % 2 ? 1 : -1) : 0
-    const cycle = Math.cos(phase),
-      swing = walk * cycle,
-      drive = walk * Math.cos(phase - 0.37),
+    update.ahead = (stride.travel * 0.5 - 0.06) * scale
+    // Limbs and cloth each follow the legs a little later than the last.
+    const beat = 2 * phase - tau * stride.support,
+      drive = walk * Math.cos(phase + 0.25),
+      sway = walk * Math.cos(phase - Math.PI * stride.support),
+      fall = -Math.sin(beat - 0.5),
       breath = Math.sin(time * 2.67)
+    // Leaning into a start and rocking back at a stop.
+    const surge = dt > 0 ? clamp((speed - before) / dt, -40, 40) : 0
+    const pitch = spring(lean, 2 * walk + 9.5 * run + 4 * dash + surge * 0.12, 15, 0.5, dt)
     if (id !== ui.tool) {
       held?.destroy()
       id = ui.tool
@@ -258,71 +292,89 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
     const hit = smooth(0.26, 0.53, t) * (1 - smooth(id === 'can' ? 0.81 : 0.6, 1, t))
     const after = smooth(0.54, 0.72, t) * (1 - smooth(0.72, 1, t))
     const [lift, reach, twist, toolPitch, bend] = gestures[id]
-    // Dip shortly after touchdown and rebound through the flight phase.
-    const weightShift = walk * Math.sin(phase * 2 - 0.43)
-    const bob = -walk * 0.026 - weightShift * (0.022 + 0.026 * run) + tuck * 0.018
-    const hipY = 2 * legLength + ankle - 0.006 + bob - 0.038 * hit - 0.021 * prep - landing * 0.077
+    const hipY =
+      2 * legLength + ANKLE - 0.006 + hipOf(stride, phase) * grounded + tuck * 0.018 - 0.038 * hit - 0.021 * prep - landing * 0.077
     const idle = (1 - walk) * Math.sin(time * 1.52)
     const yawTwist = (hit - prep) * twist
     root.transform.setPosition(player.x, elevation + (groundItem?.id === 'bridge' ? 0.135 : 0) + 0.004, player.z)
     root.transform.setRotation(0, yaw * DEG, 0)
-    hips.transform.setPosition(-0.039 * drive + 0.009 * idle, hipY, 0)
+    const shift = -lerp(0.03, 0.014, run) * sway + 0.009 * idle
+    hips.transform.setPosition(shift, hipY, 0)
+    const roll = 1.25 * idle + lerp(3.2, 2.2, run) * sway - 11 * bank - 3 * hit
+    // The shoulders turn with the arms and against the legs.
+    const twistY = -lerp(5, 11, run) * drive
     spine.transform.setRotation(
-      3.6 * walk + run * 8.9 + 2.9 * weightShift + 4 * tuck + landing * 13 + bend * hit - 7 * prep + breath * 0.57,
-      (8 + 9 * run) * drive + yawTwist,
-      1.25 * idle - 5.8 * drive - 11 * bank - 3 * hit,
+      pitch + 1.8 * run * fall + 4 * tuck + landing * 13 + bend * hit - 7 * prep + breath * 0.57,
+      twistY + yawTwist,
+      roll,
     )
     if (skirtRig) {
-      const lift = 0.45 * walk + 0.55 * run + tuck + 0.38 * landing
-      const push = 0.04 * walk + 0.051 * run + 0.074 * tuck + 0.035 * landing
-      skirtRig.hem.setPosition(0.021 * drive, 0.024 * lift, push + 0.012 * weightShift)
-      skirtRig.hem.setScale(1 + 0.09 * lift, 1, 1 + 0.21 * lift)
-      pendant?.transform.setRotation(-39 * lift - 3 * weightShift, 0, -7 * drive)
+      const lift = 0.34 * walk + 0.4 * run + tuck + 0.38 * landing
+      const push = 0.026 * walk + 0.03 * run + 0.074 * tuck + 0.035 * landing
+      const flare = run * Math.max(0, fall)
+      // Below the belt the cloth hangs down instead of leaning along, turns
+      // with the hips and billows as the body drops.
+      const hang = (-0.5 * pitch - 2.5 * run * fall) / DEG,
+        turnY = (lerp(6, 17, run) * drive) / DEG
+      const waist = 0.6
+      skirtRig.hem.setRotation(hang * DEG, turnY * DEG, 0)
+      skirtRig.hem.setPosition(
+        -waist * Math.sin(hang) * Math.sin(turnY) - 0.6 * shift,
+        waist * (1 - Math.cos(hang)) + 0.018 * lift + 0.022 * flare,
+        push - waist * Math.sin(hang) * Math.cos(turnY),
+      )
+      skirtRig.hem.setScale(1 + 0.08 * lift + 0.07 * flare, 1, 1 + 0.2 * lift + 0.07 * flare)
+      pendant?.transform.setRotation(-30 * lift - 7 * run * fall, 0, 7 * drive)
     }
-    neck.transform.setPosition(0, (rig.neck - hip) * chest[1] + breath * 0.004, 0.026)
+    neck.transform.setPosition(0, (rig.neck - hip) * chest[1] + breath * 0.004 - 0.006 * run * fall, 0.026)
     const glance = idle * 4 + smooth(0.55, 1, Math.cos(time * 1.19)) * 6 * (1 - walk)
     neck.transform.setRotation(
       (portrait ? -5 : -14) +
         breath * 1.7 -
-        3 * walk -
+        0.72 * pitch -
         7 * tuck +
         landing * 3 +
         hit * 8 -
         bend * hit * 0.4 +
         after * 3 +
-        -weightShift * 1.95,
+        lerp(1.2, 3.2, run) * walk * Math.cos(beat - 0.9),
       glance -
-        drive * (6 + 7 * run) -
+        twistY * 0.85 -
         yawTwist * 0.74 +
         clamp(turnAngle * DEG, -15, 15) -
         (portrait ? 0 : Math.sin(yaw) * 14),
-      idle * 2.2 + 3.1 * swing + bank * 5,
+      idle * 2.2 - lerp(1.6, 3.4, run) * walk * Math.cos(phase - Math.PI * stride.support - 0.7) + bank * 5,
     )
+    for (const { entity, side, high, x, z } of tails) {
+      // Trailing in the wind, thrown up by each drop of the body and swung out
+      // by a turn.
+      const back = (high ? 20 : 25) * run + 6 * dash + 3 * walk + 8 * run * Math.cos(beat - 1.5) + surge * 0.5 - 12 * landing
+      const out = 6 * run + 9 * tuck + 5 * run * Math.max(0, fall)
+      spring(x, clamp(back - 0.2 * pitch + 2.4 * breath * (1 - walk), -30, 48), 13, 0.36, dt)
+      spring(z, side * out + lerp(5, 8, run) * walk * Math.cos(phase - 1.6) + clamp(turnAngle, -1, 1) * 16, 12, 0.38, dt)
+      entity.transform.setRotation(x.x, 0, z.x)
+    }
     blink(time % 4.38 > 4.256 || time % 10.1 > 9.971)
     for (const { s, upper, lower, leg, calf, foot } of limbs) {
-      // Solve two equal-length segments to a ground-relative ankle target.
-      // The planted foot travels backwards, the other clears the surface.
-      const u = (phase / tau + (s === 1 ? 0.5 : 0)) % 1
-      const support = 0.48 - 0.145 * run
-      const travel = clamp((u - support) / (1 - support), 0, 1)
-      const recovery = Math.sin(Math.PI * travel)
-      const strideLength = walk * (0.202 + 0.092 * run)
-      const stride =
-        (u < support ? 1 - (2 * u) / support : -Math.cos(Math.PI * travel) - 0.34 * run * Math.sin(travel * tau)) *
-          strideLength +
-        flying * (s === 1 ? 0.124 : -0.177)
-      const kneeLift =
-        walk * recovery * (0.115 + 0.094 * run + 0.048 * run * Math.cos(Math.PI * travel)) +
-        tuck * (s === 1 ? 0.174 : 0.125)
-      const drop = hipY - ankle - kneeLift
-      const flex = Math.acos(clamp(Math.hypot(drop, stride) / (2 * legLength), 0, 1)) * DEG
-      const angle = Math.atan2(-stride, drop) * DEG
-      leg.transform.setRotation(angle - flex, 0, 0)
-      calf.transform.setRotation(2 * flex, 0, 0)
-      foot.transform.setRotation(
-        -angle - flex + walk * recovery * (20 + 22 * run) * Math.cos(travel * Math.PI) + flying * 14,
-        (3 + 4 * run) * s,
-        0,
+      // Solve two equal-length segments from the hip to the ankle the stride
+      // asks for. In the air the legs hold a leap instead.
+      const at = footOf(stride, (phase / tau + (s === 1 ? 0.5 : 0)) % 1)
+      const forward = at.z * grounded + flying * (s === 1 ? 0.124 : -0.177)
+      const height = lerp(at.y, ANKLE, flying) + tuck * (s === 1 ? 0.174 : 0.125)
+      // Running feet land closer to the middle.
+      const inward = s * (-0.02 * walk - 0.024 * run) - shift * walk
+      const drop = hipY - height
+      const below = Math.hypot(drop, inward)
+      const splay = Math.atan2(inward, drop)
+      const flex = Math.acos(clamp(Math.hypot(below, forward) / (2 * legLength), 0, 1))
+      const angle = Math.atan2(-forward, below) - flex
+      leg.transform.rotationQuaternion = along(turned(Z, splay), turned(X, angle))
+      calf.transform.setRotation(2 * flex * DEG, 0, 0)
+      foot.transform.rotationQuaternion = along(
+        turned(X, -angle - 2 * flex),
+        turned(Z, -splay),
+        turned(Y, ((3 + 2 * run) * s) / DEG),
+        turned(X, at.pitch * grounded + (flying * 14) / DEG),
       )
       const lead = s === -1
       const emphasis = lead ? 1 : id === 'hand' ? 0.88 : id === 'shovel' ? 0.79 : 0.36
@@ -330,24 +382,29 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
         portrait && lead ? smooth(0, 0.55, (time % 8.2) - 3.31) * (1 - smooth(1.85, 2.46, (time % 8.2) - 3.31)) : 0
       const carrying = lead ? toolWeight : 0
       const pose = portrait ? 1 - wave : 0
-      const pump = -(1 - carrying * 0.69) * s * drive * (24 + 18 * run)
+      // Opposite the leg on its own side: 1 is all the way forward. The elbow
+      // closes as the hand comes up and the fist crosses towards the middle.
+      const free = 1 - carrying * 0.69
+      const pump = s * drive * free,
+        late = s * walk * Math.cos(phase - 0.25) * free
       const shoulder =
         4 +
-        run * 12 +
-        pump -
+        run * 10 * free -
+        pump * lerp(25, 47, run) -
         carrying * (ui.fishing ? 61 : 37) -
         emphasis * (lift * prep + reach * hit) +
         5 * after
       upper.transform.setRotation(
         shoulder - 9 * pose - wave * 49 - (18 + 20 * s) * tuck,
-        0,
-        s * (19 + pose * 15 + 1.9 * breath + run * 5 + carrying * 11 + wave * 64 + flying * 17),
+        -s * run * free * (7 + 7 * late),
+        s * (19 + pose * 15 + 1.9 * breath + run * (9 + 4 * Math.max(0, fall)) + carrying * 11 + wave * 64 + flying * 17),
       )
       lower.transform.setRotation(
         -13 -
-          13 * walk -
-          30 * run +
-          s * walk * Math.sin(phase - 0.9) * (9 + 11 * run) -
+          9 * walk -
+          56 * run * free -
+          30 * run * (1 - free) -
+          late * lerp(11, 17, run) -
           carrying * 13 -
           21 * prep * emphasis -
           wave * 35 -

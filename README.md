@@ -191,18 +191,21 @@ node tests/walls.mjs mobile
 node tests/views.mjs final dist wardrobe hair retina
 node tests/motion.mjs
 node tests/fauna.mjs
+node tests/stride.mjs
 node tests/harvest.mjs
 node tests/harvest.mjs mobile
 node tests/start.mjs
 ```
 
-单元测试覆盖移动与寻路、工具、成长、换装、墙体拼接、建造、搬迁、装修、曲面拾取、手账、存档、鱼虫陈列、小动物、种田、回收箱、更新公告、茶话会和标题页选景。start 脚本检查标题页在各种屏幕上的布局、动态画面、存档不变和几种进入方式。harvest 脚本走一遍更新公告、收获、回收箱和一整场茶会。island 脚本通过模拟 Toy SDK 验证授权、关注状态、云档、快进与二楼装修。正式发布前还需在 B 站 Toy 真机环境联调。运行 start、outing、island、terrain、walls、motion、harvest 和带 dist 的 views 脚本前先执行 npm run build。浏览器测试需要本机 Chrome，使用临时 Vite 服务、独立浏览器上下文和模拟触摸设备，截图输出到 `.checks/`。生产构建在 `dist/` 中，使用静态 HTTP 服务即可运行。
+单元测试覆盖移动与寻路、步态与动作、工具、成长、换装、墙体拼接、建造、搬迁、装修、曲面拾取、手账、存档、鱼虫陈列、小动物、种田、回收箱、更新公告、茶话会和标题页选景。start 脚本检查标题页在各种屏幕上的布局、动态画面、存档不变和几种进入方式。harvest 脚本走一遍更新公告、收获、回收箱和一整场茶会。island 脚本通过模拟 Toy SDK 验证授权、关注状态、云档、快进与二楼装修。正式发布前还需在 B 站 Toy 真机环境联调。运行 start、outing、island、terrain、walls、motion、harvest 和带 dist 的 views 脚本前先执行 npm run build。浏览器测试需要本机 Chrome，使用临时 Vite 服务、独立浏览器上下文和模拟触摸设备，截图输出到 `.checks/`。生产构建在 `dist/` 中，使用静态 HTTP 服务即可运行。
 
 菜单缩略图已随项目提供。修改模型后运行 `node tests/portraits.mjs` 可重新从 Galacean 场景生成缩略图，只改了几件时可以指定物品，例如 `node tests/portraits.mjs sofa,bed`。奶油原木家具的模型在 `src/scene/homely.js`，作物在 `src/scene/crops.js`，其他主题各有一个同名文件。
 
 引擎依赖按需从 `@galacean/engine-core`、`@galacean/engine-math`、`@galacean/engine-rhi-webgl` 引入，不要改回 `@galacean/engine` 主包：主包会带上未使用的 `@galacean/engine-loader`，其中的 KTX2/Basis 转码器默认请求 `mdn.alipayobjects.com`，会触发 B 站 Toy 审核的「外部服务访问」权限要求。
 
-`node tests/fauna.mjs [种类] [quarter|side|front|high]` 把每只小动物一个步幅内的姿态渲染成对照图（`node tests/fauna.mjs rabbit side` 只看兔子的侧面），用于调整步态；另有一张 `fauna-turn` 让它们原地转一圈，用于检查外形。
+`node tests/stride.mjs [side|front|back|quarter|high] [--speeds=1,2.75,5.6] [--tool=axe] [--wardrobe]` 把人物在几种速度下的一个步幅渲染成对照图，并列出步频、脚底滑动比例和最低点。步态在 `src/scene/gait.js`：步幅和步频由实际移动速度算出，落地的脚固定在原地，腿用反向运动学去够它，双马尾、马尾和麻花辫用弹簧跟随。
+
+`node tests/fauna.mjs [种类|all] [quarter|side|front|high] [idle,stroll,walk,run,turn,acts]` 把每只小动物一个步幅内的姿态渲染成对照图（`node tests/fauna.mjs rabbit side` 只看兔子的侧面），用于调整步态；`turn` 让它们原地转一圈，用于检查外形；`acts` 列出每种动物的闲时动作、开心的样子和茶会坐姿。步态和动作都在 `src/scene/moves.js`，要给某种动物加动作，在 `acts` 里写一个姿势，再登记到 `habits`（闲时）或 `delight`（开心）。
 
 小动物的模型在 `src/scene/animals.js` 中用 `src/scene/sculpt.js` 的黏土工具捏成：一组椭球和锥体互相融合，整体生成一张网格，再按骨骼分配权重。进岛时先生成镜头内的动物，其余的由近到远分摊到之后的每一帧，避免拖慢进岛。
 

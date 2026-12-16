@@ -3,6 +3,7 @@ import { Matrix, Vector3, Vector4 } from '@galacean/engine-math'
 import { group, ball, rod, shape, join, PI } from './shapes.js'
 import { computeVertexNormals, coneGeom, createModelMesh, hexToColor, quatFromUnitVectors, smooth } from './geometry.js'
 import { Clay, along, finished } from './sculpt.js'
+import { acts, delight, habits, limbOf, paceOf, reach, rest, seats, turnOf, walkPose } from './moves.js'
 import { animalKinds } from '../game/catalog.js'
 
 // Small animals (face +z, feet on y = 0). The body, limbs, ears and tail are
@@ -22,6 +23,13 @@ class Figure extends Clay {
   // Legs are front-left, front-right, hind-left, hind-right; a bird has two.
   leg(hind, s) {
     return 2 + (hind ? 2 : 0) + (s > 0 ? 1 : 0)
+  }
+  // Ears and folded wings are bones of their own.
+  ear(s) {
+    return this.tail + (s > 0 ? 2 : 1)
+  }
+  wing(s) {
+    return this.tail + (s > 0 ? 4 : 3)
   }
   // Rigid pieces of one part, drawn in model space.
   on(part) {
@@ -179,7 +187,7 @@ function rabbit(f, look) {
   for (const s of sides) {
     f.ball(HEAD, c.fur, [s * 0.058, 0.345, 0.155], [0.058, 0.052, 0.056])
     f.ball(HEAD, c.belly, [s * 0.021, 0.335, 0.222], [0.031, 0.027, 0.027], { k: 0.02 })
-    f.sheet(HEAD, c.fur, [s * 0.046, 0.45, 0.07], [s * 0.088, 0.685, 0.035], 0.044, { face: [s * 0.4, 0, 1], inner: c.ear, round: 0.72, waist: 0.62, belly: 0.55 })
+    f.sheet(f.ear(s), c.fur, [s * 0.046, 0.45, 0.07], [s * 0.088, 0.685, 0.035], 0.044, { face: [s * 0.4, 0, 1], inner: c.ear, round: 0.72, waist: 0.62, belly: 0.55 })
     const hind = f.leg(true, s),
       front = f.leg(false, s)
     f.ball(hind, c.fur, [s * 0.1, 0.135, -0.1], [0.056, 0.1, 0.108], { tilt: [0.25, 0, 0] })
@@ -218,11 +226,11 @@ function bird(f, look) {
     // A folded wing: a smooth shoulder over long flight feathers, with a row
     // of coverts between them.
     const face = [s, 0.3, 0]
-    f.limb(BODY, c.back, [s * 0.094, 0.255, 0.035], [s * 0.1, 0.205, -0.05], 0.052, 0.042, { k: 0.014, flat: 0.5, face })
+    f.limb(f.wing(s), c.back, [s * 0.094, 0.255, 0.035], [s * 0.1, 0.205, -0.05], 0.052, 0.042, { k: 0.014, flat: 0.5, face })
     for (let i = 0; i < 4; i++)
-      f.sheet(BODY, c.wing, [s * (0.1 + i * 0.003), 0.236 - i * 0.02, -0.01], [s * (0.07 + i * 0.011), 0.19 - i * 0.018, -0.245 + i * 0.028], 0.025, { face, round: 0.85, cup: -0.4 })
+      f.sheet(f.wing(s), c.wing, [s * (0.1 + i * 0.003), 0.236 - i * 0.02, -0.01], [s * (0.07 + i * 0.011), 0.19 - i * 0.018, -0.245 + i * 0.028], 0.025, { face, round: 0.85, cup: -0.4 })
     for (let i = 0; i < 4; i++)
-      f.sheet(BODY, c.back, [s * 0.104, 0.244 - i * 0.022, 0.02], [s * (0.121 - i * 0.002), 0.21 - i * 0.021, -0.09 + i * 0.012], 0.022, { face, round: 0.95, cup: -0.4, end: c.bar })
+      f.sheet(f.wing(s), c.back, [s * 0.104, 0.244 - i * 0.022, 0.02], [s * (0.121 - i * 0.002), 0.21 - i * 0.021, -0.09 + i * 0.012], 0.022, { face, round: 0.95, cup: -0.4, end: c.bar })
     const leg = f.on(f.leg(false, s)),
       x = s * 0.05
     f.ball(f.leg(false, s), c.belly, [x, 0.112, 0.01], [0.032, 0.036, 0.034], { k: 0.02 })
@@ -272,7 +280,7 @@ function cat(f, look) {
   for (const s of sides) {
     f.ball(HEAD, c.fur, [s * 0.066, 0.348, 0.17], [0.056, 0.047, 0.052])
     f.ball(HEAD, c.cream, [s * 0.023, 0.338, 0.24], [0.032, 0.025, 0.026], { k: 0.016 })
-    f.sheet(HEAD, c.fur, [s * 0.07, 0.432, 0.135], [s * 0.108, 0.563, 0.125], 0.056, { face: [s * 0.32, 0, 1], inner: c.ear, round: 0.1, waist: 1, cup: 0.45, thick: 0.24 })
+    f.sheet(f.ear(s), c.fur, [s * 0.07, 0.432, 0.135], [s * 0.108, 0.563, 0.125], 0.056, { face: [s * 0.32, 0, 1], inner: c.ear, round: 0.1, waist: 1, cup: 0.45, thick: 0.24 })
     const front = f.leg(false, s),
       hind = f.leg(true, s)
     f.limb(front, c.fur, [s * 0.052, 0.205, 0.082], [s * 0.054, 0.05, 0.092], 0.042, 0.029)
@@ -329,10 +337,10 @@ function dog(f, look) {
     f.ball(HEAD, shiba ? cream : fur, [s * 0.07, 0.4, 0.16], [0.06, 0.054, 0.056], coat)
     f.ball(HEAD, cream, [s * 0.02, 0.391, 0.262], [0.029, 0.027, 0.032], { k: 0.018 })
     if (shiba)
-      f.sheet(HEAD, fur, [s * 0.076, 0.492, 0.13], [s * 0.108, 0.618, 0.148], 0.05, { face: [s * 0.28, 0, 1], inner: '#ffdcc8', round: 0.16, waist: 1, cup: 0.4, thick: 0.34 })
+      f.sheet(f.ear(s), fur, [s * 0.076, 0.492, 0.13], [s * 0.108, 0.618, 0.148], 0.05, { face: [s * 0.28, 0, 1], inner: '#ffdcc8', round: 0.16, waist: 1, cup: 0.4, thick: 0.34 })
     else
       // Drop ears hang from the crown and lift a little at the tip.
-      f.sheet(HEAD, '#e9c796', [s * 0.068, 0.512, 0.135], [s * 0.15, 0.36, 0.175], 0.05, { face: [s, 0.55, 0.75], round: 0.8, waist: 0.65, belly: 0.65, cup: -0.3, thick: 0.5, arch: 0.026 })
+      f.sheet(f.ear(s), '#e9c796', [s * 0.068, 0.512, 0.135], [s * 0.15, 0.36, 0.175], 0.05, { face: [s, 0.55, 0.75], round: 0.8, waist: 0.65, belly: 0.65, cup: -0.3, thick: 0.5, arch: 0.026 })
     const front = f.leg(false, s),
       hind = f.leg(true, s)
     f.limb(front, fur, [s * 0.06, 0.235, 0.07], [s * 0.062, 0.055, 0.082], 0.048, 0.033, coat)
@@ -387,7 +395,7 @@ function redpanda(f) {
     f.ball(HEAD, white, [s * 0.084, 0.37, 0.15], [0.062, 0.052, 0.055])
     // Cheek ruff, brushed back to a point.
     f.limb(HEAD, white, [s * 0.11, 0.372, 0.13], [s * 0.176, 0.352, 0.098], 0.038, 0.01, { k: 0.02 })
-    f.sheet(HEAD, rust, [s * 0.084, 0.458, 0.11], [s * 0.148, 0.572, 0.102], 0.058, { face: [s * 0.25, 0, 1], inner: '#8f3b22', rim: white, round: 0.6, waist: 0.9, cup: 0.4, thick: 0.3 })
+    f.sheet(f.ear(s), rust, [s * 0.084, 0.458, 0.11], [s * 0.148, 0.572, 0.102], 0.058, { face: [s * 0.25, 0, 1], inner: '#8f3b22', rim: white, round: 0.6, waist: 0.9, cup: 0.4, thick: 0.3 })
     const front = f.leg(false, s),
       hind = f.leg(true, s)
     f.limb(front, dark, [s * 0.064, 0.215, 0.066], [s * 0.066, 0.055, 0.078], 0.05, 0.038)
@@ -434,7 +442,7 @@ function deer(f) {
   f.ball(HEAD, cream, [0, 0.66, 0.298], [0.026, 0.018, 0.034], { k: 0.014 })
   f.ball(f.tail, fur, [0, 0.505, -0.25], [0.026, 0.048, 0.024], { k: 0.015, tilt: [0.35, 0, 0] })
   for (const s of sides) {
-    f.sheet(HEAD, fur, [s * 0.04, 0.738, 0.158], [s * 0.168, 0.812, 0.125], 0.038, { face: [s * 0.1, -0.2, 1], inner: '#ffd6c4', round: 0.35, waist: 0.5, belly: 0.5 })
+    f.sheet(f.ear(s), fur, [s * 0.04, 0.738, 0.158], [s * 0.168, 0.812, 0.125], 0.038, { face: [s * 0.1, -0.2, 1], inner: '#ffd6c4', round: 0.35, waist: 0.5, belly: 0.5 })
     const front = f.leg(false, s),
       hind = f.leg(true, s),
       x = s * 0.05,
@@ -503,7 +511,7 @@ function sheep(f) {
   f.ball(HEAD, wool, [0, 0.528, 0.17], [0.084, 0.05, 0.074], { k: 0.01, wool: 0.02, curl: 0.056 })
   f.ball(f.tail, wool, [0, 0.36, -0.245], [0.042, 0.06, 0.036], { k: 0.015, wool: 0.016, curl: 0.05 })
   for (const s of sides) {
-    f.sheet(HEAD, face, [s * 0.05, 0.485, 0.172], [s * 0.172, 0.44, 0.168], 0.034, { face: [s * 0.1, 0.25, 1], inner: '#ffbfb4', round: 0.6, waist: 0.6, cup: 0.45 })
+    f.sheet(f.ear(s), face, [s * 0.05, 0.485, 0.172], [s * 0.172, 0.44, 0.168], 0.034, { face: [s * 0.1, 0.25, 1], inner: '#ffbfb4', round: 0.6, waist: 0.6, cup: 0.45 })
     for (const [leg, x, z] of [
       [f.leg(false, s), s * 0.076, 0.075],
       [f.leg(true, s), s * 0.08, -0.145],
@@ -541,7 +549,7 @@ function alpaca(f) {
   f.ball(HEAD, wool, [0, 0.905, 0.25], [0.052, 0.035, 0.034], { k: 0.015, wool: 0.016, curl: 0.045 })
   f.ball(f.tail, wool, [0, 0.49, -0.262], [0.046, 0.07, 0.04], { k: 0.02, wool: 0.022, curl: 0.05, tilt: [0.3, 0, 0] })
   for (const s of sides) {
-    f.sheet(HEAD, wool, [s * 0.052, 0.9, 0.165], [s * 0.102, 1.035, 0.17], 0.031, { face: [s * 0.4, 0, 1], inner: '#ffc9b8', round: 0.3, waist: 0.75, belly: 0.5, thick: 0.3 })
+    f.sheet(f.ear(s), wool, [s * 0.052, 0.9, 0.165], [s * 0.102, 1.035, 0.17], 0.031, { face: [s * 0.4, 0, 1], inner: '#ffc9b8', round: 0.3, waist: 0.75, belly: 0.5, thick: 0.3 })
     // Woolly trousers that stop above a slim ankle.
     for (const [leg, x, z] of [
       [f.leg(false, s), s * 0.07, 0.105],
@@ -679,10 +687,10 @@ function squirrel(f) {
   for (const s of sides) {
     f.ball(HEAD, fur, [s * 0.047, 0.325, 0.1], [0.044, 0.038, 0.042])
     f.ball(HEAD, cream, [s * 0.014, 0.318, 0.15], [0.021, 0.018, 0.018], { k: 0.014 })
-    f.sheet(HEAD, fur, [s * 0.05, 0.398, 0.045], [s * 0.072, 0.478, 0.037], 0.031, { face: [s * 0.35, 0, 1], inner: '#ffc4ae', round: 0.35, waist: 0.9, thick: 0.3 })
+    f.sheet(f.ear(s), fur, [s * 0.05, 0.398, 0.045], [s * 0.072, 0.478, 0.037], 0.031, { face: [s * 0.35, 0, 1], inner: '#ffc4ae', round: 0.35, waist: 0.9, thick: 0.3 })
     // Tufted ear tips, the mark of a red squirrel.
     for (const a of [-1, 0, 1])
-      rod(f.on(HEAD), dark, [s * 0.068 + a * 0.005, 0.462, 0.037], [s * 0.084 + a * 0.011, 0.518 - Math.abs(a) * 0.01, 0.026], 0.0075, 0.0012, 5)
+      rod(f.on(f.ear(s)), dark, [s * 0.068 + a * 0.005, 0.462, 0.037], [s * 0.084 + a * 0.011, 0.518 - Math.abs(a) * 0.01, 0.026], 0.0075, 0.0012, 5)
     const front = f.leg(false, s),
       hind = f.leg(true, s)
     f.tube(front, fur, [[s * 0.052, 0.215, 0.04], [s * 0.062, 0.14, 0.066], [s * 0.052, 0.045, 0.094]], [0.032, 0.025, 0.019], { k: 0.022, steps: 6 })
@@ -712,18 +720,22 @@ function squirrel(f) {
   f.whiskers('#fff1dd', 0.026, 0.318, 0.06)
 }
 
-// Hinges in model space (`at`) and how each kind moves.
-//   stride  leg swing in degrees           lift   how far a swinging foot rises
-//   bob     body bounce per step            lean   nose-down tilt at a run
-//   waddle  body roll while walking         twist  body yaw per step
-//   nod     head bob
-//   rock    nose pitch of a hopping rabbit  reach  head thrust, for birds
-//   sway    tail sway in degrees            wag    tail sways per stride
+// Hinges in model space (`at`) and how each kind moves. A leg has a hip and,
+// as [y, z], a knee and the ankle its foot turns on: first the front pair,
+// then the hind pair. Front knees bend forward, hocks and bird legs back.
+//   travel  ground covered by a planted foot   lift   how high a foot swings
+//   bob     spring of a trot or height of a hop
+//   lean    nose-down tilt in a hurry          rock   pitch of a hop
+//   waddle  body roll per stride               twist  body yaw per stride
+//   nod     head bob                           thrust head thrust, for birds
+//   sway    tail sway in degrees               wag    tail sways per stride
 //   pace    legs on the same side step together, as an alpaca does
+//   belly   how far it sinks to lie down       graze  how low the head goes
+//   upright how far it rears up                hug    with its arms raised
 //   fold    degrees a peacock lowers its train while it walks
 //   cell    grid the skin is meshed on, finer for slender limbs
-// A rabbit bounds: its front pair and hind pair move together, half a step
-// apart. Everything else trots on diagonal pairs.
+// A rabbit and a squirrel bound: front pair and hind pair by turns. The others
+// walk, and trot when they are called.
 const RIGS = {
   rabbit: {
     build: rabbit,
@@ -737,13 +749,16 @@ const RIGS = {
         [-0.105, 0.2, -0.08],
         [0.105, 0.2, -0.08],
       ],
+
+      joints: [[null, [0.042, 0.126]], [null, [0.038, -0.112]]],
+      ear: [0.046, 0.45, 0.07],
     },
     bound: true,
-    stride: 34,
-    lift: 0.034,
-    bob: 0.055,
-    rock: 10,
-    nod: 6,
+    travel: 0.2,
+    lift: 0.045,
+    bob: 0.085,
+    rock: 13,
+    upright: 46,
   },
   bird: {
     build: bird,
@@ -755,15 +770,17 @@ const RIGS = {
         [-0.055, 0.095, 0.015],
         [0.055, 0.095, 0.015],
       ],
+
+      joints: [[[0.058, 0.004], [0.018, 0.016]]],
+      wing: [0.088, 0.262, 0.01],
     },
-    stride: 36,
-    lift: 0.024,
-    bob: 0.028,
-    lean: 9,
-    waddle: 9,
-    twist: 9,
-    nod: 10,
-    reach: 0.02,
+    travel: 0.1,
+    lift: 0.034,
+    bob: 1,
+    lean: 10,
+    waddle: 6,
+    twist: 7,
+    thrust: 0.034,
   },
   cat: {
     build: cat,
@@ -778,16 +795,19 @@ const RIGS = {
         [0.09, 0.17, -0.15],
       ],
       tail: [0, 0.15, -0.24],
+
+      joints: [[[0.112, 0.088], [0.046, 0.092]], [[0.087, -0.195], [0.042, -0.168]]],
+      ear: [0.07, 0.432, 0.135],
     },
-    stride: 34,
-    lift: 0.03,
-    bob: 0.034,
-    lean: 6,
-    waddle: 3.5,
+    travel: 0.185,
+    lift: 0.036,
+    lean: 5,
+    waddle: 3,
     twist: 5,
-    nod: 6,
-    sway: 18,
+    nod: 2.5,
+    sway: 15,
     wag: 1,
+    belly: 0.1,
   },
   dog: {
     build: dog,
@@ -802,16 +822,18 @@ const RIGS = {
         [0.095, 0.2, -0.15],
       ],
       tail: [0, 0.27, -0.25],
+
+      joints: [[[0.135, 0.076], [0.05, 0.082]], [[0.097, -0.198], [0.045, -0.17]]],
+      ear: [0.075, 0.5, 0.132],
     },
-    stride: 36,
-    lift: 0.032,
-    bob: 0.038,
-    lean: 8,
-    waddle: 4,
-    twist: 6,
-    nod: 7,
+    travel: 0.21,
+    lift: 0.042,
+    lean: 6,
+    waddle: 3,
+    twist: 5,
+    nod: 3.5,
     sway: 24,
-    wag: 1.7,
+    wag: 2,
   },
   redpanda: {
     build: redpanda,
@@ -826,16 +848,20 @@ const RIGS = {
         [0.09, 0.17, -0.15],
       ],
       tail: [0, 0.15, -0.2],
+
+      joints: [[[0.125, 0.072], [0.05, 0.078]], [[0.088, -0.185], [0.045, -0.16]]],
+      ear: [0.084, 0.458, 0.11],
     },
-    stride: 32,
-    lift: 0.03,
-    bob: 0.034,
-    lean: 5,
-    waddle: 5,
-    twist: 6,
-    nod: 6,
+    travel: 0.175,
+    lift: 0.036,
+    lean: 4,
+    waddle: 6,
+    twist: 7,
+    nod: 3,
     sway: 15,
-    wag: 0.9,
+    wag: 1,
+    upright: 62,
+    hug: true,
   },
   deer: {
     build: deer,
@@ -850,16 +876,21 @@ const RIGS = {
         [0.078, 0.33, -0.17],
       ],
       tail: [0, 0.5, -0.26],
+
+      joints: [[[0.215, 0.096], [0.05, 0.094]], [[0.215, -0.222], [0.05, -0.188]]],
+      ear: [0.04, 0.738, 0.158],
     },
-    stride: 30,
-    lift: 0.05,
-    bob: 0.04,
-    lean: 6,
-    waddle: 3,
-    twist: 5,
-    nod: 8,
-    sway: 22,
-    wag: 1.5,
+    travel: 0.31,
+    lift: 0.085,
+    bob: 1.5,
+    lean: 5,
+    waddle: 2,
+    twist: 3.5,
+    nod: 4,
+    sway: 16,
+    wag: 2,
+    belly: 0.29,
+    graze: 92,
   },
   sheep: {
     build: sheep,
@@ -873,16 +904,20 @@ const RIGS = {
         [0.09, 0.2, -0.15],
       ],
       tail: [0, 0.36, -0.22],
+
+      joints: [[[0.118, 0.078], [0.044, 0.079]], [[0.118, -0.15], [0.044, -0.141]]],
+      ear: [0.05, 0.485, 0.172],
     },
-    stride: 30,
-    lift: 0.03,
-    bob: 0.036,
-    lean: 5,
+    travel: 0.2,
+    lift: 0.04,
+    lean: 4,
     waddle: 4,
-    twist: 6,
-    nod: 7,
+    twist: 5,
+    nod: 4,
     sway: 14,
-    wag: 1.6,
+    wag: 2,
+    belly: 0.16,
+    graze: 58,
   },
   alpaca: {
     build: alpaca,
@@ -896,17 +931,22 @@ const RIGS = {
         [0.085, 0.36, -0.19],
       ],
       tail: [0, 0.5, -0.24],
+
+      joints: [[[0.205, 0.108], [0.052, 0.109]], [[0.205, -0.182], [0.052, -0.171]]],
+      ear: [0.052, 0.9, 0.165],
     },
     pace: true,
-    stride: 26,
-    lift: 0.045,
-    bob: 0.035,
-    lean: 4,
-    waddle: 6,
-    twist: 4,
-    nod: 5,
+    travel: 0.33,
+    lift: 0.07,
+    bob: 1.3,
+    lean: 3,
+    waddle: 5,
+    twist: 3,
+    nod: 3.5,
     sway: 12,
     wag: 1,
+    belly: 0.3,
+    graze: 88,
   },
   peacock: {
     build: peacock,
@@ -919,16 +959,16 @@ const RIGS = {
         [0.05, 0.19, 0.01],
       ],
       tail: [0, 0.34, -0.15],
+
+      joints: [[[0.11, -0.012], [0.018, 0.008]]],
     },
-    stride: 30,
-    lift: 0.03,
-    bob: 0.02,
+    travel: 0.2,
+    lift: 0.055,
     lean: 6,
-    waddle: 5,
-    twist: 6,
-    nod: 10,
-    reach: 0.03,
-    sway: 7,
+    waddle: 3,
+    twist: 4,
+    thrust: 0.045,
+    sway: 5,
     wag: 1,
     fold: 84,
   },
@@ -940,31 +980,64 @@ const RIGS = {
       body: [0, 0.2, -0.02],
       head: [0, 0.27, 0.04],
       legs: [
-        [-0.06, 0.12, 0.09],
-        [0.06, 0.12, 0.09],
+        [-0.056, 0.205, 0.042],
+        [0.056, 0.205, 0.042],
         [-0.075, 0.15, -0.08],
         [0.075, 0.15, -0.08],
       ],
       tail: [0, 0.17, -0.15],
+
+      joints: [[[0.14, 0.067], [0.045, 0.093]], [null, [0.034, -0.08]]],
+      ear: [0.05, 0.398, 0.045],
     },
     bound: true,
-    stride: 32,
-    lift: 0.03,
-    bob: 0.05,
-    rock: 8,
-    nod: 5,
-    sway: 10,
-    wag: 1,
+    travel: 0.18,
+    lift: 0.04,
+    bob: 0.07,
+    rock: 12,
+    sway: 12,
+    upright: 30,
   },
+}
+// Shares each leg out between thigh, shin and foot by height, so it was made in
+// one piece and still bends.
+function bend(positions, joints, legs, bones, weights) {
+  const shins = legs + 7
+  for (let i = 0; i < positions.length / 3; i++) {
+    const held = new Map(),
+      y = positions[i * 3 + 1]
+    for (let n = i * 4; n < i * 4 + 4; n++) {
+      const part = bones[n],
+        w = weights[n],
+        leg = part - 2
+      const hold = (bone, share) => share > 0 && held.set(bone, (held.get(bone) || 0) + share)
+      if (leg < 0 || leg >= legs) {
+        hold(part, w)
+        continue
+      }
+      const [knee, foot] = joints[leg >> 1]
+      const low = 1 - smooth(foot[0] - 0.014, foot[0] + 0.014, y),
+        mid = knee ? (1 - smooth(knee[0] - 0.026, knee[0] + 0.026, y)) * (1 - low) : 0
+      hold(shins + legs + leg, w * low)
+      hold(shins + leg, w * mid)
+      hold(part, w * (1 - low - mid))
+    }
+    const list = [...held].sort((p, q) => q[1] - p[1]).slice(0, 4),
+      all = list.reduce((n, p) => n + p[1], 0)
+    for (let n = 0; n < 4; n++) {
+      bones[i * 4 + n] = list[n]?.[0] ?? 0
+      weights[i * 4 + n] = list[n] ? list[n][1] / all : 0
+    }
+  }
 }
 // Mesh of one animal: the clay skin joined with its rigid pieces, and the
 // bones that hold every vertex.
 // Grow the head about the neck. It carries the face, and from the height the
 // island is seen at a small animal needs a storybook head to show one.
-function swell(positions, [x, y, z], size, bones, weights) {
+function swell(positions, [x, y, z], size, bones, weights, tail) {
   for (let i = 0; i < positions.length / 3; i++) {
     let hold = 0
-    for (let n = i * 4; n < i * 4 + 4; n++) if (bones[n] === HEAD) hold += weights[n]
+    for (let n = i * 4; n < i * 4 + 4; n++) if (bones[n] === HEAD || bones[n] === tail + 1 || bones[n] === tail + 2) hold += weights[n]
     const k = 1 + (size - 1) * hold
     positions[i * 3] = x + (positions[i * 3] - x) * k
     positions[i * 3 + 1] = y + (positions[i * 3 + 1] - y) * k
@@ -989,21 +1062,24 @@ function* carve(kind, look) {
     }
   })
   const geom = join(list)
-  if (g.skull) swell(geom.positions, g.at.head, g.skull, bones, weights)
+  bend(geom.positions, g.at.joints, g.at.legs.length, bones, weights)
+  if (g.skull) swell(geom.positions, g.at.head, g.skull, bones, weights, f.tail)
   const four = (flat) => Array.from({ length: flat.length / 4 }, (_, i) => new Vector4(...flat.slice(i * 4, i * 4 + 4)))
   return { geom, boneIndices: four(bones), boneWeights: four(weights) }
 }
 export const animalMesh = (kind, look) => finished(carve(kind, look))
 // One root entity per animal. Its parts are bones hinged at their pivots under
 // a single skin, so a leg bends at the hip without opening a gap.
-// `tick` plays the stride from the distance the animal really covers,
-// so wandering, fleeing and walking to a tea seat all move the legs. It
-// returns the stride phase, which the contact sheet spaces its frames by.
+// `tick` plays the stride from the distance the animal really covers, so
+// wandering, fleeing and walking to a tea seat all move the legs, and keeps it
+// busy while it stands about. It returns the stride phase, which the contact
+// sheet spaces its frames by. `perform` holds one of the moves for the sheet.
 // The rig starts out bare. `dress` works on the skin until the clock reaches
 // `until` and tells whether it is on; without a deadline it is put on at once.
 export function animalRig(lib, parent, a, index = 0) {
-  const g = { waddle: 0, twist: 0, lean: 0, rock: 0, reach: 0, sway: 0, wag: 1, pace: false, fold: 0, ...(RIGS[a.kind] || RIGS.rabbit) }
-  const at = g.at
+  const g = { bob: 1, lean: 0, rock: 0, waddle: 0, twist: 0, nod: 0, sway: 0, wag: 1, fold: 0, belly: 0.1, graze: 50, ...(RIGS[a.kind] || RIGS.rabbit) }
+  const at = g.at,
+    count = at.legs.length
   const entity = parent.createChild('animal-' + a.id)
   const rel = (pivot, from) => [pivot[0] - from[0], pivot[1] - from[1], pivot[2] - from[2]]
   const skin = new Skin('animal-' + a.id)
@@ -1017,10 +1093,28 @@ export function animalRig(lib, parent, a, index = 0) {
     binds.push(new Matrix().translate(new Vector3(-pivot[0], -pivot[1], -pivot[2])))
     return bone
   }
+  // In the order of the parts of a Figure, then the shins and the feet.
   const body = hinge('body', at.body, entity, [0, 0, 0])
   const head = hinge('head', at.head, body, at.body)
-  const legs = at.legs.map((pivot, i) => hinge('leg' + i, pivot, body, at.body))
-  const tail = at.tail && hinge('tail', at.tail, body, at.body)
+  const thighs = at.legs.map((pivot, i) => hinge('leg' + i, pivot, body, at.body))
+  const tail = hinge('tail', at.tail || at.body, body, at.body)
+  const size = g.skull || 1
+  const pair = (name, pivot, under, from, k = 1) =>
+    sides.map((s) => {
+      const [x, y, z] = pivot || from
+      // Ears sit on a head that has been swelled about the neck.
+      return hinge(name + s, [from[0] + (s * x - from[0]) * k, from[1] + (y - from[1]) * k, from[2] + (z - from[2]) * k], under, from)
+    })
+  const ears = pair('ear', at.ear, head, at.head, size),
+    wings = pair('wing', at.wing, body, at.body)
+  const joint = (i, n) => {
+    const p = at.joints[i >> 1][n]
+    return p && [at.legs[i][0], ...p]
+  }
+  const shins = thighs.map((leg, i) => hinge('shin' + i, joint(i, 0) || at.legs[i], leg, at.legs[i]))
+  const feet = shins.map((shin, i) => hinge('foot' + i, joint(i, 1), shin, joint(i, 0) || at.legs[i]))
+  const limbs = at.legs.map((hip, i) => limbOf(hip, at.joints[i >> 1][0], at.joints[i >> 1][1], count > 2 && i < 2 ? 1 : -1))
+  const footAt = at.legs.map((hip, i) => rel(joint(i, 1), joint(i, 0) || hip))
   skin.bones = bones
   skin.inverseBindMatrices = binds
   let work = carve(a.kind, a.look)
@@ -1044,69 +1138,132 @@ export function animalRig(lib, parent, a, index = 0) {
   }
   const headAt = rel(at.head, at.body),
     legAt = at.legs.map((pivot) => rel(pivot, at.body))
-  const seed = index * 1.7 + 0.4
+  const seed = index * 1.7 + 0.4,
+    kindly = habits[a.kind] || habits.rabbit
+  // Everyone keeps to a timetable of their own.
+  const chance = (n) => {
+    const x = Math.sin(seed * 127.1 + n * 311.7) * 43758.5453
+    return x - Math.floor(x)
+  }
   let phase = seed,
     gait = 0,
-    sprint = 0,
+    quick = 0,
     spread = 1,
+    glee = 0,
+    gleeful = 0,
+    act = null,
+    acted = 0,
+    shown = 0,
+    turns = 0,
+    pause = 0.5 + 2.5 * chance(0),
+    settled = 0,
     seen = false,
     lastX = 0,
     lastZ = 0
   function tick(a, time, dt) {
-    const pace = animalKinds[a.kind]?.speed || 2
+    const usual = animalKinds[a.kind]?.speed || 2
     // A jump across the map (taking a seat, coming back into view) is no stride.
     const moved = seen && dt > 0 ? Math.hypot(a.x - lastX, a.z - lastZ) : 0
-    const v = moved < 1.5 ? Math.min(pace * 2.2, moved / (dt || 1)) : 0
+    const v = moved < 1.5 ? Math.min(usual * 2.2, moved / (dt || 1)) : 0
     seen = true
     lastX = a.x
     lastZ = a.z
     const ease = (rate) => 1 - Math.exp(-rate * dt)
-    gait += (smooth(0.12, 0.6, v) - gait) * ease(10)
-    sprint += (smooth(1.25, 1.75, v / pace) - sprint) * ease(7)
-    phase += dt * (12 + 10 * sprint) * (0.6 + 0.4 * Math.min(1.5, v / pace))
-    const still = 1 - gait
-    const joy = a.joy > 0 ? Math.abs(Math.sin(time * 12)) * Math.min(1, a.joy) : 0
-    const pitch = g.bound ? g.rock * Math.sin(phase) * gait * (1 + 0.4 * sprint) : g.lean * sprint
-    const bounce = 0.5 + 0.5 * Math.cos(g.bound ? phase : phase * 2)
-    body.transform.setPosition(at.body[0], at.body[1] + g.bob * bounce * gait * (1 + 0.9 * sprint) + joy * 0.14, at.body[2])
-    const turn = Math.sin(phase) * gait
-    body.transform.setRotation(pitch, g.twist * turn, g.waddle * turn)
-    body.transform.setScale(1, 1 + 0.016 * Math.sin(time * 2.5 + seed) * still, 1)
-    head.transform.setPosition(headAt[0], headAt[1], headAt[2] + g.reach * Math.sin(phase * 2) * gait)
-    head.transform.setRotation(
-      g.nod * Math.cos(phase * 2) * gait - pitch * 0.4,
-      5 * Math.sin(time * 0.7 + seed) * still - g.twist * 0.5 * turn,
-      0,
-    )
-    for (let i = 0; i < legs.length; i++) {
-      const leg = legs[i]
-      const hind = i >= 2
-      const phi = phase + (g.bound ? (hind ? 0 : PI) : g.pace ? (i % 2 ? PI : 0) : i === 0 || i === 3 ? 0 : PI)
-      // The foot is in the air while it swings forward and planted while it
-      // travels back under the body.
-      const forward = Math.max(0, Math.cos(phi))
-      leg.transform.setPosition(legAt[i][0], legAt[i][1] + forward * g.lift * gait * (1 + 0.6 * sprint), legAt[i][2])
-      leg.transform.setRotation(
-        -Math.sin(phi) * g.stride * gait * (1 + 0.35 * sprint) + (hind ? 1 : -1) * 18 * joy,
-        0,
-        0,
-      )
+    gait += (smooth(0.04, 0.3, v) - gait) * ease(12)
+    quick += (v - quick) * ease(v ? 14 : 8)
+    const pace = paceOf(g, quick, usual),
+      still = 1 - gait
+    phase += dt * 2 * PI * pace.rate * smooth(0, 0.12, gait)
+    const pose = rest(count)
+    walkPose(pose, g, pace, (phase / (2 * PI)) % 1, gait)
+    // Breathing and a slow glance about.
+    pose.hy += 4 * Math.sin(time * 0.7 + seed) * still
+    pose.ty += 0.4 * g.sway * Math.sin(time * 1.6 + seed) * still
+    if (a.follow > 0 && a.kind === 'dog') pose.ty += 16 * Math.sin(time * 17) * still
+
+    const happy = a.joy > 0
+    gleeful = happy ? gleeful + dt : glee < 0.02 ? 0 : gleeful + dt
+    glee += ((happy ? Math.min(1, a.joy * 3) : 0) - glee) * ease(13)
+    // Something to do while nothing else is going on. Not worth starting on
+    // when it is about to walk off.
+    const idle = v < 0.02 && !a.seated && !happy
+    if (act) {
+      acted += dt
+      if (!idle || acted > act[1]) {
+        if (shown < 0.02 || (idle && shown < 0.06)) {
+          act = null
+          pause = 0.8 + 3 * chance(++turns)
+        }
+      }
+    } else if (idle && !(a.wait < 1.1 && !a.follow) && (pause -= dt) <= 0) {
+      // The first habits come up more often than the last.
+      act = kindly[Math.floor(chance(++turns) ** 1.25 * kindly.length)]
+      acted = 0
     }
+    shown += ((act && idle && acted < act[1] - 0.35 ? 1 : 0) - shown) * ease(idle ? 8 : 16)
+    if (act && shown > 0.005) acts[act[0]](pose, shown, acted, g)
+    settled += ((a.seated && seats[a.kind] ? 1 : 0) - settled) * ease(6)
+    if (settled > 0.005) acts[seats[a.kind] || 'look'](pose, settled, time + seed, g)
+    if (glee > 0.005) acts[delight[a.kind] || 'look'](pose, glee, gleeful, g)
+
+    const [, by, bz] = at.body
+    body.transform.setPosition(at.body[0], by + pose.y, bz + pose.z)
+    body.transform.setRotation(pose.x, pose.yaw, pose.roll)
+    body.transform.setScale(1, 1 + 0.014 * Math.sin(time * 2.5 + seed) * still, 1)
+    head.transform.setPosition(headAt[0], headAt[1], headAt[2] + pose.hz)
+    head.transform.setRotation(pose.hx, pose.hy, pose.hr)
+    sides.forEach((s, i) => {
+      // Now and then an ear twitches.
+      const twitch = 14 * smooth(0.985, 1, Math.sin(time * (1.1 + 0.23 * i) + seed * (3 + i))) * Math.sin(time * 40)
+      ears[i].transform.setRotation(pose.ear[i] + twitch, 0, -s * pose.splay[i])
+      wings[i].transform.setRotation(0, 0, s * pose.wing)
+    })
+    const carried = (y, z) => {
+      const [dy, dz] = turnOf([y - by, z - bz], pose.x)
+      return [by + pose.y + dy, bz + pose.z + dz]
+    }
+    const tilt = pose.x * RAD
+    pose.feet.forEach((f, i) => {
+      const [, hy, hz] = at.legs[i],
+        [fy, fz] = at.joints[i >> 1][1]
+      // The shoulder slides along with a long step
+      const slide = Math.max(-0.05, Math.min(0.05, f.z * 0.3)) * (1 - f.hold)
+      const hip = carried(hy, hz + slide),
+        held = carried(f.hy, f.hz)
+      const to = [fy + f.y, fz + f.z].map((v, n) => v + (held[n] - v) * f.hold)
+      // and gives a little for a paw that is held up to the face.
+      const span = limbs[i].length || limbs[i].upper + limbs[i].lower,
+        away = Math.hypot(to[0] - hip[0], to[1] - hip[1]),
+        give = (f.hold * Math.max(0, Math.min(0.08, away - span))) / (away || 1)
+      const [gy, gz] = turnOf([(to[0] - hip[0]) * give, (to[1] - hip[1]) * give], -pose.x)
+      hip[0] += (to[0] - hip[0]) * give
+      hip[1] += (to[1] - hip[1]) * give
+      const { thigh, shin, stretch } = reach(limbs[i], hip, to, count > 2 && i < 2 ? f.hold : 0)
+      thighs[i].transform.setPosition(legAt[i][0], legAt[i][1] + gy, legAt[i][2] + slide + gz)
+      thighs[i].transform.setRotation((thigh - tilt) / RAD, 0, (i % 2 ? 1 : -1) * f.out)
+      const knee = !limbs[i].length
+      if (knee) shins[i].transform.setRotation((shin - thigh) / RAD, 0, 0)
+      else feet[i].transform.setPosition(footAt[i][0], footAt[i][1] * stretch, footAt[i][2] * stretch)
+      const leg = knee ? shin : thigh
+      feet[i].transform.setRotation(f.pitch - (leg / RAD) * (1 - f.hold), 0, 0)
+    })
     // A peacock carries its train folded, short and low while it walks or
     // while anything stands close enough to be in it, and fans it out again
     // when it stands still with room to show off.
     const shy = a.tight || a.seated ? 0 : 1
     spread += ((g.fold ? Math.min(1, still + Math.min(1, a.joy || 0)) * shy : 1) - spread) * ease(a.tight ? 14 : 6)
-    if (tail) {
-      tail.transform.setRotation(
-        -g.fold * (1 - spread),
-        g.sway * (Math.sin(phase * g.wag) * gait + 0.3 * Math.sin(time * 1.6 + seed) * still),
-        0,
-      )
+    if (at.tail) {
+      tail.transform.setRotation(pose.tx * (g.fold ? spread : 1) - g.fold * (1 - spread), pose.ty, 0)
       tail.transform.setScale(0.3 + 0.7 * spread, 1 - 0.45 * (1 - spread), 1)
     }
     return phase
   }
+  // For the contact sheet: hold a move as if it had just been chosen.
+  function perform(what, seconds = 99) {
+    act = what ? [what, seconds] : null
+    acted = 0
+    pause = 99
+  }
   tick(a, 0, 0)
-  return { entity, tick, dress, dressed: () => !work }
+  return { entity, tick, dress, dressed: () => !work, perform }
 }

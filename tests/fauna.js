@@ -3,12 +3,14 @@ import { stage } from '../src/scene/light.js'
 import { library, cyl } from '../src/scene/shapes.js'
 import { animalRig } from '../src/scene/animals.js'
 import { animalRoster, animalKinds } from '../src/game/catalog.js'
+import { habits, delight, seats } from '../src/scene/moves.js'
 
 // Contact sheet of every animal across one stride, to tune the gait by eye.
-// `mode` is idle, walk or run; `only` keeps a single kind for a closer look
+// `mode` is idle, stroll, walk or run; `only` keeps a single kind for a closer look
 // and `view` is quarter (default), side, front or high (the in-game angle).
 // Mode `turn` turns each animal around on the spot instead, to judge its shape
-// from every side.
+// from every side, and `acts` has one of each kind do everything it knows: its
+// habits, then how it shows joy, then how it sits at tea.
 export async function render({ mode = 'walk', only = null, cell = 150, frames = 8, view = 'quarter' } = {}) {
   const canvas = document.createElement('canvas')
   const { engine, root, camera, scene } = await stage(canvas)
@@ -24,7 +26,9 @@ export async function render({ mode = 'walk', only = null, cell = 150, frames = 
   camera.entity.transform.setPosition(eye[0], eye[1], eye[2])
   camera.entity.transform.lookAt(new Vector3(0, 0.38, -0.08))
   lib.spawn(root, 'floor', (p) => cyl(p, '#a8d48a', 0, -0.011, 0, 0.8, 0.02, 0.8, 40), false, true)
-  const list = animalRoster.filter((a) => !only || a.kind === only)
+  const acting = mode === 'acts'
+  const list = animalRoster.filter((a, i) => (!only || a.kind === only) && (!acting || animalRoster.findIndex((b) => b.kind === a.kind) === i))
+  if (acting) frames = 14
   const turning = mode === 'turn'
   const sheet = document.createElement('canvas')
   sheet.width = cell * frames
@@ -34,7 +38,7 @@ export async function render({ mode = 'walk', only = null, cell = 150, frames = 
   ctx.fillRect(0, 0, sheet.width, sheet.height)
   ctx.font = '13px sans-serif'
   ctx.fillStyle = '#35543c'
-  const speed = { idle: 0, turn: 0, walk: 1, run: 1.9 }[mode] ?? 1
+  const speed = { idle: 0, turn: 0, acts: 0, stroll: 0.55, walk: 1, run: 1.9 }[mode] ?? 1
   const dt = 1 / 120
   list.forEach((r, row) => {
     const a = { ...r, x: 0, z: 0, angle: 0, joy: 0 }
@@ -46,6 +50,28 @@ export async function render({ mode = 'walk', only = null, cell = 150, frames = 
       a.z += v * dt
       time += dt
       return rig.tick(a, time, dt)
+    }
+    if (acting) {
+      const shows = [...habits[r.kind].map(([what]) => what), '+' + delight[r.kind], ...(seats[r.kind] ? ['seat'] : [])]
+      shows.slice(0, frames / 2).forEach((what, n) => {
+        a.joy = 0
+        a.seated = what === 'seat'
+        rig.perform(what[0] === '+' || a.seated ? null : what)
+        for (const part of [0, 1]) {
+          for (let i = 0; i < (part ? 37 : 110); i++) {
+            if (what[0] === '+') a.joy = 1
+            step()
+          }
+          engine.update()
+          ctx.drawImage(canvas, (n * 2 + part) * cell, row * cell)
+          ctx.fillText(part ? what : r.name, (n * 2 + part) * cell + 6, row * cell + 15)
+        }
+        rig.perform(null)
+        a.joy = 0
+        for (let i = 0; i < 90; i++) step()
+      })
+      rig.entity.destroy()
+      return
     }
     // Settle into the stride first, then space the frames over one cycle.
     for (let i = 0; i < 240; i++) step()
