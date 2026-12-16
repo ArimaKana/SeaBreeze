@@ -1,4 +1,5 @@
 import { chromium } from 'playwright-core'
+import { enter } from './enter.mjs'
 import { preview } from 'vite'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
@@ -68,10 +69,12 @@ try {
 
   // ── Release notes: once per version, then only from the settings ──
   await page.goto(server.resolvedUrls.local[0])
+  await enter(page)
   await dialog('更新公告').waitFor()
   assert.deepEqual((await read()).newsSeen, [await page.locator('.game-version').textContent()])
   await shot('news')
   await page.reload()
+  await enter(page)
   await btn('手账').waitFor()
   await page.waitForTimeout(600)
   assert.equal(await dialog('更新公告').count(), 0, 'the announcement does not come back')

@@ -1,4 +1,5 @@
 import { chromium } from 'playwright-core'
+import { enter } from './enter.mjs'
 import { preview } from 'vite'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
@@ -61,6 +62,7 @@ try {
   const click = (name) => tap(btn(name))
   const read = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), SAVE)
   await page.goto(server.resolvedUrls.local[0])
+  await enter(page)
   await btn('建造').waitFor()
   await page.waitForTimeout(410)
   await shot('home')
@@ -96,6 +98,7 @@ try {
   assert.equal(changed.length, 9)
   assert.deepEqual(edited.ground, old.island.ground)
   await page.reload()
+  await enter(page)
   await btn('建造').waitFor()
   await page.waitForTimeout(480)
   await shot('raised')
@@ -157,6 +160,7 @@ try {
   meadow.zoom = 1.12
   await page.addInitScript(([key, value]) => localStorage.setItem(key, JSON.stringify(value)), [SAVE, meadow])
   await page.reload()
+  await enter(page)
   await btn('建造').waitFor()
   await page.waitForTimeout(500)
   assert.equal((await read()).player.x, 10)

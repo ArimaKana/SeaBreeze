@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { newsSeen } from './news.mjs'
 import { chromium } from 'playwright-core'
+import { enter } from './enter.mjs'
 import { createServer, preview } from 'vite'
 import { mkdir } from 'node:fs/promises'
 import { freshWorld, SAVE } from '../src/game/world.js'
@@ -53,6 +54,7 @@ async function open(options) {
     [SAVE, seed()],
   )
   await page.goto(server.resolvedUrls.local[0])
+  await enter(page)
   page.setDefaultTimeout(12000)
   return page
 }

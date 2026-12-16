@@ -1,5 +1,6 @@
 import { newsSeen } from './news.mjs'
 import { chromium } from 'playwright-core'
+import { enter } from './enter.mjs'
 import { preview } from 'vite'
 import { mkdir } from 'node:fs/promises'
 import { freshWorld, SAVE, put } from '../src/game/world.js'
@@ -17,6 +18,7 @@ try {
   await page.clock.install({ time: new Date('2026-12-12T10:00:00') })
   page.on('pageerror', (e) => console.error(e.stack))
   await page.goto(server.resolvedUrls.local[0])
+  await enter(page)
   await page.getByRole('button', { name: '手账' }).waitFor()
   await page.clock.pauseAt(new Date('2026-12-12T10:00:40'))
   const shot = async (name) =>

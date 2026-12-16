@@ -124,6 +124,7 @@ button.round {
   #rotate {
     display: grid;
   }
+  .start-page,
   .creator,
   .play {
     visibility: hidden;

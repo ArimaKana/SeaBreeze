@@ -1,4 +1,5 @@
 import { chromium } from 'playwright-core'
+import { enter } from './enter.mjs'
 import { createServer, preview } from 'vite'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
@@ -38,6 +39,7 @@ try {
     }
   })
   await page.goto(server.resolvedUrls.local[0])
+  await enter(page)
   page.setDefaultTimeout(12000)
   const shot = async (name) => {
     await page.waitForTimeout(300)
@@ -255,6 +257,7 @@ try {
   await click('保存造型')
   await button('建造').waitFor()
   await page.reload()
+  await enter(page)
   await button('建造').waitFor()
   assert.deepEqual((await read()).look, { ...outfit, hair: 'fluffy' })
   assert.equal((await read()).room.w, 11)

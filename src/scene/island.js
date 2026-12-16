@@ -757,11 +757,12 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     }
     // Sculpting a skin takes a while on a phone. Those in view when the island
     // opens are made before it shows, the rest a little per frame, nearest
-    // first. Offline capture waits for everything it is about to show.
+    // first. Offline capture waits for everything it is about to show, the
+    // live tour behind the start page does not.
     if (bare.length) {
       const seen = ({ a }) => !s.inside && visible(a.x, a.z),
         from = s.inside ? s.house : p
-      if (firstLook || capture) bare.filter(seen).forEach((b) => b.rig.dress())
+      if (firstLook || (capture && !capture.live)) bare.filter(seen).forEach((b) => b.rig.dress())
       else {
         const wait = (b) => dist(b.a, from) + (seen(b) ? 0 : 100)
         bare.sort((b, c) => wait(b) - wait(c))
@@ -947,7 +948,8 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     camera.worldToViewportPoint(point, v3)
     return { x: v3.x * width, z: v3.y * height }
   }
-  // Offline capture supplies the clock and camera. No input handlers or RAF loop.
+  // Offline capture and the start page supply the clock and camera. No input
+  // handlers or RAF loop.
   if (capture) {
     return {
       render(delta, elapsed, shot) {

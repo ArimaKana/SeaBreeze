@@ -1,4 +1,5 @@
 import { chromium } from 'playwright-core'
+import { enter } from './enter.mjs'
 import { preview } from 'vite'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
@@ -55,6 +56,7 @@ try {
   const click = (name) => tap(btn(name))
   const read = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), SAVE)
   await page.goto(server.resolvedUrls.local[0])
+  await enter(page)
   await btn('手账').waitFor()
   await shot('landing')
   if (!mobile) {
@@ -190,6 +192,7 @@ try {
   await click('卖出 +58')
   await click('关闭')
   await page.reload()
+  await enter(page)
   await btn('建造').waitFor()
   const saved = await read()
   assert.equal(saved.journal.coins, 288)

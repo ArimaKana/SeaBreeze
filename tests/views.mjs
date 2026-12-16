@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { closeNews } from './news.mjs'
 import { chromium } from 'playwright-core'
+import { enter } from './enter.mjs'
 import { createServer, preview } from 'vite'
 import { mkdir } from 'node:fs/promises'
 const address = { host: '127.0.0.1', port: 5191 }
@@ -35,6 +36,7 @@ try {
     }
   })
   await page.goto(server.resolvedUrls.local[0])
+  await enter(page)
   page.setDefaultTimeout(12000)
   const button = (name) => page.getByRole('button', { name, exact: true }).first()
   const shot = async (n, clip) => {

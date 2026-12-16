@@ -25,7 +25,7 @@ import PartyHud from './PartyHud.vue'
 const { game } = defineProps({ game: Object })
 const { inToy, user } = inject('toy')
 const { s, ui } = game
-const emit = defineEmits(['fail', 'edit'])
+const emit = defineEmits(['ready', 'fail', 'edit'])
 const sky = ref(),
   canvas = ref(),
   loaded = ref(false)
@@ -52,6 +52,7 @@ onMounted(async () => {
       return
     }
     loaded.value = true
+    emit('ready')
     // Without the account's save there is no telling what it has already read.
     if (!user.detached) game.announce(version)
     window.addEventListener('keydown', game.keydown)

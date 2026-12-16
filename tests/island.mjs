@@ -1,4 +1,5 @@
 import { chromium } from 'playwright-core'
+import { enter } from './enter.mjs'
 import { preview } from 'vite'
 import assert from 'node:assert/strict'
 import { closeNews } from './news.mjs'
@@ -79,6 +80,7 @@ try {
     await time(expected)
   }
   await page.goto(server.resolvedUrls.local[0])
+  await enter(page)
   await btn('出发上岛').waitFor()
   assert.equal(await page.locator('.islander').innerText(), '小柚')
   const gate = page.getByRole('dialog', { name: '关注 UP 主解锁所有捏脸部件' })
@@ -165,6 +167,7 @@ try {
   assert.equal(saved.name, undefined)
   assert.equal(await page.evaluate((key) => localStorage.getItem(key), SAVE), local)
   await page.reload()
+  await enter(page)
   await btn('建造').waitFor()
   await time('01:00')
   await date('春2日')
@@ -230,6 +233,7 @@ try {
   assert(expanded.upstairs)
   assert.equal(Object.values(expanded.loft.items)[0]?.id, 'sofa')
   await page.reload()
+  await enter(page)
   await btn('下楼').waitFor()
   await time('13:00')
   await date('春1日')
@@ -246,6 +250,7 @@ try {
     delete sessionStorage.following
   })
   await page.reload()
+  await enter(page)
   await btn('建造').waitFor()
   await click('换装')
   await btn('保存穿搭').waitFor()

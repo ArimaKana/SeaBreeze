@@ -48,7 +48,7 @@ watch(
     }
   },
 )
-const emit = defineEmits(['save', 'cancel', 'sound', 'fail'])
+const emit = defineEmits(['ready', 'save', 'cancel', 'sound', 'fail'])
 const selected = ref(0),
   look = ref({ ...defaultLook(), ...effectiveLook(props.initial, user.following) })
 const tabs = computed(() => (dressing.value ? wearGroups : groups))
@@ -76,7 +76,10 @@ onMounted(async () => {
   try {
     preview = await createPortrait(canvas.value, bg.value, look.value)
     if (disposed) preview.dispose()
-    else loaded.value = true
+    else {
+      loaded.value = true
+      emit('ready')
+    }
   } catch (err) {
     emit('fail', err)
   }

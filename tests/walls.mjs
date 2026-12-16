@@ -1,4 +1,5 @@
 import { chromium } from 'playwright-core'
+import { enter } from './enter.mjs'
 import { preview } from 'vite'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
@@ -60,6 +61,7 @@ try {
   const click = async (name) => (mobile ? btn(name).tap() : btn(name).click())
   const read = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), SAVE)
   await page.goto(server.resolvedUrls.local[0])
+  await enter(page)
   await btn('建造').waitFor()
   await page.locator('.act').filter({ hasText: '换装' }).waitFor()
   if (mobile) await page.locator('.act').tap()
@@ -121,6 +123,7 @@ try {
   assert.equal(wallMask(updated, updated.items['26,36']), 15)
   await shot('walls')
   await page.reload()
+  await enter(page)
   await btn('房屋').waitFor()
   await click('房屋')
   await click('进入家中')
