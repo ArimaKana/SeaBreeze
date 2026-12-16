@@ -2,7 +2,8 @@ import { chromium } from 'playwright-core'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { createServer } from 'vite'
 
-// Renders the stride sheets in tests/fauna.js to .checks/fauna-*.png.
+// Renders the stride sheets in tests/fauna.js to .checks/fauna-*.png, plus a
+// turnaround of every animal standing still (fauna-turn).
 // Usage: node tests/fauna.mjs [kind] [quarter|side|front|high]
 // Pass a kind (rabbit, bird, cat, dog, redpanda, deer, sheep, alpaca, peacock,
 // squirrel) to zoom in on one of them.
@@ -17,7 +18,7 @@ try {
   await mkdir('.checks', { recursive: true })
   const only = process.argv[2] && process.argv[2] !== 'all' ? process.argv[2] : null
   const view = process.argv[3] || 'quarter'
-  for (const mode of ['idle', 'walk', 'run']) {
+  for (const mode of ['idle', 'walk', 'run', 'turn']) {
     const data = await page.evaluate(
       async ([mode, only, view]) => (await import('/tests/fauna.js')).render({ mode, only, view, cell: only ? 220 : 150 }),
       [mode, only, view],

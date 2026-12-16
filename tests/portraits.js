@@ -1,4 +1,4 @@
-import { Vector3 } from '@galacean/engine'
+import { Vector3 } from '@galacean/engine-math'
 import { stage } from '../src/scene/light.js'
 import { library } from '../src/scene/shapes.js'
 import { makeFace } from '../src/scene/face.js'

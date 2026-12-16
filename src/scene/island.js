@@ -19,7 +19,8 @@ import { canvas2d, library, picture, surface, group, box, ball, cyl, ring, turn,
 import { toolEffects, beachSteps, aimMarker, wetSoil } from './effects.js'
 import { playerModel } from './player.js'
 import { nature } from './nature.js'
-import { bugModel, animalRig, displayModel, displayMovers } from './creatures.js'
+import { bugModel, displayModel, displayMovers } from './creatures.js'
+import { animalRig } from './animals.js'
 import { cottage, doorLeaf, interior, outdoor, wallModel } from './cottage.js'
 import { craftModel, movingPart, digMark, gleam } from './crafts.js'
 import { furnitureModel } from './furniture.js'
@@ -170,6 +171,8 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
   const flies = game.insects.map((i) => bugFlies(i.name))
   game.insects.forEach((i) => bugs.push(lib.spawn(world, 'bug-' + i.name, (p) => bugModel(p, i.name))))
   const animals = game.animals.map((a, i) => animalRig(lib, world, a, i))
+  let bare = animals.map((rig, i) => ({ rig, a: game.animals[i] })),
+    firstLook = true
   const heart = lib.spawn(
     world,
     'heart',
@@ -745,10 +748,25 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       const g = party?.guests.find((x) => x.id === id)
       return g ? Math.max(0, (g.lift || 0) - 0.03) : 0
     }
+    // Sculpting a skin takes a while on a phone. Those in view when the island
+    // opens are made before it shows, the rest a little per frame, nearest
+    // first. Offline capture waits for everything it is about to show.
+    if (bare.length) {
+      const seen = ({ a }) => !s.inside && visible(a.x, a.z),
+        from = s.inside ? s.house : p
+      if (firstLook || capture) bare.filter(seen).forEach((b) => b.rig.dress())
+      else {
+        const wait = (b) => dist(b.a, from) + (seen(b) ? 0 : 100)
+        bare.sort((b, c) => wait(b) - wait(c))
+        bare[0].rig.dress(performance.now() + (seen(bare[0]) ? 8 : 4))
+      }
+      bare = bare.filter((b) => !b.rig.dressed())
+      firstLook = false
+    }
     game.animals.forEach((a, i) => {
       const rig = animals[i]
       const seated = !!party && !!a.seated
-      rig.entity.isActive = ((!s.inside && !build) || (seated && !build)) && visible(a.x, a.z)
+      rig.entity.isActive = rig.dressed() && ((!s.inside && !build) || (seated && !build)) && visible(a.x, a.z)
       if (!rig.entity.isActive) return
       rig.tick(a, time, dt)
       // Stepping onto a terrace lifts the body clear of the wall, the way the
