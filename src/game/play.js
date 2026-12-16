@@ -1603,8 +1603,12 @@ export function createGame(s, storage) {
   }
   function partyTick(now, dt) {
     const p = ui.party
-    if (!p || p.phase === 'result') return
+    if (!p) return
     const ids = new Set(p.guests.map((g) => g.id))
+    // Nobody steps the guests, nor anyone while the bill is shown, but their
+    // delight still passes.
+    for (const a of animals) if (ids.has(a.id) || p.phase === 'result') a.joy = Math.max(0, a.joy - dt)
+    if (p.phase === 'result') return
     stepAnimals(
       animals.filter((a) => !ids.has(a.id)),
       dt,
@@ -1758,6 +1762,8 @@ export function createGame(s, storage) {
     else sound(1)
     pop(id, '+' + res.gain + (res.combo > 1 ? ' 默契 ×' + res.combo : ''), res.slip ? 'slip' : res.skill || res.fav ? 'great' : '')
     ui.heart = { x: g.seat.x, z: g.seat.z, lift: g.lift || 0, at: Date.now() }
+    const a = animals.find((x) => x.id === id)
+    if (a && !res.slip) a.joy = 0.9
     let line
     if (res.fav) {
       const name = res.kind === 'tea' ? TEAS[res.recipe]?.name : TREATS[res.recipe]?.name

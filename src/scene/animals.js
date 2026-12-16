@@ -1185,8 +1185,10 @@ export function animalRig(lib, parent, a, index = 0) {
     gleeful = happy ? gleeful + dt : glee < 0.02 ? 0 : gleeful + dt
     glee += ((happy ? Math.min(1, a.joy * 3) : 0) - glee) * ease(13)
     // Something to do while nothing else is going on. Not worth starting on
-    // when it is about to walk off.
-    const idle = v < 0.02 && !a.seated && !happy
+    // when it is about to walk off. A guest that has no way of sitting down
+    // carries on with its habits on the cushion.
+    const posed = !!a.seated && !!seats[a.kind]
+    const idle = v < 0.02 && !posed && !happy
     if (act) {
       acted += dt
       if (!idle || acted > act[1]) {
@@ -1195,15 +1197,17 @@ export function animalRig(lib, parent, a, index = 0) {
           pause = 0.8 + 3 * chance(++turns)
         }
       }
-    } else if (idle && !(a.wait < 1.1 && !a.follow) && (pause -= dt) <= 0) {
+    } else if (idle && (a.seated || a.follow > 0 || a.wait >= 1.1) && (pause -= dt) <= 0) {
       // The first habits come up more often than the last.
       act = kindly[Math.floor(chance(++turns) ** 1.25 * kindly.length)]
       acted = 0
     }
     shown += ((act && idle && acted < act[1] - 0.35 ? 1 : 0) - shown) * ease(idle ? 8 : 16)
     if (act && shown > 0.005) acts[act[0]](pose, shown, acted, g)
-    settled += ((a.seated && seats[a.kind] ? 1 : 0) - settled) * ease(6)
-    if (settled > 0.005) acts[seats[a.kind] || 'look'](pose, settled, time + seed, g)
+    settled += ((posed ? 1 : 0) - settled) * ease(6)
+    // It gets up to raise its arms and sits down again.
+    const down = settled * (delight[a.kind] === 'stand' ? 1 - glee : 1)
+    if (down > 0.005) acts[seats[a.kind]](pose, down, time + seed, g)
     if (glee > 0.005) acts[delight[a.kind] || 'look'](pose, glee, gleeful, g)
 
     const [, by, bz] = at.body

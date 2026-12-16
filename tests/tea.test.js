@@ -686,6 +686,11 @@ test('serving finishes the party, writes hearts, tastes, gifts, coins, memory an
   assert.equal(p.phase, 'hosting')
   assert(p.guests.every((x) => x.arrived))
   assert(p.guests.every((x) => g.animals.find((a) => a.id === x.id).seated))
+  // Glad to be there at first, then they calm down on their cushions.
+  const seated = p.guests.map((x) => g.animals.find((a) => a.id === x.id))
+  assert(seated.every((a) => a.joy > 0))
+  g.step(20)
+  assert(seated.every((a) => a.joy === 0 && a.seated))
 
   const rabbit = p.guests.find((x) => x.id === 'rabbit-white')
   const bird = p.guests.find((x) => x.id === 'bird-blue')
@@ -700,6 +705,7 @@ test('serving finishes the party, writes hearts, tastes, gifts, coins, memory an
   assert(g.tapGuest('rabbit-white'))
   assert.equal(g.ui.partyPour, null)
   assert.equal(rabbit.mood, 2)
+  assert(g.animals.find((a) => a.id === 'rabbit-white').joy > 0, 'a guest is glad of a good cup')
   assert.equal(p.heat, start + 16)
   rabbit.wish = 'treat'
   rabbit.wishUntil = performance.now() + 18000
