@@ -1,7 +1,8 @@
 import { islandTime, islandHour } from './clock.js'
 import { landTools, initRelief, elevation, levelAt, canStep, brushLevel, reliefEdits } from './landform.js'
 import { reactive } from 'vue'
-import { createJournal, catchFish, housingCosts, rollSize, price, FRIEND } from './journal.js'
+import { createJournal, catchFish, housingCosts, rollSize, price, recyclable, FRIEND } from './journal.js'
+import { COMPOST, BIN_SIZE, isCrop, sprout, water, feed, regrow, yieldOf, binCount } from './farm.js'
 import { spawnInsects, stepInsects, spawnAnimals, stepAnimals, nearestAnimal } from './wildlife.js'
 import {
   TEAS,
@@ -18,6 +19,10 @@ import {
   stepParty,
   serveWish,
   settleParty,
+  raiseCups,
+  recipeName,
+  TOPICS,
+  CHEER_HEAT,
 } from './tea.js'
 import {
   tools,
@@ -68,11 +73,12 @@ import {
   mature,
   canBuild,
 } from './world.js'
+import { unread, markRead } from './news.js'
 
 const choose = (list) => list[Math.floor(Math.random() * list.length)]
-const duration = (id) => (isTree({ id }) ? 90000 : 35000)
+const isBin = (o) => o?.id === 'recycler'
 const canUseFurniture = (o) =>
-  o?.id === 'closet' || !!handmade[o?.id] || isDisplay(o) || isTeaTable(o?.id) || isStove(o?.id)
+  o?.id === 'closet' || isBin(o) || !!handmade[o?.id] || isDisplay(o) || isTeaTable(o?.id) || isStove(o?.id)
 const namesFor = (obj) => names[obj.id] || obj.id
 const FULL = 45000
 const GREET = 20000
@@ -201,6 +207,7 @@ export function createGame(s, storage) {
     go: null,
     flash: '',
     display: null,
+    bin: null,
     heart: null,
     gentle: false,
     partyTab: '茶席',
@@ -208,6 +215,8 @@ export function createGame(s, storage) {
     partyGuests: [],
     party: null,
     partyPick: null,
+    partyPour: null,
+    partyPops: [],
     partyMarks: [],
   })
   const journal = createJournal(s, () => {
@@ -249,6 +258,7 @@ export function createGame(s, storage) {
     stairAt = -Infinity,
     actHeld = false,
     sown = false,
+    tending = '',
     run = null,
     tuneTimer = 0,
     lastTune = 0,
@@ -409,10 +419,21 @@ export function createGame(s, storage) {
     ui.toast = ''
     if (name) sound()
   }
+  // The announcement opens by itself once per version. It is noted in the save
+  // the moment it shows, so it follows the account and never comes back.
+  function announce(version) {
+    if (ui.panel || ui.party || ui.mode !== 'walk' || !unread(s, version)) return false
+    markRead(s, version)
+    resetMove()
+    ui.panel = 'news'
+    save(true)
+    return true
+  }
   function tool(id) {
     if (ui.party || ui.mode === 'build' || ui.panel || ui.crossing) return
     ui.seed = ''
     ui.fishing = null
+    tending = ''
     clearRoute()
     if (ui.tool !== id) {
       ui.swing = 0
@@ -432,6 +453,11 @@ export function createGame(s, storage) {
     sound()
     note('选择脚边的泥土或黑土种下' + plants[id])
   }
+  // Every seedling, whether from the bag or the build tray, starts here.
+  function plantSeedling(id, x, z, rot = 0) {
+    const a = areaOf(s)
+    return put(a, id, x, z, rot, sprout(id, ground(a, x, z), ui.season))
+  }
   // Holding the action key sows the cell ahead as the player walks, so a row
   // takes one gesture instead of one press per sprout. Seedlings can be walked
   // through, so the player keeps moving while the row fills in front.
@@ -440,8 +466,7 @@ export function createGame(s, storage) {
       p = s.player,
       f = front(ui.moving ? s.player.angle : aimYaw())
     if (Math.abs(levelAt(a, f.x, f.z) - levelAt(a, p.x, p.z)) > 1 || canBuild(s, ui.seed, f.x, f.z)) return false
-    const soil = ground(a, f.x, f.z)
-    put(a, ui.seed, f.x, f.z, 0, { ready: Date.now() + duration(ui.seed) * (soil === 'soil' ? 0.66 : 1) })
+    plantSeedling(ui.seed, f.x, f.z)
     impact('shovel', f)
     journal.record('plant')
     ui.swing = 1
@@ -451,6 +476,48 @@ export function createGame(s, storage) {
     }
     change()
     return true
+  }
+  const ripe = (o) => isCrop(o) && !o.ready
+  // Pick one ripe crop. Those that bear again stay in the ground.
+  function harvest(o) {
+    const a = areaOf(s),
+      name = namesFor(o),
+      n = yieldOf(o)
+    const learned = journal.harvested(o.id)
+    reward(name, n)
+    const again = regrow(o, ground(a, o.x, o.z), ui.season)
+    if (learned.length) note(name + '  +' + n + ' · 学会了' + learned.map(recipeName).join('、') + '！', 3.6)
+    else if (again) note(name + '  +' + n + '，过一会儿还会再结果')
+    if (!again) delete a.items[key(o.x, o.z)]
+    change()
+  }
+  function pour(o) {
+    if (!water(o)) return false
+    mature(s)
+    change(false)
+    return true
+  }
+  // The same gesture as sowing: after picking or watering one crop, keep the
+  // action key down and walk along the row to do the rest.
+  function tend() {
+    const a = areaOf(s),
+      p = s.player,
+      spots = [front(ui.moving ? s.player.angle : aimYaw()), cell(p)]
+    for (const { x, z } of spots) {
+      const o = itemAt(a, x, z)
+      if (!isCrop(o) || Math.abs(levelAt(a, x, z) - levelAt(a, p.x, p.z)) > 1) continue
+      if (tending === 'pick' ? o.ready : !o.ready || o.wet) continue
+      if (tending === 'pick') harvest(o)
+      else if (!pour(o)) continue
+      else if (performance.now() - lastSowSound > 90) {
+        lastSowSound = performance.now()
+        sound(1)
+      }
+      impact(tending === 'pick' ? 'shovel' : 'can', o)
+      ui.swing = 1
+      return true
+    }
+    return false
   }
   function reward(name, n = 1, perfect = false) {
     s.bag[name] = (s.bag[name] || 0) + n
@@ -661,7 +728,9 @@ export function createGame(s, storage) {
                   : t === 'shovel'
                     ? treasure || (x === f.x && z === f.z) || o?.id === 'stump' || o?.id === 'hole'
                     : feature || isPlant(o) || o?.id === 'mushroom' || o?.id === 'mailbox' || o?.id === 'sign'
-        const rank = d + 0.49 * dist(f, p) - (treasure ? 3 : 0)
+        // Ripe crops come before growing ones, dry beds before wet ones.
+        const eager = treasure ? 3 : t === 'hand' && ripe(o) ? 0.8 : t === 'can' && o?.wet ? -1.2 : 0
+        const rank = d + 0.49 * dist(f, p) - eager
         if (ok && rank < score) {
           best = p
           score = rank
@@ -747,9 +816,11 @@ export function createGame(s, storage) {
       else if (isTeaTable(o?.id)) label = '茶话会'
       else if (isStove(o?.id)) label = '煮茶'
       else if (isDisplay(o)) label = '陈列'
+      else if (isBin(o)) label = '回收'
       else if (o?.id === 'closet') label = '换装'
       else if (isTree(o) && !o.ready) label = '摇树'
-      else if (o?.ready) label = '查看'
+      else if (o?.ready) label = canFeed(o) ? '施肥' : '查看'
+      else if (ripe(o)) label = '收获'
       else if (isPlant(o) || o?.id === 'mushroom') label = '采摘'
       else if (o?.id === 'mailbox') label = '信箱'
       else if (o?.id === 'sign') label = '地图'
@@ -795,6 +866,52 @@ export function createGame(s, storage) {
     } else if (food) note(a.name + '吃了' + food + '，开心极了')
     else if (fresh) note('摸了摸' + a.name + '，它蹭了蹭你')
     else note(a.name + '已经很高兴了')
+  }
+  const canFeed = (o) => isCrop(o) && !!o.ready && !o.fed && s.bag[COMPOST] > 0
+  function openBin(o) {
+    ui.bin = { area: areaKey(s), x: o.x, z: o.z }
+    panel('bin')
+  }
+  function binItem() {
+    const ref = ui.bin
+    const o = ref && s[ref.area]?.items[key(ref.x, ref.z)]
+    return isBin(o) ? o : null
+  }
+  // Move as many as fit; returns how many went in.
+  function binPut(name, n = 1) {
+    const o = binItem()
+    if (!o || !recyclable(name)) return 0
+    const count = Math.min(Math.floor(n), s.bag[name] || 0, BIN_SIZE - binCount(o.bin))
+    if (!(count > 0)) return 0
+    journal.remove(name, count)
+    o.bin ||= {}
+    o.bin[name] = (o.bin[name] || 0) + count
+    change(false)
+    save(true)
+    sound(1)
+    return count
+  }
+  function binTake(name, n = 1) {
+    const o = binItem()
+    const count = Math.min(Math.floor(n), o?.bin?.[name] || 0)
+    if (!(count > 0)) return 0
+    o.bin[name] -= count
+    if (!o.bin[name]) delete o.bin[name]
+    if (!Object.keys(o.bin).length) delete o.bin
+    s.bag[name] = (s.bag[name] || 0) + count
+    change(false)
+    save(true)
+    sound(1)
+    return count
+  }
+  function recycle() {
+    const o = binItem()
+    if (!o?.bin) return null
+    const bin = o.bin
+    delete o.bin
+    const deal = journal.recycle(bin)
+    change(false)
+    return deal
   }
   function openDisplay(o) {
     ui.display = { area: areaKey(s), x: o.x, z: o.z }
@@ -867,6 +984,7 @@ export function createGame(s, storage) {
       if (isTeaTable(o.id) || isStove(o.id)) return openParty(o)
       if (o.id === 'closet') return panel('wardrobe')
       if (isDisplay(o)) return openDisplay(o)
+      if (isBin(o)) return openBin(o)
       if (o.id === 'tank') openJournal('图鉴')
       if (o.id === 'lighthouse') panel('map')
       if (o.id === 'juice') {
@@ -913,14 +1031,11 @@ export function createGame(s, storage) {
         note(o.lamp ? '暖灯亮起来了' : '暖灯关上了')
       }
       if (o.id === 'fountain') {
-        const now = Date.now()
         let watered = 0
         for (const crop of Object.values(a.items)) {
           if (!isPlant(crop) || !crop.ready) continue
           if (Math.hypot(crop.x - o.x, crop.z - o.z) > 6.5) continue
-          crop.ready = now + Math.max(0, (crop.ready - now) * 0.38 - 5000)
-          crop.wet = true
-          watered++
+          if (water(crop)) watered++
         }
         if (watered) {
           mature(s)
@@ -952,7 +1067,7 @@ export function createGame(s, storage) {
         note(problem)
         return
       }
-      put(a, ui.seed, x, z, 0, { ready: Date.now() + duration(ui.seed) * (soil === 'soil' ? 0.66 : 1) })
+      plantSeedling(ui.seed, x, z)
       impact('shovel', p)
       journal.record('plant')
       // The seedling stays in hand so a bed can be planted without reopening
@@ -1012,11 +1127,12 @@ export function createGame(s, storage) {
       }
     } else if (t === 'can') {
       if (o?.ready) {
-        o.ready = Date.now() + Math.max(0, (o.ready - Date.now()) * 0.38 - 5000)
-        o.wet = true
+        if (!pour(o)) {
+          note('泥土还湿着，等它再长高一点')
+          return
+        }
+        if (isCrop(o)) tending = 'water'
         impact(t, p)
-        mature(s)
-        change(false)
         note(o.ready ? '喝饱水啦，还需 ' + Math.ceil((o.ready - Date.now()) / 1000) + ' 秒' : '长大啦！')
       } else note(isPlant(o) ? '已经长大啦' : '给刚种下的幼苗浇水吧')
     } else if (t === 'hammer') {
@@ -1034,6 +1150,13 @@ export function createGame(s, storage) {
       o.hits = (o.hits || 0) + 1
       reward(choose(['石材', '铁矿石', '黏土', '石材']))
       if (o.hits >= 4) o.refill = Date.now() + 45000
+      change(false)
+    } else if (t === 'hand' && canFeed(o)) {
+      journal.remove(COMPOST, 1)
+      feed(o)
+      mature(s)
+      impact('shovel', p)
+      note('施了一份堆肥，' + namesFor(o) + '会多结一份')
       change(false)
     } else if (o?.ready)
       note(namesFor(o) + '还需 ' + Math.max(1, Math.ceil((o.ready - Date.now()) / 1000)) + ' 秒长大')
@@ -1065,6 +1188,10 @@ export function createGame(s, storage) {
       reward(fruit[o.id] || '松果', fruit[o.id] ? 3 : 1)
       o.refill = Date.now() + 45000
       change(false)
+    } else if (ripe(o)) {
+      tending = 'pick'
+      impact('shovel', p)
+      harvest(o)
     } else if (isPlant(o) || o?.id === 'mushroom') {
       reward(namesFor(o))
       delete a.items[key(x, z)]
@@ -1122,7 +1249,7 @@ export function createGame(s, storage) {
     if (ui.panel || ui.crossing || ui.air) return
     if (ui.party) {
       if (ui.party.phase === 'result') return
-      if (kind === 'animal') return tapGuest(p.id)
+      if (kind === 'animal' || ui.partyPour) return tapGuest(p.id)
       if (kind === 'bug' || kind === 'door' || kind === 'stairs') return
       const path = goNear(s, cell(p), walkable(s, round(p.x), round(p.z)) ? 0 : 1)
       if (path) {
@@ -1399,6 +1526,30 @@ export function createGame(s, storage) {
     a.seated = true
     a.joy = 0.7
   }
+  // Starting from across the island brings the host to the table, so every
+  // guest is in view. A host who is already there stays put.
+  function joinTable(party, table) {
+    const c = center(table),
+      a = areaOf(s)
+    if (Math.hypot(c.x - s.player.x, c.z - s.player.z) <= 3.2) return
+    const taken = new Set(party.guests.map((g) => key(round(g.seat.x), round(g.seat.z))))
+    let best = null,
+      near = Infinity
+    for (let z = round(c.z) - 3; z <= round(c.z) + 3; z++)
+      for (let x = round(c.x) - 3; x <= round(c.x) + 3; x++) {
+        // Standing right in front of a guest would hide them from the camera.
+        const hides = party.guests.some((g) => Math.abs(g.seat.x - x) < 0.8 && g.seat.z < z)
+        const d = Math.hypot(x - c.x, z - c.z - 1.6) + (hides ? 4 : 0)
+        if (d >= near || !inside(a, x, z) || taken.has(key(x, z)) || !walkable(s, x, z)) continue
+        if (levelAt(a, x, z) !== levelAt(a, table.x, table.z)) continue
+        near = d
+        best = { x, z }
+      }
+    if (!best) return
+    teleport(best)
+    s.player.angle = Math.atan2(c.x - best.x, c.z - best.z)
+    resetCamera()
+  }
   function startParty() {
     if (ui.party) return false
     const table = partyTable()
@@ -1411,6 +1562,7 @@ export function createGame(s, storage) {
     }
     const now = performance.now()
     const party = createParty(s, table, guestIds, { now, hour: ui.hour, season: ui.season })
+    joinTable(party, table)
     let byScent = false
     party.guests.forEach((g, i) => {
       const a = animals.find((x) => x.id === g.id)
@@ -1440,6 +1592,8 @@ export function createGame(s, storage) {
     })
     ui.party = party
     ui.partyPick = null
+    ui.partyPour = null
+    ui.partyPops = []
     ui.partyMarks = []
     ui.partyGuests = []
     panel()
@@ -1510,8 +1664,15 @@ export function createGame(s, storage) {
       return
     }
     const events = stepParty(p, now)
+    if (ui.partyPops.length) ui.partyPops = ui.partyPops.filter((x) => now - x.at < 1500)
+    const cup = ui.partyPour
+    if (cup && now - cup.at > cup.ms * 1.1) stopPour(now)
+    if (ui.partyPick && !p.guests.find((g) => g.id === ui.partyPick)?.wish) ui.partyPick = null
     for (const ev of events) {
-      if (ev.type === 'ending') {
+      if (ev.type === 'cheer') {
+        note('大家都端起了杯子，一起举杯吧！', 3)
+        sound(2)
+      } else if (ev.type === 'ending') {
         note('大家都心满意足啦！', 2.4)
         sound(2)
       } else if (ev.type === 'finish') {
@@ -1527,6 +1688,8 @@ export function createGame(s, storage) {
   function tapGuest(id) {
     const p = ui.party
     if (!p || p.phase !== 'hosting') return false
+    // With the pot tilted, any tap means stop.
+    if (ui.partyPour) return stopPour()
     const g = p.guests.find((x) => x.id === id)
     if (!g) return false
     if (g.done) {
@@ -1537,30 +1700,74 @@ export function createGame(s, storage) {
       note(g.name + '正陶醉在茶香里…')
       return false
     }
-    if (g.wish === 'treat') {
-      ui.partyPick = ui.partyPick === id ? null : id
-      sound()
-      return true
-    }
-    return serveParty(id, g.wish)
+    if (g.wish === 'tea') return startPour(g)
+    ui.partyPick = ui.partyPick === id ? null : id
+    sound()
+    return true
   }
-  function serveParty(id, kind, treatId) {
+  // Tea is poured by hand: the first tap tilts the pot, the second stops it.
+  function startPour(g) {
+    const now = performance.now()
+    ui.partyPick = null
+    ui.partyPour = { id: g.id, at: now, ms: 1500 + Math.random() * 800 }
+    g.wishUntil = Math.max(g.wishUntil, now + 3500)
+    sound(1)
+    return true
+  }
+  function stopPour(now = performance.now()) {
+    const cup = ui.partyPour
+    if (!cup) return false
+    ui.partyPour = null
+    return serveParty(cup.id, 'tea', Math.min(1, (now - cup.at) / cup.ms))
+  }
+  // The options on offer for the open wish, in the order the HUD shows them.
+  function partyOptions() {
+    const g = ui.party?.guests.find((x) => x.id === ui.partyPick)
+    return g?.wish === 'treat' ? ui.party.treats : g?.wish === 'chat' ? Object.keys(TOPICS) : []
+  }
+  function partyChoose(choice) {
+    const g = ui.party?.guests.find((x) => x.id === ui.partyPick)
+    return !!g && partyOptions().includes(choice) && serveParty(g.id, g.wish, choice)
+  }
+  function cheer() {
+    const p = ui.party
+    if (!raiseCups(p, performance.now())) return false
+    for (const g of p.guests) {
+      const a = animals.find((x) => x.id === g.id)
+      if (a) a.joy = 1.2
+      pop(g.id, '干杯！', 'cheer')
+    }
+    note('干杯！茶会热度 +' + CHEER_HEAT, 2.6)
+    sound(2)
+    return true
+  }
+  function pop(guest, text, kind = '') {
+    ui.partyPops.push({ key: guest + performance.now(), guest, text, kind, at: performance.now() })
+  }
+  function serveParty(id, kind, choice) {
     const p = ui.party
     if (!p) return false
-    const res = serveWish(p, id, kind, treatId, performance.now())
+    const res = serveWish(p, id, kind, choice, performance.now())
     if (!res.ok) {
       if (res.reason) note(res.reason)
       return false
     }
     const g = p.guests.find((x) => x.id === id)
-    if (res.fav || res.done) sound(2)
+    if (res.slip) sound(3)
+    else if (res.fav || res.skill || res.done) sound(2)
     else sound(1)
+    pop(id, '+' + res.gain + (res.combo > 1 ? ' 默契 ×' + res.combo : ''), res.slip ? 'slip' : res.skill || res.fav ? 'great' : '')
     ui.heart = { x: g.seat.x, z: g.seat.z, lift: g.lift || 0, at: Date.now() }
     let line
     if (res.fav) {
       const name = res.kind === 'tea' ? TEAS[res.recipe]?.name : TREATS[res.recipe]?.name
       line = '哇，是' + name + '！' + g.name + '最喜欢这个啦！'
-    } else if (res.kind === 'chat') {
+    } else if (res.slip) {
+      line = res.kind === 'tea' ? '哎呀，茶倒太满，洒出来了…' : g.name + '吃着' + TREATS[res.recipe]?.name + '，好像想的是另一款'
+    } else if (res.skill && res.kind === 'tea') line = '七分满，刚刚好！' + g.name + '捧着杯子笑了'
+    else if (res.skill && res.kind === 'treat') line = '猜中啦！' + g.name + '想吃的就是' + TREATS[res.recipe]?.name
+    else if (res.skill) line = g.name + '最爱聊' + TOPICS[choice] + '，说个不停'
+    else if (res.kind === 'chat') {
       line = choose(CHATS[g.kind] || CHATS.rabbit)
     } else if (res.kind === 'tea') {
       line = g.name + '喝了一口茶，露出满足的表情'
@@ -1575,6 +1782,8 @@ export function createGame(s, storage) {
   function partyAction() {
     const p = ui.party
     if (!p || p.phase !== 'hosting') return false
+    if (ui.partyPour) return stopPour()
+    if (p.cheer && !p.cheer.done && performance.now() <= p.cheer.until) return cheer()
     const guests = p.guests.filter((g) => !g.done && g.wish)
     if (!guests.length) {
       note('客人们正享受着茶香…')
@@ -1619,6 +1828,8 @@ export function createGame(s, storage) {
     p.phase = 'result'
     p.result = { ...summary, ...outcome }
     ui.partyPick = null
+    ui.partyPour = null
+    ui.partyPops = []
     save(true)
     return true
   }
@@ -1806,6 +2017,7 @@ export function createGame(s, storage) {
       if (atHome(s, x, z)) return '在房屋菜单中为小屋选址'
       if (o?.id === 'bridge' && dist(s.player, p) < 0.72) return '先从桥上走开吧'
       if (o?.show?.length) return '先把里面的鱼虫取出来吧'
+      if (binCount(o?.bin)) return '先把回收箱里的东西取出来吧'
       if (o?.tea || o?.treats?.length) return '先把桌上的茶点取下来吧'
       return ''
     }
@@ -1868,13 +2080,17 @@ export function createGame(s, storage) {
       finish()
       note('新家选址完成，地图可快速回家')
       return true
-    } else {
-      put(a, id, x, z, ui.rot)
-    }
+    } else if (isCrop({ id })) plantSeedling(id, x, z, ui.rot)
+    else put(a, id, x, z, ui.rot)
     sound(0)
     change()
     ui.toast = ''
     return true
+  }
+  // Crops have to be grown; trees and flowers are scenery and arrive in bloom.
+  function plantPicked({ x, z }) {
+    if (isCrop({ id: ui.pick })) plantSeedling(ui.pick, x, z, ui.rot)
+    else put(areaOf(s), ui.pick, x, z, ui.rot)
   }
   // Batch planting on the plant page. A brush stroke plants every free cell it
   // crosses and quietly passes over the rest, so one stroke is one undo step.
@@ -1886,7 +2102,7 @@ export function createGame(s, storage) {
       return false
     }
     snapshot()
-    put(areaOf(s), ui.pick, p.x, p.z, ui.rot)
+    plantPicked(p)
     run.planted++
     if (performance.now() - lastPlantSound > 90) {
       lastPlantSound = performance.now()
@@ -1917,11 +2133,10 @@ export function createGame(s, storage) {
     if (text) note(text)
   }
   function plantRange() {
-    const plan = plantPlan(ui.plantFrom, ui.plantTo),
-      a = areaOf(s)
+    const plan = plantPlan(ui.plantFrom, ui.plantTo)
     if (plan.planted) {
       snapshot()
-      for (const c of plan.cells) if (c.ok) put(a, ui.pick, c.x, c.z, ui.rot)
+      for (const c of plan.cells) if (c.ok) plantPicked(c)
       change()
     }
     range(false, plan.planted ? '种下 ' + plan.planted + ' 株' + (plan.skipped ? '，跳过 ' + plan.skipped + ' 格' : '') : '这一片没有能种的位置')
@@ -2144,7 +2359,12 @@ export function createGame(s, storage) {
     }
     // The press itself plants one; holding on sows the next cell ahead as the
     // player walks, so a row never waits for the swing of the previous sprout.
-    if (ui.seed && !s.inside && !air && (keys.has('KeyE') || actHeld)) sow()
+    const held = keys.has('KeyE') || actHeld
+    if (!held) tending = ''
+    if (held && !s.inside && !air) {
+      if (ui.seed) sow()
+      else if (tending) tend()
+    }
     if (air) {
       const walk = walkable(s, round(p.x), round(p.z))
       if (walk) air.safe = { x: p.x, z: p.z }
@@ -2206,6 +2426,7 @@ export function createGame(s, storage) {
       if (ui.party.phase === 'result') return
       if (k === 'Space') jump()
       else if (k === 'KeyE') partyAction()
+      else if (/^Digit[1-4]$/.test(k)) partyChoose(partyOptions()[Number(k.slice(-1)) - 1])
       return
     }
     if (ui.mode === 'build') {
@@ -2239,6 +2460,10 @@ export function createGame(s, storage) {
     displayItem,
     displayAdd,
     displayTake,
+    binItem,
+    binPut,
+    binTake,
+    recycle,
     openJournal,
     freeHousing,
     partyTable,
@@ -2254,6 +2479,10 @@ export function createGame(s, storage) {
     toggleGuest,
     startParty,
     tapGuest,
+    stopPour,
+    partyOptions,
+    partyChoose,
+    cheer,
     serveParty,
     endParty,
     closePartyResult,
@@ -2261,6 +2490,7 @@ export function createGame(s, storage) {
     change,
     resetMove,
     panel,
+    announce,
     tool,
     seed,
     action,

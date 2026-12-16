@@ -12,6 +12,7 @@ import {
   BookOpen,
   Construction,
   Armchair,
+  ClipboardList,
 } from 'lucide-vue-next'
 import {
   TEAS,
@@ -20,7 +21,10 @@ import {
   TEA_IDS,
   TREAT_IDS,
   FAVORITES,
+  FAVORITE_TOPIC,
+  TOPICS,
   learnText,
+  tierHeat,
   anyFishCount,
 } from '../game/tea.js'
 import { FRIEND, BEST } from '../game/journal.js'
@@ -34,10 +38,12 @@ const setup = computed(() => {
   void ui.revision
   return game.partySetup()
 })
+const orders = computed(() => journal.orders())
 const hearts = (id) => j.friends[id] || 0
 const bagOf = (id) => s.bag[RECIPES[id]?.name] || 0
 const tastes = (id) => j.tea.tastes?.[id] || {}
 const picked = (id) => ui.partyGuests.includes(id)
+const crowd = computed(() => Math.max(2, ui.partyGuests.length))
 const fish = computed(() => anyFishCount(s.bag))
 function show(tab) {
   report.value = ''
@@ -110,6 +116,12 @@ function start() {
           </span>
           <span class="chip none" v-if="!setup.treats.length">还没摆点心</span>
         </div>
+        <div class="orders">
+          <b><ClipboardList />今日茶单</b>
+          <span v-for="o in orders" :key="o.id" :class="{ done: o.done }"
+            ><Check v-if="o.done" />{{ o.text }}<i>{{ o.done ? '已完成' : '+' + o.coins + ' 柚币' }}</i></span
+          >
+        </div>
         <div class="seat-line">
           <b><Users />{{ setup.seats.length }} 个座位</b>
           <span>{{ setup.seats.length ? '茶桌 2.5 格内的椅子、坐垫和长凳都能入座' : '在茶桌 2.5 格内摆上座椅或坐垫吧' }}</span>
@@ -132,10 +144,11 @@ function start() {
           <span>舒适度 {{ setup.comfort.total }} × 3 = {{ setup.heat.base }}</span>
           <span v-if="setup.heat.afternoon">午后时光（14:00–17:00）+{{ setup.heat.afternoon }}</span>
           <span v-if="setup.heat.seasonal">当季限定茶 +{{ setup.heat.seasonal }}</span>
-          <small>招待每位客人 +8 热度；给到最爱 +4，还更尽兴</small>
+          <small>招待客人 +8，给到最爱再 +4；茶倒七分满、猜中点心、聊对话题各 +4，连着招待还有默契加成</small>
         </div>
         <div class="hints">
           <p>茶会需要 1 壶茶、2–3 款点心和 2–4 位至少 1 颗心的朋友。</p>
+          <p>请 {{ crowd }} 位客人时，热度到 {{ tierHeat(crowd)[2] }} 是两星，到 {{ tierHeat(crowd)[3] }} 是三星。客人越多，门槛越高。</p>
           <p>客人尽兴后会送上回礼；每位朋友每天最多通过茶会增加 1 颗心，最多 5 颗心成为知己。</p>
         </div>
       </template>
@@ -273,6 +286,7 @@ function start() {
               ·
               <span v-if="tastes(a.id).treat">爱吃 {{ TREATS[FAVORITES[a.id]?.treat]?.name }}</span>
               <span v-else>点心口味待发现</span>
+              <template v-if="tastes(a.id).topic"> · 爱聊 {{ TOPICS[FAVORITE_TOPIC[a.kind]] }}</template>
             </small>
             <span class="pick" v-if="picked(a.id)">已邀请</span>
           </button>
@@ -416,6 +430,47 @@ function start() {
 .chip button svg {
   width: 0.9em;
   height: 0.9em;
+}
+.orders {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4em 0.55em;
+  margin-top: 0.7em;
+  padding: 0.6em 0.9em;
+  border-radius: 1.1em;
+  background: #e2f1f3;
+  font-size: 0.88em;
+}
+.orders b,
+.orders span {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+}
+.orders b {
+  color: #2c6f86;
+}
+.orders svg {
+  width: 1.15em;
+  height: 1.15em;
+}
+.orders span {
+  padding: 0.3em 0.8em;
+  border-radius: 1em;
+  background: #fffdf5;
+  color: #6b4d35;
+}
+.orders i {
+  font-style: normal;
+  color: #c47a1d;
+}
+.orders .done {
+  color: #2f7f60;
+  opacity: 0.8;
+}
+.orders .done i {
+  color: inherit;
 }
 .seat-line {
   display: flex;

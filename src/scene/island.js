@@ -19,6 +19,10 @@ import { canvas2d, library, picture, surface, group, box, ball, cyl, ring, turn,
 import { toolEffects, beachSteps, aimMarker, wetSoil } from './effects.js'
 import { playerModel } from './player.js'
 import { nature } from './nature.js'
+import { cropForm } from './crops.js'
+import { recycler } from './recycler.js'
+import { isCrop } from '../game/farm.js'
+import { WISH_MS } from '../game/tea.js'
 import { bugModel, displayModel, displayMovers } from './creatures.js'
 import { animalRig } from './animals.js'
 import { cottage, doorLeaf, interior, outdoor, wallModel } from './cottage.js'
@@ -266,6 +270,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     else if (isDisplay(o)) displayModel(p, o)
     else if (furnitureNames[id]) furnitureModel(p, id)
     else if (isWall(o)) wallModel(p, id, mask)
+    else if (id === 'recycler') recycler(p, !!o.bin)
     else outdoor(p, id)
   }
   function buildScene() {
@@ -362,6 +367,8 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     if (isWall(o)) return o.id + '-wall-' + mask
     // A showcase is rebuilt whenever its contents change.
     if (isDisplay(o)) return o.id + '-' + (o.show || []).map((e) => e.name).join('+')
+    if (isCrop(o)) return cropForm(o)
+    if (o.id === 'recycler') return o.id + (o.bin ? '-full' : '')
     if (!o.ready && (isTree(o) || o.id === 'bush' || o.id === 'hydrangea'))
       return o.id + '-' + ui.season + (o.refill ? '-bare' : '')
     return o.id + (o.ready ? (o.wet ? '-wet' : '-sapling') : '') + (o.refill ? '-bare' : '')
@@ -923,7 +930,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
             wish: g.wish || '',
             done: !!g.done,
             mood: g.mood,
-            frac: g.wish ? Math.max(0, Math.min(1, (g.wishUntil - nowMs) / 18000)) : 0,
+            frac: g.wish ? Math.max(0, Math.min(1, (g.wishUntil - nowMs) / WISH_MS)) : 0,
           }
         })
       }
@@ -1058,7 +1065,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
           isTree(o) ||
           isPlant(o) ||
           isDisplay(o) ||
-          ['rocks', 'stump', 'mailbox', 'sign', 'mushroom'].includes(o.id)
+          ['rocks', 'stump', 'mailbox', 'sign', 'mushroom', 'recycler'].includes(o.id)
         ) {
           game.click(cell(o))
           return

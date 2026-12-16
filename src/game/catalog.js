@@ -35,6 +35,12 @@ export const plants = {
   carrot: '胡萝卜',
   pumpkin: '南瓜',
   wheat: '小麦',
+  strawberry: '草莓',
+  blueberry: '蓝莓',
+  tomato: '番茄',
+  corn: '玉米',
+  watermelon: '西瓜',
+  grape: '葡萄',
 }
 export const trees = ['apple', 'orange', 'peach', 'pine']
 export const fruit = { apple: '苹果', orange: '柑橘', peach: '蜜桃' }
@@ -59,6 +65,7 @@ export const oriental = {
   redLantern: '宫灯架',
 }
 export const garden = {
+  recycler: '回收箱',
   bench: '花园长椅',
   lamp: '庭院灯',
   mailbox: '小信箱',
@@ -385,6 +392,12 @@ export const small = [
   'carrot',
   'pumpkin',
   'wheat',
+  'strawberry',
+  'blueberry',
+  'tomato',
+  'corn',
+  'watermelon',
+  'grape',
   'hole',
   'mushroom',
   'rug',

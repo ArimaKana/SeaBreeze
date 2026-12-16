@@ -1,6 +1,7 @@
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
 import assert from 'node:assert/strict'
+import { closeNews } from './news.mjs'
 import { mkdir } from 'node:fs/promises'
 import { SAVE, freshWorld } from '../src/game/world.js'
 import { DAY_MS } from '../src/game/clock.js'
@@ -138,6 +139,7 @@ try {
   await click('发型')
   await click('蓬松短发')
   await click('出发上岛')
+  await closeNews(page)
   await btn('建造').waitFor()
   await time('10:00')
   await date('春1日')

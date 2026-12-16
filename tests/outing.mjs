@@ -2,6 +2,7 @@ import { chromium } from 'playwright-core'
 import { preview } from 'vite'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
+import { newsSeen } from './news.mjs'
 import { freshWorld, SAVE } from '../src/game/world.js'
 import { defaultLook } from '../src/game/look.js'
 
@@ -21,6 +22,7 @@ try {
   const page = await browser.newPage({ viewport, isMobile: mobile, hasTouch: mobile })
   const old = {
     ...freshWorld(),
+    newsSeen,
     name: '小栗',
     look: defaultLook(),
     sound: false,

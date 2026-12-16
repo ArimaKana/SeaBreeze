@@ -8,6 +8,7 @@ import { bloom, leafPair } from './nature.js'
 const white = '#fff3cc',
   cream = '#ffe5ac',
   oak = '#b56938',
+  honey = '#d99a58',
   dark = '#81402b',
   teal = '#339989',
   glass = '#5897a9',
@@ -353,16 +354,70 @@ export function outdoor(p, id, width = 1) {
     rod(p, dark, [-0.429, 1, 0], [0.429, 1, 0], 0.054)
   }
 }
+const PARTITION_HEIGHT = { plaster: 2.04, panel: 2.04, screen: 1.49 }
+// Room dividers repeat every half tile, so corners and crossings line up, and
+// look the same from both sides.
 export function partition(p, id, width = 1) {
-  const screen = id === 'screen',
-    h = screen ? 1.49 : 2.04
-  box(p, screen ? '#d8ac70' : white, 0, h / 2, 0, width, h, 0.134, 0.019)
-  for (const y of [0.071, h - 0.035]) box(p, oak, 0, y, 0, width + 0.008, 0.097, 0.176, 0.019)
-  if (screen || id === 'panel')
-    for (let j = 0; j < 6 * width; j++) {
-      const h2 = screen ? h - 0.136 : 0.777
-      box(p, screen ? '#bc8954' : '#c88f63', (j + 0.5) / 6 - width / 2, 0.08 + h2 / 2, 0, 0.152, h2, 0.141, 0.012)
+  const h = PARTITION_HEIGHT[id],
+    bays = Math.round(width * 2)
+  const each = (draw) => {
+    for (let i = 0; i < bays; i++) draw((i + 0.5) / 2 - width / 2)
+  }
+  if (id === 'screen') {
+    // Cane woven over and under inside a light frame.
+    box(p, '#e7c893', 0, h / 2, 0, width, h - 0.1, 0.02)
+    each((x) => {
+      for (let i = 0; i < 4; i++)
+        for (let j = 0; j < 11; j++) {
+          const over = (i + j) % 2 ? 0.014 : -0.014,
+            at = [x + (i - 1.5) * 0.125, 0.19 + j * 0.111]
+          box(p, '#c9975a', ...at, over, 0.074, 0.111, 0.034)
+          box(p, '#f0d6a4', ...at, -over, 0.125, 0.07, 0.034)
+        }
+      box(p, honey, x, 0.745, 0, 0.5, 0.07, 0.092, 0.02)
+    })
+    for (let i = 0; i <= bays; i++) {
+      // Posts on a tile's edge are shared with the section next door.
+      const edge = i === 0 ? 0.0235 : i === bays ? -0.0235 : 0
+      box(p, honey, i / 2 - width / 2 + edge, h / 2, 0, edge ? 0.047 : 0.066, h - 0.06, 0.1, 0.016)
     }
+  } else {
+    const wood = id === 'panel'
+    box(p, wood ? '#bfe0cc' : '#fff4d8', 0, h / 2, 0, width, h, 0.12)
+    for (const s of [-1, 1])
+      if (wood) {
+        // Raised panels under a chair rail, painted wall with sprigs above.
+        box(p, '#dca469', 0, 0.52, s * 0.061, width, 0.86, 0.014)
+        each((x) => {
+          box(p, '#c18548', x, 0.52, s * 0.07, 0.41, 0.66, 0.008)
+          box(p, '#eebd84', x, 0.52, s * 0.072, 0.35, 0.6, 0.026, 0.012)
+          box(p, '#e3ab6d', x, 0.52, s * 0.085, 0.25, 0.5, 0.012, 0.005)
+          for (const [dx, y] of [
+            [-0.125, 1.22],
+            [0.125, 1.44],
+            [-0.125, 1.66],
+          ])
+            sprigPrint(p, x + dx, y, s, '#fff6e0', '#7dbf9d')
+        })
+        box(p, '#f0c48e', 0, 0.97, s * 0.078, width, 0.07, 0.05, 0.016)
+        box(p, honey, 0, 0.925, s * 0.07, width, 0.03, 0.03, 0.01)
+      } else
+        each((x) => {
+          // Pale stripes with a flower between each pair.
+          for (const dx of [-0.125, 0.125]) box(p, '#ffe9bf', x + dx, 1.09, s * 0.0605, 0.085, 1.72, 0.004)
+          for (let j = 0; j < 5; j++) sprigPrint(p, x + (j % 2 ? 0.125 : -0.125), 0.48 + j * 0.31, s, '#f7a894', '#9cc98a')
+        })
+  }
+  const top = id === 'screen' ? '#f0c48e' : '#e9b677'
+  box(p, honey, 0, 0.075, 0, width, 0.15, id === 'screen' ? 0.12 : 0.165, 0.018)
+  box(p, honey, 0, h - 0.045, 0, width, 0.09, id === 'screen' ? 0.12 : 0.155, 0.018)
+  box(p, top, 0, h + 0.005, 0, width, 0.05, id === 'screen' ? 0.15 : 0.2, 0.018)
+}
+// A tiny printed flower with two leaves, flat on a partition's face.
+function sprigPrint(p, x, y, side, petal, green) {
+  const z = side * 0.063
+  ball(p, petal, x, y + 0.02, z, 0.024, 0.024, 0.006, 6)
+  for (const d of [-1, 1]) ball(p, green, x + d * 0.022, y - 0.018, z, 0.022, 0.011, 0.005, 5).rotation.z = d * 0.6
 }
 export function wallModel(p, id, mask) {
   const draw = isPartition(id) ? partition : outdoor
@@ -376,9 +431,11 @@ export function wallModel(p, id, mask) {
     if (mask & bit) draw(group(p, dx * 0.25, 0, dz * 0.25).setRotation(0, dz ? turn : 0, 0), id, 0.5)
   }
   if (isPartition(id)) {
-    const h = id === 'screen' ? 1.49 : 2.04
-    box(p, oak, 0, h / 2, 0, 0.194, h + 0.04, 0.194, 0.02)
-    box(p, '#d5a56c', 0, h + 0.033, 0, 0.237, 0.081, 0.237, 0.024)
+    const h = PARTITION_HEIGHT[id]
+    box(p, honey, 0, h / 2, 0, 0.194, h + 0.04, 0.194, 0.03)
+    box(p, '#c98a4e', 0, 0.08, 0, 0.23, 0.16, 0.23, 0.02)
+    box(p, '#f0c48e', 0, h + 0.038, 0, 0.25, 0.07, 0.25, 0.024)
+    ball(p, honey, 0, h + 0.115, 0, 0.072, 0.066, 0.072, 12)
   } else if (id === 'stonewall') {
     box(p, '#a7b4ad', 0, 0.354, 0, 0.444, 0.717, 0.444, 0.054)
   } else if (id === 'hedge') {

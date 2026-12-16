@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { newsSeen } from './news.mjs'
 import { chromium } from 'playwright-core'
 import { createServer, preview } from 'vite'
 import { mkdir } from 'node:fs/promises'
@@ -14,7 +15,7 @@ await mkdir('.checks', { recursive: true })
 const errors = []
 const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b))
 function seed() {
-  const s = freshWorld()
+  const s = { ...freshWorld(), newsSeen }
   s.sound = false
   s.look = defaultLook()
   s.player = { x: 17, z: 27, angle: 0 }

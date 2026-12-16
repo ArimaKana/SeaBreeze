@@ -166,6 +166,8 @@ export async function connectToy(sdk, local, author = '') {
     checking: false,
     feedback: '',
     cloud: false,
+    // Set while the account's own save cannot be read.
+    detached: false,
     status: '本机存档',
     canVisit: /^\d{1,20}$/.test(author) && typeof sdk?.navigate === 'function',
   })
@@ -218,6 +220,7 @@ export async function connectToy(sdk, local, author = '') {
       user.cloud = true
       user.status = '云存档'
     } catch {
+      user.detached = true
       user.status = '云端读取失败 · 暂用本机，云端未改动'
     }
   }

@@ -25,10 +25,13 @@ import { furnitureModel } from '../src/scene/furniture.js'
 import { gardenModel } from '../src/scene/garden.js'
 import { displayModel } from '../src/scene/creatures.js'
 import { cottage, outdoor, partition } from '../src/scene/cottage.js'
+import { recycler } from '../src/scene/recycler.js'
 import { canvas2d } from '../src/scene/shapes.js'
 import { tile } from '../src/scene/ground.js'
 
 // Generate option thumbnails from the same Galacean meshes worn by the player.
+// `selection` is empty for everything, the name of one group below, or a comma
+// separated list of object ids such as `sofa,bed`.
 export async function render(selection) {
   const canvas = document.createElement('canvas')
   const { engine, root, camera, scene } = await stage(canvas)
@@ -124,15 +127,11 @@ export async function render(selection) {
   }
   camera.entity.transform.setPosition(0, 1.65, 3)
   camera.entity.transform.lookAt(new Vector3(0, 0, 0))
-  for (const id of Object.keys(
-    selection === 'houses'
-      ? oriental
-      : selection === 'displays'
-        ? displays
-        : selection === 'crafts'
-          ? handmade
-          : { ...oriental, ...handmade, ...plants, ...garden, ...walls, ...furnitureNames, ...displays },
-  )) {
+  const objects = { ...oriental, ...handmade, ...plants, ...garden, ...walls, ...furnitureNames, ...displays }
+  const ids = selection?.split(',').filter((id) => objects[id])
+  for (const id of ids?.length
+    ? ids
+    : Object.keys({ houses: oriental, displays, crafts: handmade }[selection] || objects)) {
     let mid
     const model = lib.spawn(root, 'option', (p) => {
       const o = { id }
@@ -141,6 +140,7 @@ export async function render(selection) {
       else if (displays[id]) displayModel(p, o, true)
       else if (furnitureNames[id]) furnitureModel(p, id)
       else if (plants[id] || ['stump', 'mushroom', 'rocks'].includes(id)) nature(p, o)
+      else if (id === 'recycler') recycler(p, false)
       else if (['plaster', 'screen', 'panel'].includes(id)) partition(p, id)
       else outdoor(p, id)
       const { min, max } = p.computeBounds()

@@ -144,6 +144,21 @@ defineProps({ id: String })
       <path d="M14 50Q34 57 54 50" stroke="#6fa99a" stroke-width="5" />
       <path d="M31 22Q27 17 32 12M39 21Q43 16 38 10" stroke="#fff3cc" stroke-width="3.6" />
     </g>
+    <g v-else-if="id === 'crop'">
+      <path d="M8 52Q32 40 56 52Q50 60 32 60T8 52Z" fill="#a5693f" />
+      <path d="M32 50V26" stroke-width="7" />
+      <path d="M32 50V26" stroke="#69b04a" stroke-width="3" />
+      <path d="M32 33Q12 35 9 16Q28 13 32 33Z" fill="#8cca4b" />
+      <path d="M32 27Q34 6 56 8Q55 28 32 27Z" fill="#5fb35a" />
+      <path d="M16 20Q24 23 28 29M49 13Q41 17 37 23" stroke="#e4f6bb" stroke-width="2" />
+    </g>
+    <g v-else-if="id === 'recycle'">
+      <path d="M12 24H52L48 56Q47 60 43 60H21Q17 60 16 56Z" fill="#5cb894" />
+      <rect x="8" y="15" width="48" height="10" rx="4" fill="#83d2ac" />
+      <path d="M25 14Q25 6 32 6Q39 6 39 14" stroke-width="3.6" />
+      <path d="M25 40Q26 33 33 33L37 34M39 40Q40 47 34 49L29 49M24 47L23 41" stroke="#fff8dc" stroke-width="4" />
+      <path d="M36 29L42 35L35 39ZM31 44L25 49L31 54ZM19 43L24 37L29 43Z" fill="#fff8dc" stroke="none" />
+    </g>
     <g v-else>
       <path
         d="M25 5H39L41 12L46 15L54 13L60 24L54 30V35L60 41L53 52L45 49L41 52L39 60H25L23 52L18 49L11 52L4 41L10 35V30L4 24L11 13L18 15L23 12Z"

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { closeNews } from './news.mjs'
 import { chromium } from 'playwright-core'
 import { createServer, preview } from 'vite'
 import { mkdir } from 'node:fs/promises'
@@ -91,6 +92,7 @@ try {
     }
   }
   await button('出发上岛').click()
+  await closeNews(page)
   await button('建造').waitFor()
   await shot('island')
   await page.keyboard.down('d')

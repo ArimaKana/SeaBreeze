@@ -15,6 +15,7 @@ import {
   Leaf,
   Snowflake,
 } from 'lucide-vue-next'
+import { version } from '../../package.json'
 import { tools, plants } from '../game/catalog.js'
 import { createIsland } from '../scene/island.js'
 import Icon from './Icon.vue'
@@ -22,7 +23,7 @@ import MapView from './Map.vue'
 import Workshop from './Workshop.vue'
 import PartyHud from './PartyHud.vue'
 const { game } = defineProps({ game: Object })
-const { inToy } = inject('toy')
+const { inToy, user } = inject('toy')
 const { s, ui } = game
 const emit = defineEmits(['fail', 'edit'])
 const sky = ref(),
@@ -51,6 +52,8 @@ onMounted(async () => {
       return
     }
     loaded.value = true
+    // Without the account's save there is no telling what it has already read.
+    if (!user.detached) game.announce(version)
     window.addEventListener('keydown', game.keydown)
     window.addEventListener('keyup', keyup)
     window.addEventListener('pagehide', blur)

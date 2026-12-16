@@ -15,6 +15,7 @@ import {
   cell,
   clamp,
 } from './catalog.js'
+import { isCrop, stageOf } from './farm.js'
 
 export const SAVE = 'pomelo-isle-v1'
 const SIZE = 50
@@ -360,7 +361,17 @@ export function mature(s, now = Date.now()) {
     if (obj.ready && now >= obj.ready && !(isTree(obj) && !s.inside && dist(s.player, obj) < 0.8)) {
       delete obj.ready
       delete obj.wet
+      delete obj.span
+      delete obj.stage
       dirty = true
+    } else if (obj.span && isCrop(obj)) {
+      // Reaching the next stage dries the bed, so it can be watered again.
+      const stage = stageOf(obj, now)
+      if (stage !== obj.stage) {
+        obj.stage = stage
+        delete obj.wet
+        dirty = true
+      }
     }
     if (obj.refill && now >= obj.refill) {
       delete obj.refill

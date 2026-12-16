@@ -39,6 +39,16 @@ import {
   TIER_COINS,
   tierOf,
   settleParty,
+  TOPICS,
+  FAVORITE_TOPIC,
+  COMBO_MS,
+  CHEER_MS,
+  CHEER_HEAT,
+  ORDER_COINS,
+  pourGrade,
+  raiseCups,
+  dailyOrders,
+  orderText,
 } from '../src/game/tea.js'
 
 function setup(state = freshWorld()) {
@@ -54,6 +64,8 @@ function setup(state = freshWorld()) {
   state.sound = false
   state.look = defaultLook()
   const g = createGame(state, storage)
+  // Keep the daily requests out of the exact coin totals below.
+  state.journal.tea.orders = { day: state.journal.day, list: [], done: [] }
   g.step = (frames = 1) => {
     for (let i = 0; i < frames; i++) g.tick(0.05, performance.now())
   }
@@ -100,19 +112,22 @@ const summary = (guests = [], extra = {}) => ({
 })
 
 test('tea recipes, seasonal teas, treats and animal tastes are complete', () => {
-  assert.equal(TEA_IDS.length, 9)
-  assert.equal(TREAT_IDS.length, 6)
-  assert.equal(RECIPE_IDS.length, 15)
-  assert.equal(new Set(RECIPE_IDS.map(recipeName)).size, 15)
+  assert.equal(TEA_IDS.length, 12)
+  assert.equal(TREAT_IDS.length, 10)
+  assert.equal(RECIPE_IDS.length, 22)
+  assert.equal(new Set(RECIPE_IDS.map(recipeName)).size, 22)
   assert.deepEqual([...INITIAL_LEARNED].sort(), ['applePie', 'carrotCake', 'daisy', 'peach'])
   assert.equal(Object.keys(FAVORITES).length, animalRoster.length)
   for (const a of animalRoster) {
     const fav = FAVORITES[a.id]
     assert(fav && TEAS[fav.tea] && TREATS[fav.treat], a.id + ' has a tea and a treat')
     assert(CHATS[a.kind]?.length, a.kind + ' has chat lines')
+    assert(TOPICS[FAVORITE_TOPIC[a.kind]], a.kind + ' has a favourite topic')
   }
   assert.deepEqual(Object.keys(RETURN_GIFTS).sort(), Object.keys(animalKinds).sort())
   for (const id of RECIPE_IDS) assert(learnText(id), id + ' explains how to unlock')
+  // Every ingredient has a price, so it can be found or grown on the island.
+  for (const id of RECIPE_IDS) for (const name of Object.keys(RECIPES[id].cost)) assert(price(name) > 0, name)
   for (const season of ['spring', 'summer', 'autumn', 'winter']) assert.equal(TEAS[season].season, { spring: '春', summer: '夏', autumn: '秋', winter: '冬' }[season])
   assert.equal(recipeIdByName('雏菊清茶'), 'daisy')
   assert(isTeaName('苹果派') && isTeaName('夏·海风冰茶') && !isTeaName('苹果') && !isTeaName('木材'))
@@ -408,12 +423,12 @@ test('wishes are served once each, favorites add extra mood and heat, and the se
   assert.equal(res.reason, '桌上没有这款点心')
   res = serveWish(party, 'rabbit-white', 'treat', 'carrotCake', 5300)
   assert(res.ok && res.fav && res.done && res.mood === 3)
-  assert.equal(res.gain, 12)
+  assert.equal(res.gain, 13, 'a second answer in a row adds one point of rapport')
   assert.equal(serveWish(party, 'rabbit-white', 'tea', '', 5400).reason, '白兔已经心满意足啦')
 
   const cat = party.guests.find((x) => x.id === 'cat-orange')
   res = serveWish(party, 'cat-orange', 'tea', '', 5500)
-  assert(res.ok && !res.fav && res.mood === 1 && res.gain === 8)
+  assert(res.ok && !res.fav && res.mood === 1 && res.gain === 10 && res.combo === 3)
   cat.wish = 'chat'
   cat.wishUntil = 23000
   res = serveWish(party, 'cat-orange', 'chat', '', 5600)
@@ -432,7 +447,7 @@ test('wishes are served once each, favorites add extra mood and heat, and the se
   assert.equal(events[0].type, 'finish')
   const bill = settleParty(party)
   assert.equal(bill.heat, party.heat)
-  assert.equal(bill.tier, tierOf(party.heat))
+  assert.equal(bill.tier, tierOf(party.heat, 2))
   assert.equal(bill.coins, TIER_COINS[bill.tier])
   assert.equal(bill.tierName, TIERS[bill.tier])
   assert.equal(bill.guests.length, 2)
@@ -458,10 +473,148 @@ test('wishes are served once each, favorites add extra mood and heat, and the se
   p2.endsAt = 2000
   events = stepParty(p2, 2001)
   assert.equal(events[0].type, 'finish')
-  assert.equal(tierOf(10), 1)
-  assert.equal(tierOf(60), 2)
-  assert.equal(tierOf(95), 3)
-  assert.deepEqual(TIER_COINS, [0, 10, 20, 35])
+  assert.equal(tierOf(59, 2), 1)
+  assert.equal(tierOf(60, 2), 2)
+  assert.equal(tierOf(109, 2), 2)
+  assert.equal(tierOf(110, 2), 3)
+  // Four guests need more heat for the same stars.
+  assert.equal(tierOf(160, 4), 2)
+  assert.equal(tierOf(190, 4), 3)
+  assert.deepEqual(TIER_COINS, [0, 30, 60, 100])
+})
+
+test('pouring, guessing and picking a topic reward skill, slips break the rapport', () => {
+  const g = setup()
+  const s = g.s
+  const table = garden(g)
+  table.tea = 'apple'
+  table.treats = ['applePie', 'pumpkinPie']
+  for (const id of ['cat-orange', 'dog-shiba']) s.journal.friends[id] = 1
+  const party = createParty(s, table, ['cat-orange', 'dog-shiba'], { now: 0, hour: 10, season: '春' })
+  party.phase = 'hosting'
+  const cat = party.guests.find((x) => x.id === 'cat-orange')
+  const dog = party.guests.find((x) => x.id === 'dog-shiba')
+  const wish = (guest, kind, want = '') => Object.assign(guest, { wish: kind, want, wishUntil: 99000, mood: 0, done: false })
+  assert.equal(pourGrade(0.7), 'perfect')
+  assert.equal(pourGrade(0.4), 'plain')
+  assert.equal(pourGrade(1), 'spill')
+  assert.equal(pourGrade(undefined), '')
+
+  wish(cat, 'tea')
+  let res = serveWish(party, 'cat-orange', 'tea', 0.7, 1000)
+  assert(res.skill && !res.slip && res.gain === 12 && res.combo === 1)
+  // Guests ask for their favourite when it is on the table.
+  dog.nextWishAt = 0
+  dog.lastWish = 'tea'
+  stepParty(party, 1100, () => 0)
+  assert.equal(dog.wish, 'treat')
+  assert.equal(dog.want, 'pumpkinPie')
+  res = serveWish(party, 'dog-shiba', 'treat', 'pumpkinPie', 2000)
+  assert(res.skill && res.fav && res.gain === 17 && res.combo === 2)
+  // The wrong treat still feeds the guest but ends the streak.
+  wish(cat, 'treat', 'applePie')
+  res = serveWish(party, 'cat-orange', 'treat', 'pumpkinPie', 3000)
+  assert(res.ok && res.slip && res.mood === 1 && res.gain === 5 && res.combo === 0)
+  wish(cat, 'tea')
+  res = serveWish(party, 'cat-orange', 'tea', 1, 4000)
+  assert(res.slip && res.gain === 5)
+  wish(cat, 'chat')
+  res = serveWish(party, 'cat-orange', 'chat', FAVORITE_TOPIC.cat, 5000)
+  assert(res.skill && res.gain === 12 && cat.favored.topic)
+  // Too long a pause starts the streak over, and so does a wish that lapses.
+  wish(cat, 'chat')
+  assert.equal(serveWish(party, 'cat-orange', 'chat', 'weather', 5000 + COMBO_MS + 1).combo, 1)
+  wish(cat, 'tea')
+  cat.wishUntil = 20000
+  stepParty(party, 20001)
+  assert.equal(party.combo, 0)
+  assert.deepEqual(party.stats, { combo: 2, pour: 1, guess: 1, topic: 1, cheer: 0 })
+})
+
+test('everyone raises their cups once, and only while the moment lasts', () => {
+  const g = setup()
+  const table = garden(g)
+  table.tea = 'daisy'
+  table.treats = ['applePie', 'carrotCake']
+  for (const id of ['cat-orange', 'dog-shiba']) g.s.journal.friends[id] = 1
+  const open = () => {
+    const party = createParty(g.s, table, ['cat-orange', 'dog-shiba'], { now: 0, hour: 10, season: '春' })
+    party.phase = 'hosting'
+    assert.equal(raiseCups(party, 10), false, 'nobody has been served yet')
+    for (const guest of party.guests) guest.mood = 1
+    assert(stepParty(party, 1000).some((e) => e.type === 'cheer'))
+    assert(!stepParty(party, 1100).some((e) => e.type === 'cheer'))
+    return party
+  }
+  const party = open()
+  const before = party.heat
+  assert.equal(raiseCups(party, 2000), true)
+  assert.equal(party.heat, before + CHEER_HEAT)
+  assert.equal(raiseCups(party, 2100), false)
+  assert.equal(raiseCups(open(), 1000 + CHEER_MS + 1), false)
+})
+
+test('a party started from afar brings the host to the table, facing it', () => {
+  const g = setup()
+  const { s } = g
+  const table = garden(g)
+  table.tea = 'daisy'
+  table.treats = ['applePie', 'carrotCake']
+  for (const id of ['cat-orange', 'dog-shiba']) s.journal.friends[id] = 1
+  const begin = () => {
+    g.openParty(table)
+    g.toggleGuest('cat-orange')
+    g.toggleGuest('dog-shiba')
+    assert(g.startParty())
+    return { ...s.player }
+  }
+  const beside = { x: table.x, z: table.z + 2 }
+  Object.assign(s.player, beside)
+  const still = begin()
+  assert.deepEqual([still.x, still.z], [beside.x, beside.z], 'a host at the table stays put')
+  g.endParty()
+  g.closePartyResult()
+  table.tea = 'daisy'
+  table.treats = ['applePie', 'carrotCake']
+  Object.assign(s.player, { x: table.x + 12, z: table.z })
+  const host = begin()
+  assert(Math.hypot(host.x - table.x - 0.5, host.z - table.z) <= 3.2)
+  assert(!g.ui.party.guests.some((x) => Math.round(x.seat.x) === host.x && Math.round(x.seat.z) === host.z))
+})
+
+test('daily tea requests stay fixed for the day and pay once each', () => {
+  const g = setup()
+  const { s, journal } = g
+  const t = s.journal.tea
+  for (let day = 20260101; day < 20260140; day++)
+    for (const id of dailyOrders(day, ['daisy', 'peach', 'carrotCake'])) assert(orderText(id), id)
+  delete t.orders
+  const list = journal.orders()
+  assert.equal(list.length, 2)
+  t.learned.push('citrus')
+  assert.deepEqual(journal.orders(), list, 'learning a recipe does not change the request')
+  t.orders = { day: s.journal.day, list: ['tea:daisy', 'pour'], done: [] }
+  const coins = s.journal.coins
+  const stats = { combo: 1, pour: 1, guess: 0, topic: 0, cheer: 0 }
+  let res = journal.finishTea(summary([], { coins: 0, stats }))
+  assert.deepEqual(res.orders.map((o) => o.id), ['tea:daisy'])
+  res = journal.finishTea(summary([], { coins: 0, stats: { ...stats, pour: 2 } }))
+  assert.deepEqual(res.orders.map((o) => o.id), ['pour'])
+  assert.deepEqual(journal.finishTea(summary([], { coins: 0, stats: { ...stats, pour: 2 } })).orders, [])
+  assert.equal(s.journal.coins, coins + 2 * ORDER_COINS)
+  assert(journal.orders().every((o) => o.done))
+})
+
+test('growing a crop teaches the tea or treat made from it', () => {
+  const g = setup()
+  const { journal, s } = g
+  assert(!journal.availableTea('strawberryCake', '春'))
+  assert.match(learnText('strawberryCake'), /收获草莓/)
+  assert.deepEqual(journal.harvested('strawberry').sort(), ['strawberry', 'strawberryCake'])
+  assert.deepEqual(journal.harvested('strawberry'), [])
+  assert(journal.availableTea('strawberryCake', '春'))
+  assert.equal(s.journal.farm.strawberry, 2)
+  assert.deepEqual(journal.harvested('tulip'), [])
 })
 
 test('near guests walk to their seat while far guests follow the tea scent in', () => {
@@ -539,22 +692,30 @@ test('serving finishes the party, writes hearts, tastes, gifts, coins, memory an
   const start = info.heat.total
   rabbit.wish = 'tea'
   rabbit.wishUntil = performance.now() + 18000
+  // The first tap tilts the pot, the second stops it at seven tenths.
   assert(g.tapGuest('rabbit-white'))
+  assert.equal(g.ui.partyPour.id, 'rabbit-white')
+  assert.equal(rabbit.mood, 0)
+  g.ui.partyPour.at = performance.now() - g.ui.partyPour.ms * 0.7
+  assert(g.tapGuest('rabbit-white'))
+  assert.equal(g.ui.partyPour, null)
   assert.equal(rabbit.mood, 2)
-  assert.equal(p.heat, start + 12)
+  assert.equal(p.heat, start + 16)
   rabbit.wish = 'treat'
   rabbit.wishUntil = performance.now() + 18000
   assert(g.tapGuest('rabbit-white'))
   assert.equal(g.ui.partyPick, 'rabbit-white')
-  assert(g.serveParty('rabbit-white', 'treat', 'carrotCake'))
+  assert.deepEqual(g.partyOptions(), ['applePie', 'carrotCake'])
+  assert(!g.partyChoose('peachTart'))
+  assert(g.partyChoose('carrotCake'))
   assert.equal(g.ui.partyPick, null)
   assert.equal(rabbit.done, true)
-  assert.equal(p.heat, start + 24)
+  assert.equal(p.heat, start + 29)
   bird.wish = 'tea'
   bird.wishUntil = performance.now() + 18000
   g.serveParty('bird-blue', 'tea')
   assert.equal(bird.mood, 2)
-  assert.equal(p.heat, start + 36)
+  assert.equal(p.heat, start + 43)
   bird.wish = 'treat'
   bird.wishUntil = performance.now() + 18000
   // E opens the treat picker for the nearest guest with an open wish.
@@ -564,7 +725,7 @@ test('serving finishes the party, writes hearts, tastes, gifts, coins, memory an
   assert(g.serveParty('bird-blue', 'treat', 'applePie'))
   assert.equal(g.ui.partyPick, null)
   assert.equal(bird.done, true)
-  assert.equal(p.heat, start + 44)
+  assert.equal(p.heat, start + 54)
 
   g.step()
   assert.equal(p.phase, 'ending')
@@ -573,9 +734,10 @@ test('serving finishes the party, writes hearts, tastes, gifts, coins, memory an
   assert.equal(p.phase, 'result')
   const result = p.result
   assert.equal(result.tier, 2)
-  assert.equal(result.coins, 20)
+  assert.equal(result.coins, 60)
+  assert.deepEqual(result.stats, { combo: 4, pour: 1, guess: 0, topic: 0, cheer: 0 })
   assert.equal(result.tierName, '热热闹闹的茶会')
-  assert.equal(result.heat, start + 44)
+  assert.equal(result.heat, start + 54)
   assert.equal(result.comfort, 6)
   assert.equal(result.newTastes.length, 3)
   assert.deepEqual(
@@ -610,7 +772,7 @@ test('serving finishes the party, writes hearts, tastes, gifts, coins, memory an
   assert.equal(j.tea.learned.includes('apple'), true)
   assert.deepEqual(j.tea.made, [])
   assert.equal(j.today.tea, 1)
-  assert.equal(j.coins, 20)
+  assert.equal(j.coins, 60)
   assert.equal(g.journal.tastesFound(), 3)
   assert.equal(g.closePartyResult(), true)
   assert.equal(g.ui.party, null)
@@ -622,7 +784,7 @@ test('serving finishes the party, writes hearts, tastes, gifts, coins, memory an
   assert.equal(task.n, 1)
   assert.equal(task.goal, 1)
   assert.equal(g.journal.claim('teaFirst'), true)
-  assert.equal(j.coins, 140)
+  assert.equal(j.coins, 180)
   assert.equal(g.journal.claim('teaFirst'), false)
   for (const id of ['teaFive', 'teaStar', 'tasteAll', 'bestFriends', 'recipeAll'])
     assert(g.journal.tasks().some((x) => x.id === id && x.icon), id)
@@ -657,7 +819,7 @@ test('ending early awards the lowest tier and clears the table', () => {
   assert(g.endParty())
   assert.equal(p.phase, 'result')
   assert.equal(p.result.tier, 1)
-  assert.equal(p.result.coins, 10)
+  assert.equal(p.result.coins, 30)
   assert.equal(p.result.tierName, '暖融融的午后')
   assert.equal(table.tea, undefined)
   assert.equal(table.treats, undefined)

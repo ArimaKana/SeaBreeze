@@ -2,6 +2,7 @@ import { chromium } from 'playwright-core'
 import { preview } from 'vite'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
+import { newsSeen } from './news.mjs'
 import { freshWorld, SAVE, put } from '../src/game/world.js'
 import { defaultLook } from '../src/game/look.js'
 
@@ -13,7 +14,7 @@ const errors = []
 try {
   await mkdir('.checks', { recursive: true })
   const page = await browser.newPage({ viewport, isMobile: mobile, hasTouch: mobile })
-  const old = { ...freshWorld(), name: '蓝莓', look: defaultLook(), sound: false }
+  const old = { ...freshWorld(), newsSeen, name: '蓝莓', look: defaultLook(), sound: false }
   delete old.island.heights
   delete old.island.waterwaysUpdated
   delete old.island.items['37,37']

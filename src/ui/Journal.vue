@@ -9,6 +9,8 @@ import {
   RECIPES,
   RECIPE_IDS,
   FAVORITES,
+  FAVORITE_TOPIC,
+  TOPICS,
   TIERS,
   learnText,
   isTeaName,
@@ -206,7 +208,7 @@ function ship(name, n) {
           </div>
         </div>
         <h3>口味笔记</h3>
-        <p class="muted">在茶会上端上合口味的茶或点心，就能记下它的喜好。</p>
+        <p class="muted">在茶会上端上合口味的茶和点心、聊对话题，就能记下它的喜好。</p>
         <div class="tastes">
           <div class="taste" v-for="a in game.animals" :key="a.id">
             <svg viewBox="0 0 80 60" role="img" :aria-label="a.name">
@@ -216,6 +218,9 @@ function ship(name, n) {
               <b>{{ a.name }}</b>
               <small :class="{ off: !j.tea.tastes?.[a.id]?.tea }">爱喝 {{ guess(a.id, 'tea') }}</small>
               <small :class="{ off: !j.tea.tastes?.[a.id]?.treat }">爱吃 {{ guess(a.id, 'treat') }}</small>
+              <small :class="{ off: !j.tea.tastes?.[a.id]?.topic }"
+                >爱聊 {{ j.tea.tastes?.[a.id]?.topic ? TOPICS[FAVORITE_TOPIC[a.kind]] : '？？？' }}</small
+              >
             </div>
           </div>
         </div>

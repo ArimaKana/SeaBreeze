@@ -13,8 +13,10 @@ import {
   Music,
   Check,
   Gift,
+  ClipboardList,
+  Hand,
 } from 'lucide-vue-next'
-import { TEAS, TREATS, RECIPES, FAVORITES } from '../game/tea.js'
+import { TEAS, TREATS, RECIPES, FAVORITES, FAVORITE_TOPIC, TOPICS, POUR, tierHeat } from '../game/tea.js'
 import { stickers } from './stickers.js'
 const { game } = defineProps({ game: Object })
 const { ui } = game
@@ -22,6 +24,7 @@ const p = computed(() => ui.party)
 const result = computed(() => (p.value?.phase === 'result' ? p.value.result : null))
 const hosting = computed(() => !!p.value && p.value.phase !== 'result')
 const marks = computed(() => ui.partyMarks || [])
+const tastes = (id) => game.s.journal.tea.tastes?.[id] || {}
 const pickGuest = computed(() => (ui.partyPick ? p.value?.guests.find((g) => g.id === ui.partyPick) : null))
 const wishIcon = { tea: Coffee, treat: Cookie, chat: MessageCircle }
 const dones = computed(() => p.value?.guests.filter((g) => g.done).length || 0)
@@ -34,11 +37,33 @@ const phaseText = computed(() => {
 const favTea = (id) => TEAS[FAVORITES[id]?.tea]?.name || ''
 const favTreat = (id) => TREATS[FAVORITES[id]?.treat]?.name || ''
 const kindLabel = (id) => (TEAS[id] ? '茶' : '点心')
+// What the guest in front of you seems to want, in the words of the recipe notes.
+const ask = computed(() => {
+  const g = pickGuest.value
+  if (!g) return ''
+  if (g.wish === 'chat') return g.name + '想聊聊天，聊什么好呢？'
+  const note = TREATS[g.want]?.note
+  return note ? g.name + '想吃「' + note + '」的点心' : g.name + '想尝尝点心'
+})
+const options = computed(() =>
+  (pickGuest.value ? game.partyOptions() : []).map((id) => {
+    const g = pickGuest.value,
+      chat = g.wish === 'chat'
+    const loved = chat
+      ? tastes(g.id).topic && FAVORITE_TOPIC[g.kind] === id
+      : tastes(g.id).treat && FAVORITES[g.id]?.treat === id
+    return { id, loved, label: chat ? TOPICS[id] : TREATS[id]?.name }
+  }),
+)
+const pourGuest = computed(() => (ui.partyPour ? p.value?.guests.find((g) => g.id === ui.partyPour.id) : null))
+const toasting = computed(() => p.value?.phase === 'hosting' && p.value.cheer && !p.value.cheer.done && ui.partyMarks && performance.now() <= p.value.cheer.until)
+// The heat bar fills up to the third star.
+const goals = computed(() => tierHeat(p.value?.guests.length || 2))
+const heatWidth = computed(() => Math.min(100, (p.value.heat / goals.value[3]) * 100) + '%')
+const popAt = (id) => marks.value.find((m) => m.id === id) || { left: 50, top: 50 }
+const digit = !window.matchMedia?.('(pointer: coarse)').matches
 function bubble(m) {
   return m.done || m.wish
-}
-function pick(id) {
-  game.serveParty(ui.partyPick, 'treat', id)
 }
 </script>
 <template>
@@ -48,7 +73,17 @@ function pick(id) {
         <div class="bar cream">
           <b class="title"><Coffee />海风茶话会</b>
           <span class="phase">{{ phaseText }}</span>
-          <span class="meta heat"><Flame />{{ p.heat }}</span>
+          <span class="meta heat" :aria-label="'热度 ' + p.heat"
+            ><Flame />{{ p.heat
+            }}<i class="gauge"
+              ><em :style="{ width: heatWidth }"></em
+              ><Star
+                v-for="n in [2, 3]"
+                :key="n"
+                :class="{ on: p.heat >= goals[n] }"
+                :style="{ left: (goals[n] / goals[3]) * 100 + '%' }" /></i
+          ></span>
+          <span class="meta combo" v-if="p.combo > 1" :key="p.combo"><Sparkles />默契 ×{{ p.combo }}</span>
           <span class="meta" v-if="p.phase !== 'gather'"><Heart />{{ dones }}/{{ p.guests.length }}</span>
           <button class="pill end" @click="game.endParty()"><X />散会</button>
         </div>
@@ -71,11 +106,31 @@ function pick(id) {
           </span>
         </button>
       </div>
-      <div class="pick-bar cream" v-if="pickGuest">
-        <b><Cookie />{{ pickGuest.name }}想尝尝点心</b>
+      <div class="pops" aria-hidden="true">
+        <b
+          v-for="x in ui.partyPops"
+          :key="x.key"
+          :class="x.kind"
+          :style="{ left: popAt(x.guest).left + '%', top: popAt(x.guest).top + '%' }"
+          >{{ x.text }}</b
+        >
+      </div>
+      <button v-if="toasting" class="toasting" @click="game.cheer()"><Sparkles />一起举杯！</button>
+      <div class="pick-bar pour cream" v-if="pourGuest" @pointerdown.stop="game.stopPour()">
+        <b><Coffee />给{{ pourGuest.name }}倒茶，七分满最好</b>
+        <div class="cup" role="img" aria-label="茶杯里的茶正在上涨">
+          <i class="zone" :style="{ left: POUR.from * 100 + '%', width: (POUR.to - POUR.from) * 100 + '%' }"></i>
+          <em :key="ui.partyPour.at" :style="{ animationDuration: ui.partyPour.ms + 'ms' }"></em>
+        </div>
+        <button class="pill primary stop" @click="(e) => !e.detail && game.stopPour()">
+          <Hand />停<kbd v-if="digit">E</kbd>
+        </button>
+      </div>
+      <div class="pick-bar cream" v-else-if="pickGuest">
+        <b><component :is="wishIcon[pickGuest.wish]" />{{ ask }}</b>
         <div class="pick-list">
-          <button v-for="id in p.treats" :key="id" class="pill" @click="pick(id)">
-            {{ TREATS[id]?.name }}
+          <button v-for="(o, i) in options" :key="o.id" class="pill" :class="{ loved: o.loved }" @click="game.partyChoose(o.id)">
+            <kbd v-if="digit">{{ i + 1 }}</kbd><Heart v-if="o.loved" />{{ o.label }}
           </button>
         </div>
         <button class="round" aria-label="取消" @click="ui.partyPick = null"><X /></button>
@@ -94,6 +149,13 @@ function pick(id) {
             </div>
             <h3>{{ result.tierName }}</h3>
             <p>热度 {{ result.heat }} · 舒适度 {{ result.comfort }}</p>
+            <ul class="feats">
+              <li>最高默契 ×{{ result.stats.combo }}</li>
+              <li>七分满 {{ result.stats.pour }} 杯</li>
+              <li>猜中点心 {{ result.stats.guess }} 次</li>
+              <li>聊得投机 {{ result.stats.topic }} 次</li>
+            </ul>
+            <p v-if="result.tier < 3" class="next">热度再高 {{ goals[result.tier + 1] - result.heat }} 就能多一颗星</p>
           </div>
           <div class="guests">
             <figure v-for="g in result.guests" :key="g.id">
@@ -107,17 +169,21 @@ function pick(id) {
                 <span class="hearts" :aria-label="g.mood + ' 颗尽兴心'">
                   <Heart v-for="n in 3" :key="n" :class="{ on: n <= g.mood }" />
                 </span>
-                <small v-if="g.favored.tea || g.favored.treat">
+                <small v-if="g.favored.tea || g.favored.treat || g.favored.topic">
                   <span v-if="g.favored.tea">爱喝 {{ favTea(g.id) }}</span>
                   <span v-if="g.favored.treat">爱吃 {{ favTreat(g.id) }}</span>
+                  <span v-if="g.favored.topic">爱聊 {{ TOPICS[FAVORITE_TOPIC[g.kind]] }}</span>
                 </small>
                 <small v-else-if="g.mood >= 3">尽兴回礼</small>
               </figcaption>
             </figure>
           </div>
-          <div class="gains" v-if="result.newTastes.length || result.hearts.length || result.newLearned.length || result.gifts.length">
+          <div class="gains" v-if="result.orders.length || result.newTastes.length || result.hearts.length || result.newLearned.length || result.gifts.length">
+            <p v-for="o in result.orders" :key="'o' + o.id" class="gain order">
+              <ClipboardList />完成今日茶单：{{ o.text }}，柚币 +{{ o.coins }}
+            </p>
             <p v-for="t in result.newTastes" :key="'t' + t.animal + t.kind" class="gain taste">
-              <Sparkles />发现 {{ t.name }} 的新口味：{{ t.kind === 'tea' ? '爱喝' : '爱吃' }} {{ t.recipeName }}
+              <Sparkles />发现 {{ t.name }} 的新口味：{{ { tea: '爱喝', treat: '爱吃', topic: '爱聊' }[t.kind] }} {{ t.recipeName }}
             </p>
             <p v-for="h in result.hearts" :key="'h' + h.id" class="gain heart">
               <Heart />{{ h.name }} 好感 +{{ h.gain
@@ -197,6 +263,39 @@ function pick(id) {
 .bar .meta.heat {
   background: #ffe8cf;
   color: #c9612a;
+}
+.bar .heat .gauge {
+  position: relative;
+  width: 6.2em;
+  height: 0.5em;
+  margin: 0 0.5em 0 0.35em;
+  border-radius: 1em;
+  background: #f6cfa8;
+}
+.bar .gauge em {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: #f58a4b;
+  transition: width 0.35s ease-out;
+}
+.bar .gauge svg {
+  position: absolute;
+  top: 50%;
+  width: 1.3em;
+  height: 1.3em;
+  transform: translate(-50%, -50%);
+  color: #d99b62;
+  fill: #fff1dc;
+}
+.bar .gauge svg.on {
+  color: #e9962a;
+  fill: #ffd25e;
+}
+.bar .meta.combo {
+  background: #d8f1d5;
+  color: #24785c;
+  animation: pop-in 0.22s ease-out;
 }
 .bar .end {
   display: flex;
@@ -292,6 +391,118 @@ function pick(id) {
   width: 1.15em;
   height: 1.15em;
 }
+.pick-list .loved {
+  color: #c24c55;
+  background: #ffe4e1;
+}
+.pick-list .pill,
+.pour .stop {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+}
+.pick-list .pill svg,
+.pour .stop svg {
+  width: 1.05em;
+  height: 1.05em;
+}
+.pick-list kbd,
+.pour kbd {
+  background: #fffdf5;
+}
+.pops b {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  padding: 0.2em 0.65em;
+  border-radius: 1em;
+  background: #fffbeaeb;
+  color: #8a6136;
+  font-size: 0.92em;
+  white-space: nowrap;
+  animation: rise 1.4s ease-out both;
+}
+.pops b.great,
+.pops b.cheer {
+  background: #ffdf7c;
+  color: #8a4a12;
+}
+.pops b.slip {
+  background: #e9e1cd;
+  color: #7c6a4a;
+}
+@keyframes rise {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -60%) scale(0.7);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -150%) scale(1.08);
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -260%);
+  }
+}
+.toasting {
+  position: absolute;
+  bottom: 30%;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  padding: 0.7em 1.5em;
+  border: 0.18em solid #fff6d8;
+  border-radius: 3em;
+  background: #f9903f;
+  color: #fffbea;
+  font-size: 1.2em;
+  pointer-events: auto;
+  translate: -50% 0;
+  box-shadow: 0 0.24em 0 #cf6c22;
+  animation: pulse 0.5s ease infinite alternate;
+}
+.toasting svg {
+  width: 1.2em;
+  height: 1.2em;
+}
+.pour .cup {
+  position: relative;
+  width: 13em;
+  height: 1.5em;
+  overflow: hidden;
+  border-radius: 0.5em 0.5em 0.9em 0.9em;
+  background: #f3e7cb;
+  box-shadow: inset 0 0 0 0.14em #e3cfa3;
+}
+.pour .zone {
+  position: absolute;
+  inset: 0 auto;
+  background: #8ed3a5;
+  box-shadow:
+    -0.12em 0 0 #3f9b73,
+    0.12em 0 0 #3f9b73;
+}
+.pour .cup em {
+  position: absolute;
+  inset: 0.2em auto 0.2em 0;
+  width: 100%;
+  border-radius: 0 0.3em 0.3em 0;
+  background: #c9772ce0;
+  transform-origin: left;
+  animation: fill linear both;
+}
+@keyframes fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+.pour .stop {
+  padding: 0.5em 1.1em;
+}
 .pick-list {
   display: flex;
   flex-wrap: wrap;
@@ -344,6 +555,27 @@ function pick(id) {
   margin: 0.3em 0 0.1em;
   font-size: 1.35em;
   color: #a25a2c;
+}
+.feats {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.35em;
+  margin: 0.55em 0 0;
+  padding: 0;
+  list-style: none;
+}
+.feats li {
+  padding: 0.25em 0.8em;
+  border-radius: 1em;
+  background: #f6efd9;
+  color: #7d5526;
+  font-size: 0.82em;
+  font-weight: 700;
+}
+.tier .next {
+  margin-top: 0.5em;
+  color: #c9612a;
 }
 .tier p {
   margin: 0;
@@ -435,6 +667,10 @@ function pick(id) {
   background: #e6f3de;
   color: #2f7f60;
 }
+.gain.order {
+  background: #dff0f4;
+  color: #2c6f86;
+}
 .gain.gift {
   background: #fff2c9;
   color: #93622c;
@@ -491,6 +727,12 @@ function pick(id) {
   }
   .bar .phase {
     display: none;
+  }
+  .bar .heat .gauge {
+    width: 4.4em;
+  }
+  .pick-list .pill {
+    padding: 0.65em 0.95em;
   }
   .pick-bar {
     bottom: 17vh;

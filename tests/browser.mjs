@@ -2,6 +2,7 @@ import { chromium } from 'playwright-core'
 import { createServer, preview } from 'vite'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
+import { closeNews } from './news.mjs'
 import pkg from '../package.json' with { type: 'json' }
 const dist = process.argv.includes('dist')
 const address = { host: '127.0.0.1', port: 5195 }
@@ -91,6 +92,7 @@ try {
   await click('捏脸')
   assert.equal(await button('双马尾').getAttribute('aria-pressed'), 'true')
   await page.getByText('出发上岛').click({ timeout: 12000 })
+  await closeNews(page)
   await button('背包').waitFor()
   assert.equal(await page.locator('canvas.world').getAttribute('aria-label'), '3D 海岛场景')
   assert(await version.isVisible())

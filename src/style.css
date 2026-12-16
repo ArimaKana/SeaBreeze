@@ -1000,14 +1000,57 @@ kbd {
 }
 .seeds {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 0.45em;
 }
 .seeds .sample {
+  position: relative;
   width: auto;
+}
+.seeds small {
+  font-size: 0.7em;
+  font-weight: 700;
+  color: #936b49;
+  line-height: 1.35;
+}
+.seed-title {
+  font-size: 1em;
+  color: #288f74;
+}
+.seeds + .seed-title {
+  margin-top: 0.9em;
+}
+.in-season {
+  position: absolute;
+  top: 0.35em;
+  right: 0.35em;
+  padding: 0.12em 0.5em;
+  border-radius: 1em;
+  background: #ff8a5c;
+  color: #fffbea;
+  font-size: 0.68em;
+  font-style: normal;
 }
 .w-display {
   width: 30em;
+}
+.window.w-news {
+  width: min(42em, 94vw);
+}
+.window.w-news .content {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.window.w-bin {
+  width: min(46em, 94vw);
+  height: min(36em, 88vh);
+}
+.window.w-bin .content {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex: 1;
 }
 .showcase .shown {
   grid-template-columns: 1fr;

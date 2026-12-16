@@ -2,6 +2,7 @@ import { chromium } from 'playwright-core'
 import { preview } from 'vite'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
+import { newsSeen } from './news.mjs'
 import { freshWorld, put, SAVE } from '../src/game/world.js'
 import { defaultLook } from '../src/game/look.js'
 import { wallMask } from '../src/game/walls.js'
@@ -14,7 +15,7 @@ const errors = []
 try {
   await mkdir('.checks', { recursive: true })
   const page = await browser.newPage({ viewport, isMobile: mobile, hasTouch: mobile })
-  const state = { ...freshWorld(), name: '蜜桃', look: defaultLook(), sound: false }
+  const state = { ...freshWorld(), newsSeen, name: '蜜桃', look: defaultLook(), sound: false }
   const { island, room } = state
   state.player = { x: 23, z: 36, angle: 0 }
   for (let z = 31; z <= 41; z++)

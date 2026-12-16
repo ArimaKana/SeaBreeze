@@ -1,3 +1,4 @@
+import { newsSeen } from './news.mjs'
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
 import { mkdir } from 'node:fs/promises'
@@ -9,7 +10,7 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true, args:
 try {
   await mkdir('.checks', { recursive: true })
   const page = await browser.newPage({ viewport: { width: 1050, height: 690 } })
-  const s = { ...freshWorld(), name: '小栗', look: defaultLook(), sound: false, zoom: 1.48 }
+  const s = { ...freshWorld(), newsSeen, name: '小栗', look: defaultLook(), sound: false, zoom: 1.48 }
   s.player.angle = Math.PI / 2
   put(s.island, 'orange', 24, 26)
   await page.addInitScript(([key, state]) => localStorage.setItem(key, JSON.stringify(state)), [SAVE, s])

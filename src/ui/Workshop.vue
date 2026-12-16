@@ -39,15 +39,20 @@ import {
   Camera,
   Frame,
   Coffee,
+  Recycle,
+  Megaphone,
 } from 'lucide-vue-next'
 import { tools, plants, rooms, houseStyles, furniture, themes, floors, names, size, showcase, accepts } from '../game/catalog.js'
 import { DAYS_PER_SEASON } from '../game/clock.js'
+import { CROPS } from '../game/farm.js'
 import { levelAt } from '../game/landform.js'
 import { entry } from '../game/world.js'
 import MapView from './Map.vue'
 import Icon from './Icon.vue'
 import Journal from './Journal.vue'
 import Party from './Party.vue'
+import Bin from './Bin.vue'
+import News from './News.vue'
 import { stickers } from './stickers.js'
 import { lookImage } from './lookImages.js'
 import { housingCosts } from '../game/journal.js'
@@ -88,8 +93,17 @@ const titles = {
   help: '游玩指南',
   display: '鱼虫陈列',
   party: '海风茶话会',
+  bin: '回收箱',
+  news: '更新公告',
 }
 const takes = { bowl: '鱼', frame: '鱼或昆虫', vivarium: '昆虫' }
+// Crops first, the ones in season at the front; flowers and trees below.
+const cropList = computed(() =>
+  Object.entries(CROPS)
+    .map(([id, crop]) => ({ id, ...crop, now: crop.season === ui.season }))
+    .sort((a, b) => Number(b.now) - Number(a.now)),
+)
+const greenery = Object.fromEntries(Object.entries(plants).filter(([id]) => !CROPS[id]))
 const expansion = computed(() => {
   void ui.revision
   return housingCosts[s.house.level]
@@ -103,6 +117,8 @@ const icon = {
   help: BookOpen,
   display: Frame,
   party: Coffee,
+  bin: Recycle,
+  news: Megaphone,
 }
 // The showcase being managed, with what is in it and what else the bag could add.
 const shown = computed(() => {
@@ -226,7 +242,9 @@ const canFull = !!document.fullscreenEnabled
         <p v-else-if="ui.tab === '移动' && !ui.lifted">选择要移动的物件</p>
         <p v-else-if="ui.tab === '植物'">
           {{ choices[ui.pick] }}
-          <span v-if="!ui.range">{{ coarse ? '点一下种一株' : '拖动可以连着种' }}</span>
+          <span v-if="!ui.range"
+            >{{ coarse ? '点一下种一株' : '拖动可以连着种' }}{{ CROPS[ui.pick] ? ' · 从幼苗长起' : '' }}</span
+          >
           <span v-else-if="!ui.plantFrom">点一格选起点</span>
           <span v-else-if="!ui.plantTo">再点一格选终点 · 点起点取消</span>
           <span v-else
@@ -344,6 +362,8 @@ const canFull = !!document.fullscreenEnabled
       <div class="content">
         <Journal v-if="ui.panel === 'journal'" :game="game" />
         <Party v-else-if="ui.panel === 'party'" :game="game" />
+        <Bin v-else-if="ui.panel === 'bin'" :game="game" />
+        <News v-else-if="ui.panel === 'news'" :game="game" />
         <template v-else-if="ui.panel === 'map'">
           <MapView :game="game" large @goto="(p) => game.travel(p)" />
           <p class="explain">
@@ -379,10 +399,26 @@ const canFull = !!document.fullscreenEnabled
             </div>
           </template>
           <template v-if="bag === '幼苗'">
-            <p class="explain">{{ ui.inside ? '请到室外种植' : '任选幼苗，在泥土或黑土上种下，浇水可以加快生长' }}</p>
+            <p class="explain">{{ ui.inside ? '请到室外种植' : '任选幼苗，在泥土或黑土上种下，浇水和施堆肥长得更好' }}</p>
+            <h3 class="seed-title">果蔬</h3>
+            <div class="seeds crops">
+              <button
+                v-for="crop in cropList"
+                class="sample"
+                :key="crop.id"
+                :aria-label="plants[crop.id]"
+                :disabled="ui.inside"
+                @click="openBag(crop.id)"
+              >
+                <i v-if="crop.now" class="in-season">应季</i>
+                <img :src="itemImage(crop.id)" alt="" /><span>{{ plants[crop.id] }}</span
+                ><small>{{ crop.grow }} 秒 · 收 {{ crop.yield }}<br />{{ crop.again ? '可反复收' : '收一次' }}</small>
+              </button>
+            </div>
+            <h3 class="seed-title">花木</h3>
             <div class="seeds">
               <button
-                v-for="(label, id) in plants"
+                v-for="(label, id) in greenery"
                 class="sample"
                 :key="id"
                 :disabled="ui.inside"
@@ -510,6 +546,7 @@ const canFull = !!document.fullscreenEnabled
               获取 B 站昵称
             </button>
             <button class="pill" @click="game.panel('help')"><BookOpen />游玩指南</button>
+            <button class="pill" @click="game.panel('news')"><Megaphone />更新公告</button>
             <button class="pill" @click="audio">
               <component :is="ui.sound ? Volume2 : VolumeX" />音效 {{ ui.sound ? '开' : '关' }}
             </button>
@@ -558,6 +595,14 @@ const canFull = !!document.fullscreenEnabled
             <p>
               在背包（I）选择幼苗，在附近泥土或黑土上种植。幼苗会一直拿在手里，可以连续种，按住动作键能边走边种。用水壶加速，空手采摘或摇树。斧子砍三次可伐倒树木，铲子能挖走树桩、植物或在泥土上挖坑。锤子能敲出矿物。挥网捉蝴蝶，水边抛竿后等提示收竿。
             </p>
+            <h3>种田与回收箱</h3>
+            <p>
+              果蔬会从幼苗长到开花再成熟，每个阶段都可以浇一次水。当季作物和种在黑土上的作物长得更快。空手对着没熟的作物能施堆肥，长得快一些，还会多收一份。熟了就空手收获，按住动作键可以边走边收、边走边浇。草莓、番茄、蓝莓和葡萄收完还会再结果。第一次收获新作物，可能会学会新的茶或点心。
+            </p>
+            <p>
+              回收箱在「建造 →
+              庭院」里，摆好后空手点击打开。把果蔬、鱼虫、材料放进去，点「开始回收」换成柚币。农产品比直接出货多两成，每天急需的那一样翻倍，每 4 件花果还会变成 1 份堆肥。
+            </p>
             <h3>小岛手账</h3>
             <p>
               按 J
@@ -574,7 +619,7 @@ const canFull = !!document.fullscreenEnabled
             <p>
               点右上角的「茶会」（或按 T）可以直接打开准备面板，也可以摆好矮茶桌或茶具桌后空手点击茶桌（或茶炉）打开。还没有茶桌时，面板里能一键去「听雨茶寮」摆放矮茶桌和座椅。煮好茶、摆上
               2–3 款点心，邀请 2–4 位至少 1
-              颗心的朋友就能开始。茶会中点击客人或气泡，按心愿端茶、递点心或陪它聊天；合口味、舒适度和午后时光都会提高热度。所有人尽兴或点「散会」后结算，能获得柚币、口味笔记、新配方、回礼和每日好感，记忆卡会收进面板里的「茶会手账」和手账的「茶会」页。
+              颗心的朋友就能开始。茶会中点击客人或气泡，按心愿招待。倒茶时再点一下停住，七分满最好；点心看客人的提示来猜；聊天选它喜欢的话题。接连招待好会攒下默契，热度加得更多，答错或让客人久等就要重新攒。每位客人都招待过后，会有一次「一起举杯」的机会。合口味、舒适度和午后时光也会提高热度。准备面板上的两张「今日茶单」每天更换，做到就有额外柚币。所有人尽兴或点「散会」后结算，能获得柚币、口味笔记、新配方、回礼和每日好感，记忆卡会收进面板里的「茶会手账」和手账的「茶会」页。
             </p>
             <p>
               钓到的鱼和捉到的昆虫可以摆进「建造 →

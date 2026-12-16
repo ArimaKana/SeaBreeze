@@ -1,6 +1,8 @@
-import { group, ball, lathe, rod, cyl, box, PI, tau, turn, shape } from './shapes.js'
+import { group, ball, lathe, rod, cyl, tau, shape } from './shapes.js'
 import { sphereGeom, tintHex } from './geometry.js'
 import { rand, isTree } from '../game/catalog.js'
+import { isCrop } from '../game/farm.js'
+import { cropModel } from './crops.js'
 import { seasonColors } from './seasons.js'
 
 const bark = '#996038',
@@ -232,47 +234,10 @@ export function stones(p) {
     shape(p, g, '#9faaa9', x, s * 0.32, z).setScale(s, s * 1.19, s * 0.96)
   }
 }
-function crops(p, id) {
-  if (id === 'pumpkin') {
-    for (let i = 0; i < 8; i++)
-      ball(
-        p,
-        '#ff9129',
-        0.177 * Math.sin((i * PI) / 4),
-        0.207,
-        0.177 * Math.cos((i * PI) / 4),
-        0.148,
-        0.204,
-        0.148,
-      )
-    cyl(p, leaf, 0, 0.424, 0, 0.062, 0.155, 0.037)
-    leafPair(p, 0, 0.456, 0, 1.5)
-  } else
-    for (const x of [-0.216, 0.028, 0.238])
-      for (const z of [-0.185, 0.16]) {
-        if (id === 'wheat') {
-          cyl(p, '#bf8b32', x, 0.249, z, 0.021, 0.5)
-          for (let i = 0; i < 5; i++)
-            ball(
-              p,
-              '#ffcd47',
-              x + (i % 2 ? -0.034 : 0.034),
-              0.407 + i * 0.062,
-              z,
-              0.057,
-              0.109,
-              0.056,
-              7,
-            ).rotation.z = (i % 2 ? 1 : -1) * 0.39
-        } else {
-          ball(p, '#ff752c', x, 0.039, z, 0.119, 0.096, 0.119)
-          leafPair(p, x, 0.188, z)
-        }
-      }
-}
 export function nature(p, o, season = '春') {
   const { id } = o
-  if (o.ready) {
+  if (isCrop(o)) cropModel(p, o)
+  else if (o.ready) {
     ball(p, o.wet ? '#684732' : '#a16b43', 0, 0.013, 0, 0.31, 0.071, 0.283)
     rod(p, leaf, [0, 0.05, 0], [0, 0.286, 0], 0.025)
     leafPair(p, 0, 0.245, 0, 1.27)
@@ -282,7 +247,6 @@ export function nature(p, o, season = '春') {
     foliage(p, id, o.refill, season)
   } else if (id === 'bush' || id === 'hydrangea') bush(p, id, seasonColors[season].bush)
   else if (petals[id]) flowers(p, id)
-  else if (['wheat', 'pumpkin', 'carrot'].includes(id)) crops(p, id)
   else if (id === 'stump') {
     cyl(p, bark, 0, 0.171, 0, 0.367, 0.342, 0.295)
     cyl(p, '#ffca7b', 0, 0.348, 0, 0.258, 0.023)

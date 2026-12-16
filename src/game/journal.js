@@ -1,6 +1,7 @@
 import { reactive } from 'vue'
 import { fauna, species, fish, seaFish, isBug, isFish, handmade, animalKinds, rand, dist } from './catalog.js'
 import { ground, itemAt } from './world.js'
+import { COMPOST, CROP_IDS, CROPS, binPrice, binQuote, wantedOn } from './farm.js'
 import {
   RECIPES,
   RECIPE_IDS,
@@ -8,9 +9,16 @@ import {
   LEARN_RULES,
   FAVORITES,
   RETURN_GIFTS,
+  FAVORITE_TOPIC,
+  TOPICS,
   anyFishCount,
   isTeaName,
   recipeName,
+  ruleMet,
+  dailyOrders,
+  orderText,
+  orderMet,
+  ORDER_COINS,
 } from './tea.js'
 
 export const FRIEND = 3
@@ -29,10 +37,19 @@ const goods = {
   南瓜: 39,
   胡萝卜: 29,
   小麦: 27,
+  草莓: 18,
+  蓝莓: 14,
+  番茄: 19,
+  玉米: 28,
+  西瓜: 88,
+  葡萄: 26,
+  堆肥: 5,
   星砂: 58,
   琥珀: 84,
   珍珠: 108,
 }
+// Tea and treats are kept for parties; compost belongs on the field.
+export const recyclable = (name) => name !== COMPOST && !isTeaName(name)
 export const price = (name) => fauna[name]?.price ?? goods[name] ?? (name.endsWith('幼苗') ? 2 : 7)
 // A fresh length for a catch or a specimen. Perfect timing adds a little.
 export const rollSize = (name, perfect = false) =>
@@ -72,6 +89,7 @@ const goals = [
   ['plant', '园艺日记', '从背包选择幼苗种下', 3, 48, 'can'],
   ['pet', '小动物在哪里', '找到小动物，摸摸它或喂它吃东西', 2, 45, 'hand'],
   ['tea', '海风茶话会', '摆好茶席，邀请朋友举办一次茶话会', 1, 60, 'tea'],
+  ['harvest', '菜园丰收', '收获自己种下的作物', 6, 60, 'crop'],
 ]
 // A fixed starter goal and two rotating goals every local calendar day.
 function dailyGoals(stamp) {
@@ -81,6 +99,9 @@ function dailyGoals(stamp) {
 }
 const milestones = [
   ['fruit', '第一口果香', '空手摇一棵果树', 1, 30, 'hand'],
+  ['harvest', '第一篮收成', '收获自己种下的作物', 5, 60, 'crop'],
+  ['cropAll', '小岛菜园', '收获过全部 ' + CROP_IDS.length + ' 种作物', CROP_IDS.length, 260, 'crop'],
+  ['recycle', '回收小帮手', '用回收箱回收物品', 30, 120, 'recycle'],
   ['species', '自然观察家', '发现不同的鱼和昆虫', 5, 100, 'journal'],
   ['craft', '岛屿工匠', '在手作页学会两份配方', 2, 130, 'build'],
   ['perfect', '眼疾手快', '在咬钩后 0.8 秒内收竿', 3, 150, 'rod'],
@@ -91,7 +112,7 @@ const milestones = [
   ['teaStar', '难忘的下午茶', '获得一次三星茶会评价', 1, 180, 'tea'],
   ['tasteAll', '口味达人', '发现全部小动物的口味', Object.keys(FAVORITES).length * 2, 300, 'journal'],
   ['bestFriends', '知己', '和三只小动物成为知己', 3, 200, 'hand'],
-  ['recipeAll', '茶谱全收录', '制作过全部 15 种茶点', RECIPE_IDS.length, 360, 'journal'],
+  ['recipeAll', '茶谱全收录', '制作过全部 ' + RECIPE_IDS.length + ' 种茶点', RECIPE_IDS.length, 360, 'journal'],
 ]
 function openSoil(s, { x, z }) {
   const h = s.house
@@ -143,6 +164,7 @@ export function createJournal(s, commit) {
   }
   const j = (s.journal = reactive(s.journal))
   j.friends ||= {}
+  if (!j.farm || typeof j.farm !== 'object') j.farm = {}
   j.tea ||= {}
   const t = j.tea
   if (!Number.isFinite(t.parties)) t.parties = 0
@@ -188,6 +210,45 @@ export function createJournal(s, commit) {
     j.friends[id] = after
     return { hearts: after, became: before < FRIEND && after >= FRIEND }
   }
+  // Picking a crop counts towards the farm goals once per plant, however many
+  // pieces it gave.
+  function harvested(id) {
+    if (!CROPS[id]) return []
+    j.farm[id] = (j.farm[id] || 0) + 1
+    record('harvest')
+    return learn()
+  }
+  // Teach every recipe whose condition now holds; returns the new ones.
+  function learn() {
+    const fresh = []
+    const state = { parties: t.parties, tastes: tastesFound(), farm: j.farm }
+    for (const rule of LEARN_RULES) {
+      if (!ruleMet(rule, state)) continue
+      for (const id of rule.ids)
+        if (!t.learned.includes(id)) {
+          t.learned.push(id)
+          fresh.push(id)
+        }
+    }
+    return fresh
+  }
+  // Today's two requests, fixed for the day once they have been looked at.
+  function orders() {
+    if (t.orders?.day !== j.day) t.orders = { day: j.day, list: dailyOrders(j.day, t.learned), done: [] }
+    return t.orders.list.map((id) => ({ id, text: orderText(id), coins: ORDER_COINS, done: t.orders.done.includes(id) }))
+  }
+  const wanted = () => wantedOn(j.day)
+  const binValue = (name) => binPrice(name, price, wanted())
+  const quote = (bin) => binQuote(bin, price, wanted())
+  function recycle(bin) {
+    const deal = quote(bin)
+    if (!deal.count) return null
+    j.coins += deal.coins
+    if (deal.compost) s.bag[COMPOST] = (s.bag[COMPOST] || 0) + deal.compost
+    record('recycle', deal.count)
+    commit()
+    return deal
+  }
   const tastesFound = () =>
     Object.values(t.tastes).reduce((n, entry) => n + (entry?.tea ? 1 : 0) + (entry?.treat ? 1 : 0), 0)
   function tasks() {
@@ -195,6 +256,7 @@ export function createJournal(s, commit) {
       species: Object.keys(j.book).length,
       speciesAll: Object.keys(j.book).length,
       craft: j.known.length,
+      cropAll: CROP_IDS.filter((id) => j.farm[id]).length,
       friends: Object.values(j.friends).filter((hearts) => hearts >= FRIEND).length,
       teaFirst: t.parties,
       teaFive: t.parties,
@@ -321,6 +383,10 @@ export function createJournal(s, commit) {
         t.tastes[g.id][kind] = true
         discovered.push({ animal: g.id, name: g.name, kind, recipe: rid, recipeName: recipeName(rid) })
       }
+      if (g.favored?.topic && !t.tastes[g.id].topic) {
+        t.tastes[g.id].topic = true
+        discovered.push({ animal: g.id, name: g.name, kind: 'topic', recipe: FAVORITE_TOPIC[g.kind], recipeName: TOPICS[FAVORITE_TOPIC[g.kind]] })
+      }
       if (g.mood >= 2) {
         const before = j.friends[g.id] || 0
         if (before < BEST && t.heartDay[g.id] !== stamp) {
@@ -343,6 +409,11 @@ export function createJournal(s, commit) {
       else gifts.push({ name, n: 1 })
     }
     j.coins += summary.coins || 0
+    const filled = orders().filter((o) => !o.done && orderMet(o.id, summary))
+    for (const o of filled) {
+      t.orders.done.push(o.id)
+      j.coins += o.coins
+    }
     t.parties++
     record('tea')
     const memory = {
@@ -357,17 +428,16 @@ export function createJournal(s, commit) {
     }
     t.memories.push(memory)
     if (t.memories.length > 30) t.memories.splice(0, t.memories.length - 30)
-    const newLearned = []
-    for (const rule of LEARN_RULES) {
-      if (rule.parties != null && t.parties < rule.parties) continue
-      if (rule.tastes != null && tastesFound() < rule.tastes) continue
-      for (const id of rule.ids)
-        if (!t.learned.includes(id)) {
-          t.learned.push(id)
-          newLearned.push(id)
-        }
+    const newLearned = learn()
+    const result = {
+      memory,
+      hearts,
+      gifts,
+      newLearned,
+      newTastes: discovered,
+      orders: filled,
+      coins: summary.coins || 0,
     }
-    const result = { memory, hearts, gifts, newLearned, newTastes: discovered, coins: summary.coins || 0 }
     commit()
     return result
   }
@@ -394,6 +464,12 @@ export function createJournal(s, commit) {
     record,
     discover,
     befriend,
+    harvested,
+    orders,
+    wanted,
+    binValue,
+    quote,
+    recycle,
     tasks,
     claim,
     sell,
