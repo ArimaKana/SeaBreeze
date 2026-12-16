@@ -8,7 +8,7 @@ import { NEWS, unread } from '../src/game/news.js'
 import { stickers } from '../src/ui/stickers.js'
 
 const read = (name) => JSON.parse(readFileSync(new URL('../' + name, import.meta.url), 'utf8'))
-const { version } = read('package.json')
+const { version } = NEWS[0]
 function account() {
   let saved
   const storage = { setItem: (_, text) => (saved = text), getItem: () => saved }
@@ -21,9 +21,11 @@ function account() {
   return { start }
 }
 
-test('the current version has an announcement with a picture for every item', () => {
-  assert.equal(NEWS[0].version, version)
-  assert.equal(read('package-lock.json').version, version)
+test('the latest announcement is no newer than the game, with a picture for every item', () => {
+  const game = read('package.json').version
+  assert.equal(read('package-lock.json').version, game)
+  // A small release may leave the announcement as it was.
+  assert(version.localeCompare(game, 'en', { numeric: true }) <= 0)
   assert.equal(new Set(NEWS.map((n) => n.version)).size, NEWS.length)
   for (const { items } of NEWS)
     for (const { art, title, text } of items) {

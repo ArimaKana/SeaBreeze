@@ -15,7 +15,7 @@ import {
   Leaf,
   Snowflake,
 } from 'lucide-vue-next'
-import { version } from '../../package.json'
+import { NEWS } from '../game/news.js'
 import { tools, plants } from '../game/catalog.js'
 import { createIsland } from '../scene/island.js'
 import Icon from './Icon.vue'
@@ -54,7 +54,7 @@ onMounted(async () => {
     loaded.value = true
     emit('ready')
     // Without the account's save there is no telling what it has already read.
-    if (!user.detached) game.announce(version)
+    if (!user.detached) game.announce(NEWS[0].version)
     window.addEventListener('keydown', game.keydown)
     window.addEventListener('keyup', keyup)
     window.addEventListener('pagehide', blur)

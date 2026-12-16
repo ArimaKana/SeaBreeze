@@ -419,7 +419,7 @@ export function createGame(s, storage) {
     ui.toast = ''
     if (name) sound()
   }
-  // The announcement opens by itself once per version. It is noted in the save
+  // The announcement opens by itself once per entry. It is noted in the save
   // the moment it shows, so it follows the account and never comes back.
   function announce(version) {
     if (ui.panel || ui.party || ui.mode !== 'walk' || !unread(s, version)) return false

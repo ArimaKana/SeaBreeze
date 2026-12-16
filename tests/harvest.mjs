@@ -7,6 +7,7 @@ import { freshWorld, put, SAVE } from '../src/game/world.js'
 import { defaultLook } from '../src/game/look.js'
 import { createJournal } from '../src/game/journal.js'
 import { CROP_IDS, sprout } from '../src/game/farm.js'
+import { NEWS } from '../src/game/news.js'
 import { TREATS, TOPICS, TEA_IDS, TREAT_IDS } from '../src/game/tea.js'
 
 // The release notes, a season on the farm, the recycling bin and a whole tea
@@ -67,11 +68,11 @@ try {
   const read = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), SAVE)
   const dialog = (name) => page.getByRole('dialog', { name })
 
-  // ── Release notes: once per version, then only from the settings ──
+  // ── Release notes: once per announcement, then only from the settings ──
   await page.goto(server.resolvedUrls.local[0])
   await enter(page)
   await dialog('更新公告').waitFor()
-  assert.deepEqual((await read()).newsSeen, [await page.locator('.game-version').textContent()])
+  assert.deepEqual((await read()).newsSeen, [NEWS[0].version])
   await shot('news')
   await page.reload()
   await enter(page)

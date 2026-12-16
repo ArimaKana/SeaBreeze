@@ -1,6 +1,6 @@
-// What each release brought, newest first. Every version needs an entry: the
-// announcement opens once per version, and each island remembers in its own
-// save which ones it has shown. `art` is an object id or a journal sticker.
+// What each release brought, newest first. A small release may go without an
+// entry: the latest one opens once, and each island remembers in its own save
+// which ones it has shown. `art` is an object id or a journal sticker.
 export const NEWS = [
   {
     version: '0.3.1',
