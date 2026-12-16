@@ -352,6 +352,10 @@ test('petting and feeding build friendship, and a new friend sends a gift', () =
   assert.equal(s.journal.friends[cat.id], 2)
 })
 
+// Let the game run until the player has greeted an animal or given up.
+function visit(g, id) {
+  for (let i = 0; i < 1200 && !g.s.journal.friends[id] && g.ui.gentle; i++) g.step()
+}
 test('tapping an animal walks over on tiptoe and greets it on arrival', () => {
   const g = play()
   const s = g.s
@@ -359,10 +363,77 @@ test('tapping an animal walks over on tiptoe and greets it on arrival', () => {
   g.click(cat, 'animal')
   assert.equal(g.ui.gentle, true)
   assert.deepEqual(g.ui.go, { x: round(cat.x), z: round(cat.z) })
-  g.step(200)
+  visit(g, cat.id)
   assert.equal(g.ui.go, null)
-  assert(s.journal.friends[cat.id] >= 1)
-  assert.equal(s.journal.total.pet >= 1, true)
+  assert.equal(g.ui.gentle, false)
+  assert.equal(s.journal.friends[cat.id], 1)
+  assert.equal(s.journal.total.pet, 1)
+})
+
+// Open meadow with everyone but the named animals out of the way.
+function meadow(...kinds) {
+  const g = play()
+  const s = g.s
+  clear(s, 8, 8, 24, 24)
+  Object.assign(s.player, { x: 10, z: 16 })
+  const cast = kinds.map((kind) => g.animals.find((a) => a.kind === kind))
+  g.animals.splice(0, Infinity, ...cast)
+  for (const a of cast) Object.assign(a, { goal: null, wait: 60, rest: 60, follow: 0 })
+  return { g, s, cast }
+}
+test('a tapped animal that strolls off is followed to where it goes', () => {
+  const { g, s, cast } = meadow('sheep')
+  const [sheep] = cast
+  Object.assign(sheep, { x: 21, z: 12, home: { x: 21, z: 12 }, goal: { x: 21, z: 21 }, wait: 0 })
+  g.click(sheep, 'animal')
+  assert.deepEqual(g.ui.go, { x: 21, z: 12 })
+  g.step(55)
+  // The flag on the ground moves along with it.
+  assert(g.ui.go && g.ui.go.z > 12, JSON.stringify(g.ui.go))
+  visit(g, sheep.id)
+  assert.equal(s.journal.friends[sheep.id], 1)
+  assert(sheep.z > 14)
+  assert(dist(sheep, s.player) < 2.6)
+})
+
+test('the tapped animal is greeted even when another one stands closer', () => {
+  const { g, s, cast } = meadow('deer', 'rabbit')
+  const [deer, rabbit] = cast
+  Object.assign(deer, { x: 17, z: 16 })
+  Object.assign(rabbit, { x: 15, z: 17 })
+  g.click(deer, 'animal')
+  visit(g, deer.id)
+  assert.equal(s.journal.friends[deer.id], 1)
+  assert.equal(s.journal.friends[rabbit.id], undefined)
+})
+
+test('tapping a second animal right after a greeting waits for the hand and then greets it', () => {
+  const { g, s, cast } = meadow('cat', 'dog')
+  const [cat, dog] = cast
+  Object.assign(cat, { x: 11, z: 16 })
+  Object.assign(dog, { x: 10, z: 17 })
+  g.click(cat, 'animal')
+  visit(g, cat.id)
+  assert.equal(s.journal.friends[cat.id], 1)
+  g.click(dog, 'animal')
+  assert.equal(s.journal.friends[dog.id], undefined)
+  visit(g, dog.id)
+  assert.equal(s.journal.friends[dog.id], 1)
+})
+
+test('moving by hand calls off a visit', () => {
+  const { g, s, cast } = meadow('alpaca')
+  const [alpaca] = cast
+  Object.assign(alpaca, { x: 18, z: 16 })
+  g.click(alpaca, 'animal')
+  g.step(4)
+  g.keys.add('KeyA')
+  g.step(2)
+  g.keys.delete('KeyA')
+  assert.equal(g.ui.gentle, false)
+  assert.equal(g.ui.go, null)
+  g.step(200)
+  assert.equal(s.journal.friends[alpaca.id], undefined)
 })
 
 // Every tile an animal's body reaches into, by the same circle the game uses.

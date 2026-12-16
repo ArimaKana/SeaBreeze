@@ -231,6 +231,7 @@ export function createGame(s, storage) {
     animals = spawnAnimals(s)
   let route = [],
     arrival = null,
+    visit = null,
     walking = false,
     dirty = false,
     elapsed = 0,
@@ -282,6 +283,7 @@ export function createGame(s, storage) {
   function clearRoute() {
     route = []
     arrival = null
+    visit = null
     ui.go = null
     ui.gentle = false
   }
@@ -1072,25 +1074,48 @@ export function createGame(s, storage) {
     else note('靠近植物采摘，或从背包选择幼苗')
   }
   // Walk up to an animal. With empty hands the player tiptoes, so shy
-  // animals stay put, and greets whatever is closest on arrival.
+  // animals stay put, and greets this one on arrival, not whichever is closest.
+  const BESIDE = 1.42
   function approach(animal) {
     const interact = ui.tool === 'hand' && !ui.seed
-    const path = goNear(s, cell(animal), interact ? 1.42 : walkable(s, round(animal.x), round(animal.z)) ? 0 : 1)
+    const at = cell(animal)
+    const path = goNear(s, at, interact ? BESIDE : walkable(s, at.x, at.z) ? 0 : 1)
     if (!path) {
       note('这里暂时走不过去')
       return
     }
     clearRoute()
     route = path
-    if (interact) {
-      ui.gentle = true
-      arrival = () => action({ kind: 'animal', animal: nearestAnimal(animals, s.player, 2.6) })
+    ui.go = route.length ? at : null
+    if (!interact) return
+    ui.gentle = true
+    visit = { animal, at }
+    meet()
+  }
+  // Animals stroll on while the player is on the way. Greet the one being
+  // visited as soon as it is in reach, and turn after it when it has left the
+  // place the route leads to.
+  function meet() {
+    const { animal } = visit,
+      a = areaOf(s),
+      p = s.player,
+      gap = dist(animal, p)
+    const level = Math.abs(levelAt(a, animal.x, animal.z) - levelAt(a, p.x, p.z)) <= 1
+    if (level && gap <= (route.length ? BESIDE : 2.6)) {
+      // The hand may still be busy with the last greeting.
+      if (!wait) action({ kind: 'animal', animal })
+      return
     }
-    ui.go = cell(animal)
-    if (!route.length) {
-      ui.go = null
-      arrival?.()
-      arrival = null
+    const at = cell(animal)
+    if (route.length && (dist(route.at(-1), at) <= BESIDE || dist(visit.at, at) < 0.1)) return
+    visit.at = at
+    const path = goNear(s, at, BESIDE)
+    if (path?.length) {
+      route = path
+      ui.go = at
+    } else if (!route.length) {
+      clearRoute()
+      note('这里暂时走不过去')
     }
   }
   function click(p, kind) {
@@ -2015,7 +2040,8 @@ export function createGame(s, storage) {
     const chase = ui.chase && !s.inside
     const manual = input > 0.06
     if (manual) clearRoute()
-    else if (route.length) {
+    else if (visit && !ui.air) meet()
+    if (route.length) {
       if (!walkable(s, route[0].x, route[0].z)) {
         const replacement = goNear(s, route.at(-1))
         if (!replacement?.length) clearRoute()
@@ -2137,6 +2163,7 @@ export function createGame(s, storage) {
         const fn = arrival
         arrival = null
         fn?.()
+        if (visit) meet()
       }
     }
     if (ui.pos.x !== round(p.x) || ui.pos.z !== round(p.z)) ui.pos = cell(p)
