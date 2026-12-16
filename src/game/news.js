@@ -3,7 +3,7 @@
 // save which ones it has shown. `art` is an object id or a journal sticker.
 export const NEWS = [
   {
-    version: '0.2.0',
+    version: '0.3.1',
     date: '2026-12-16',
     title: '丰收时节，来喝杯茶吧',
     items: [
