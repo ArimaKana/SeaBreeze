@@ -160,3 +160,7 @@ node tests/fauna.mjs
 引擎依赖按需从 `@galacean/engine-core`、`@galacean/engine-math`、`@galacean/engine-rhi-webgl` 引入，不要改回 `@galacean/engine` 主包：主包会带上未使用的 `@galacean/engine-loader`，其中的 KTX2/Basis 转码器默认请求 `mdn.alipayobjects.com`，会触发 B 站 Toy 审核的「外部服务访问」权限要求。
 
 `node tests/fauna.mjs [种类] [quarter|side|front|high]` 把每只小动物一个步幅内的姿态渲染成对照图（`node tests/fauna.mjs rabbit side` 只看兔子的侧面），用于调整步态。
+
+## 许可
+
+项目源代码、测试与构建配置采用 [MIT License](./LICENSE-MIT)。项目原创的游戏内美术、界面图形、文本与文档素材采用 [CC0 1.0 Universal](./LICENSE-CC0)，在法律允许的范围内放弃版权，可自由使用。第三方依赖遵循各自许可证；改编自 `moyao` 项目的部分及其他另行注明的内容除外，仍以原权利人的许可为准。
