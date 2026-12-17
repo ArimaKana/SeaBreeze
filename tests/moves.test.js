@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ANKLE, HEEL, MODEL_SCALE, TOE, footOf, hipOf, spring, strideOf } from '../src/scene/gait.js'
+import { ANKLE, HEEL, MODEL_SCALE, TOE, footOf, hipOf, spring, strideOf, strokeOf } from '../src/scene/gait.js'
 import { acts, delight, habits, limbOf, paceOf, pawOf, reach, rest, seats, walkPose } from '../src/scene/moves.js'
 import { animalKinds } from '../src/game/catalog.js'
 import { spawnAnimals, stepAnimals } from '../src/game/wildlife.js'
@@ -85,6 +85,26 @@ test('slow walking keeps its stride, while running kicks the foot up behind', ()
   assert(b.y > a.y + 0.05, 'the running foot lifts higher')
   assert(b.pitch > a.pitch + 0.3, 'the running toe points down further')
   assert(b.back < a.back - 0.05, 'the running foot trails further behind')
+})
+
+test('farming on the move leaves the body to the stride', () => {
+  let bent = 0
+  for (let i = 0; i <= 100; i++) {
+    const t = i / 100
+    for (const id of ['hand', 'can']) {
+      const { prep, hit, after } = strokeOf(id, t, 0, 1)
+      assert.deepEqual([prep, hit, after], [0, 0, 0], id + ' bends the runner')
+    }
+    // A can stays tipped however often the watering starts anew.
+    assert.equal(strokeOf('can', t, 0, 1).tip, 1)
+    assert.equal(strokeOf('hand', t, 0, 1).tip, 0)
+    // Standing still, and with every other tool, nothing changes.
+    const still = strokeOf('hand', t, 1, 1)
+    assert.equal(still.tip, still.hit)
+    bent = Math.max(bent, still.hit)
+    for (const id of ['net', 'axe', 'shovel']) assert.deepEqual(strokeOf(id, t, 0, 1), strokeOf(id, t, 1, 0))
+  }
+  assert(bent > 0.95, 'sowing while standing still reaches for the ground')
 })
 
 test('springs settle and survive a long frame', () => {

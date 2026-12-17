@@ -89,6 +89,19 @@ export function hipOf({ support, run, step }, phase) {
   const beat = Math.cos(2 * phase - TAU * support)
   return step * (lerp(-0.012, -0.048, Math.sqrt(run)) + lerp(0.013, -0.047, run) * beat)
 }
+// One use of a tool, `t` running from 0 to 1. `hit` moves the body and `tip`
+// the arm with whatever it holds. Crops are sown, picked and watered on the
+// move, a cell several times a second. Bending down for each would make the
+// player limp, so `calm` falls to 0 and the stride is left alone, with a can
+// held out and pouring for as long as `pour` says.
+export function strokeOf(id, t, calm, pour) {
+  const whole = id === 'hand' || id === 'can' ? calm : 1
+  const prep = smooth(0, 0.26, t) * (1 - smooth(0.26, 0.49, t)) * whole
+  const full = smooth(0.26, 0.53, t) * (1 - smooth(id === 'can' ? 0.81 : 0.6, 1, t))
+  const after = smooth(0.54, 0.72, t) * (1 - smooth(0.72, 1, t)) * whole
+  const hit = full * whole
+  return { prep, hit, after, tip: id === 'can' ? lerp(pour, full, whole) : hit }
+}
 // A damped spring that stays stable however long a frame takes.
 export function spring(state, target, speed, damping, dt) {
   const h = dt * speed * speed,

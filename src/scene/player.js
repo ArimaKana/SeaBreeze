@@ -6,7 +6,7 @@ import { rig, shirtMesh } from './shirt.js'
 import { outfits } from '../game/outfits.js'
 import { makeFace } from './face.js'
 import { DEG, clamp, lerp, smooth, computeVertexNormals, createModelMesh, paintGeom } from './geometry.js'
-import { MODEL_SCALE, ANKLE, footOf, hipOf, spring, strideOf } from './gait.js'
+import { MODEL_SCALE, ANKLE, footOf, hipOf, spring, strideOf, strokeOf } from './gait.js'
 
 const cream = '#fff5d9',
   leather = '#d67a3f',
@@ -248,7 +248,9 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
     speed = 0,
     yaw = portrait ? initialAngle : -0.13,
     bank = 0,
-    toolWeight = 0
+    toolWeight = 0,
+    calm = 1,
+    pour = 0
   const lean = { x: 0, v: 0 }
   function update(player, time, dt, ui, groundItem, elevation = 0, groundY = elevation) {
     const approach = (a, b, k) => lerp(a, b, 1 - Math.exp(-k * dt))
@@ -291,10 +293,12 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
       toolWeight = 0
     }
     toolWeight = approach(toolWeight, held ? 1 : 0, 16)
-    const t = 1 - (ui.swing || 0)
-    const prep = smooth(0, 0.26, t) * (1 - smooth(0.26, 0.49, t))
-    const hit = smooth(0.26, 0.53, t) * (1 - smooth(id === 'can' ? 0.81 : 0.6, 1, t))
-    const after = smooth(0.54, 0.72, t) * (1 - smooth(0.72, 1, t))
+    // Whoever arrives somewhere to do something has just stopped, so a gesture
+    // may still begin. One given up on the way does not come back at the end.
+    const swing = ui.swing || 0
+    calm = approach(calm, ui.moving ? 0 : !swing || swing > 0.65 ? 1 : calm, 22)
+    pour = approach(pour, swing ? 1 : 0, 14)
+    const { prep, hit, after, tip } = strokeOf(id, 1 - swing, calm, pour)
     const [lift, reach, twist, toolPitch, bend] = gestures[id]
     const hipY =
       2 * legLength + ANKLE - 0.006 + hipOf(stride, phase) * grounded + tuck * 0.018 - 0.038 * hit - 0.021 * prep - landing * 0.077
@@ -398,7 +402,7 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
         run * 10 * free -
         pump * lerp(25, 47, run) -
         carrying * (ui.fishing ? 61 : 37) -
-        emphasis * (lift * prep + reach * hit) +
+        emphasis * (lift * prep + reach * tip) +
         5 * after
       const swingX = shoulder - 9 * pose - wave * 49 - (18 + 20 * s) * tuck
       const swingY = -s * run * free * (7 + 7 * late)
@@ -419,7 +423,7 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
       const armRun = sprint * (lead ? 1 - carrying : 1)
       const wingX =
         (0.5 + 0.05 * bob + 0.06 * s * sideSway) * DEG -
-        emphasis * (lift * prep + reach * hit) +
+        emphasis * (lift * prep + reach * tip) +
         5 * after -
         9 * pose -
         wave * 49 -
@@ -435,9 +439,9 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
     grip.transform.worldPosition = limbs[0].hand.transform.worldPosition
     const rest = id === 'can' ? 0 : ui.fishing ? 46 : 14
     grip.transform.setRotation(
-      rest * (1 - hit) + toolPitch * hit - 35 * prep + 8 * after,
+      rest * (1 - tip) + toolPitch * tip - 35 * prep + 8 * after,
       yawTwist * 0.54,
-      id === 'can' ? 0 : ui.fishing ? 5 : 26 - hit * 21 + prep * 16,
+      id === 'can' ? 0 : ui.fishing ? 5 : 26 - tip * 21 + prep * 16,
     )
     const distance = Math.max(0, elevation - groundY)
     const softness = 1 / (1 + distance * 0.48)
