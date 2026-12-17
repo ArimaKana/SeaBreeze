@@ -63,6 +63,30 @@ test('the legs of the player reach every step, and only running leaves the groun
   assert(Math.abs(strideOf(5.6).travel * MODEL_SCALE - 5.6 * strideOf(5.6).period * strideOf(5.6).support) < 1e-9)
 })
 
+test('slow walking keeps its stride, while running kicks the foot up behind', () => {
+  const slow = strideOf(2.75),
+    run = strideOf(5.6)
+  assert.equal(slow.sprint, 0)
+  assert.equal(run.sprint, 1)
+  const swing = (g) => {
+    let y = 0,
+      pitch = 0,
+      back = 0
+    for (let i = 0; i <= 200; i++) {
+      const f = footOf(g, g.support + (1 - g.support) * (i / 200))
+      y = Math.max(y, f.y)
+      pitch = Math.max(pitch, f.pitch)
+      back = Math.min(back, f.z)
+    }
+    return { y, pitch, back }
+  }
+  const a = swing(slow),
+    b = swing(run)
+  assert(b.y > a.y + 0.05, 'the running foot lifts higher')
+  assert(b.pitch > a.pitch + 0.3, 'the running toe points down further')
+  assert(b.back < a.back - 0.05, 'the running foot trails further behind')
+})
+
 test('springs settle and survive a long frame', () => {
   for (const dt of [1 / 240, 1 / 60, 0.07, 0.5]) {
     const s = { x: 0, v: 0 }

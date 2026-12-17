@@ -23,11 +23,14 @@ export function strideOf(v) {
   const period = 0.28 + 0.8 / (1 + 0.9 * v)
   const wish = 0.68 * (1 - Math.exp(-v / 0.6))
   const support = pace > 1e-4 ? clamp(wish / (pace * period), 0.18, 0.66) : 0.66
+  const run = smooth(0.5, 0.27, support)
   return {
     period,
     support,
     travel: pace * period * support,
-    run: smooth(0.5, 0.27, support),
+    run,
+    // 0 through a slow walk, 1 once the player is properly running.
+    sprint: smooth(0.58, 0.9, run),
     // Standing still the feet rest side by side, whatever the phase.
     step: smooth(0, 0.7, v),
     pace,
@@ -52,7 +55,7 @@ function planted({ travel, run, step }, w) {
 // The sole rolls from heel to toe over a spot that stays put on the ground,
 // then the foot swings forward to the next one.
 export function footOf(stride, u) {
-  const { support, run, step, pace, period } = stride
+  const { support, run, sprint = 0, step, pace, period } = stride
   if (u < support) return { ...planted(stride, u / support), air: 0 }
   const from = planted(stride, 1),
     to = planted(stride, 0),
@@ -60,16 +63,23 @@ export function footOf(stride, u) {
   // It leaves and arrives with the ground, so it trails behind for a moment
   // and is already on its way back when it lands.
   const drift = Math.min(pace * period * (1 - support), lerp(0.5, 0.95, run))
+  // Running, the foot follows through behind the body before coming forward.
+  const back = 0.065 * sprint * Math.sin(Math.PI * Math.min(1, r * 1.8))
   const z =
     from.z * (2 * r ** 3 - 3 * r * r + 1) +
     to.z * (3 * r * r - 2 * r ** 3) -
-    drift * (r ** 3 - 2 * r * r + r + 0.35 * (r ** 3 - r * r))
-  const lift = step * lerp(0.055, 0.17, run) * Math.sin(Math.PI * r ** 0.82)
-  const curl = step * lerp(4, 24, run) * Math.sin(Math.PI * Math.min(1, r / 0.7)) ** 2
+    drift * (r ** 3 - 2 * r * r + r + 0.35 * (r ** 3 - r * r)) -
+    back
+  const lift = step * (lerp(0.055, 0.17, run) + 0.035 * sprint) * Math.sin(Math.PI * r ** 0.82)
+  const curl = step * (lerp(4, 24, run) + 19 * sprint) * Math.sin(Math.PI * Math.min(1, r / 0.7)) ** 2
+  const pitch = lerp(from.pitch, to.pitch, smooth(0.05, 0.86, r)) + curl / DEG
+  // A curled toe may point down further than the ankle has risen: keep the
+  // sole above the ground while it is in the air.
+  const sole = pitch < 0 ? ANKLE * Math.cos(pitch) + HEEL * Math.sin(pitch) : ANKLE * Math.cos(pitch) + TOE * Math.sin(pitch)
   return {
     z,
-    y: lerp(from.y, to.y, smooth(0.1, 1, r)) + lift,
-    pitch: lerp(from.pitch, to.pitch, smooth(0.05, 0.86, r)) + curl / DEG,
+    y: Math.max(lerp(from.y, to.y, smooth(0.1, 1, r)) + lift, sole),
+    pitch,
     air: Math.sin(Math.PI * r),
   }
 }

@@ -264,6 +264,7 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
     const stride = strideOf(speed)
     const walk = stride.step * grounded,
       run = stride.run * grounded,
+      sprint = stride.sprint * grounded,
       dash = smooth(5.8, 7, speed) * grounded
     bank = approach(bank, clamp(turnAngle, -1, 1) * walk, 9)
     const previous = phase
@@ -277,9 +278,12 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
       sway = walk * Math.cos(phase - Math.PI * stride.support),
       fall = -Math.sin(beat - 0.5),
       breath = Math.sin(time * 2.67)
+    // Running leans into the wind and lets both arms trail out like wings.
+    const bob = Math.cos(2 * phase - 2.6),
+      sideSway = Math.sin(phase - 0.7)
     // Leaning into a start and rocking back at a stop.
     const surge = dt > 0 ? clamp((speed - before) / dt, -40, 40) : 0
-    const pitch = spring(lean, 2 * walk + 9.5 * run + 4 * dash + surge * 0.12, 15, 0.5, dt)
+    const pitch = spring(lean, 2 * walk + 9.5 * run + 5.1 * sprint + 4 * dash * (1 - sprint) + surge * 0.12, 15, 0.5, dt)
     if (id !== ui.tool) {
       held?.destroy()
       id = ui.tool
@@ -300,9 +304,10 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
     root.transform.setRotation(0, yaw * DEG, 0)
     const shift = -lerp(0.03, 0.014, run) * sway + 0.009 * idle
     hips.transform.setPosition(shift, hipY, 0)
-    const roll = 1.25 * idle + lerp(3.2, 2.2, run) * sway - 11 * bank - 3 * hit
+    // Running rocks side to side with each step instead of vaulting over a leg.
+    const roll = 1.25 * idle + lerp(lerp(3.2, 2.2, run) * sway, 4.3 * Math.sin(phase - 0.3) * walk, sprint) - 11 * bank - 3 * hit
     // The shoulders turn with the arms and against the legs.
-    const twistY = -lerp(5, 11, run) * drive
+    const twistY = lerp(-lerp(5, 11, run) * drive, -0.07 * DEG * Math.cos(phase - 0.35) * walk, sprint)
     spine.transform.setRotation(
       pitch + 1.8 * run * fall + 4 * tuck + landing * 13 + bend * hit - 7 * prep + breath * 0.57,
       twistY + yawTwist,
@@ -336,7 +341,8 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
         landing * 3 +
         hit * 8 -
         bend * hit * 0.4 +
-        after * 3 +
+        after * 3 -
+        1.43 * sprint +
         lerp(1.2, 3.2, run) * walk * Math.cos(beat - 0.9),
       glance -
         twistY * 0.85 -
@@ -348,9 +354,9 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
     for (const { entity, side, high, x, z } of tails) {
       // Trailing in the wind, thrown up by each drop of the body and swung out
       // by a turn.
-      const back = (high ? 20 : 25) * run + 6 * dash + 3 * walk + 8 * run * Math.cos(beat - 1.5) + surge * 0.5 - 12 * landing
+      const back = (high ? 20 : 25) * run + 18 * sprint + 6 * dash + 3 * walk + 8 * run * Math.cos(beat - 1.5) + surge * 0.5 - 12 * landing
       const out = 6 * run + 9 * tuck + 5 * run * Math.max(0, fall)
-      spring(x, clamp(back - 0.2 * pitch + 2.4 * breath * (1 - walk), -30, 48), 13, 0.36, dt)
+      spring(x, clamp(back - 0.2 * pitch + 2.4 * breath * (1 - walk), -30, 58), 13, 0.36, dt)
       spring(z, side * out + lerp(5, 8, run) * walk * Math.cos(phase - 1.6) + clamp(turnAngle, -1, 1) * 16, 12, 0.38, dt)
       entity.transform.setRotation(x.x, 0, z.x)
     }
@@ -394,24 +400,37 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
         carrying * (ui.fishing ? 61 : 37) -
         emphasis * (lift * prep + reach * hit) +
         5 * after
-      upper.transform.setRotation(
-        shoulder - 9 * pose - wave * 49 - (18 + 20 * s) * tuck,
-        -s * run * free * (7 + 7 * late),
-        s * (19 + pose * 15 + 1.9 * breath + run * (9 + 4 * Math.max(0, fall)) + carrying * 11 + wave * 64 + flying * 17),
-      )
-      lower.transform.setRotation(
+      const swingX = shoulder - 9 * pose - wave * 49 - (18 + 20 * s) * tuck
+      const swingY = -s * run * free * (7 + 7 * late)
+      const swingZ = s * (19 + pose * 15 + 1.9 * breath + run * (9 + 4 * Math.max(0, fall)) + carrying * 11 + wave * 64 + flying * 17)
+      const swingLX =
         -13 -
-          9 * walk -
-          56 * run * free -
-          30 * run * (1 - free) -
-          late * lerp(11, 17, run) -
-          carrying * 13 -
-          21 * prep * emphasis -
-          wave * 35 -
-          pose * 22,
-        0,
-        s * (-5 - pose * 38 - 1.5 * breath - 8 * run + wave * 24 * Math.cos(time * 10)),
-      )
+        9 * walk -
+        56 * run * free -
+        30 * run * (1 - free) -
+        late * lerp(11, 17, run) -
+        carrying * 13 -
+        21 * prep * emphasis -
+        wave * 35 -
+        pose * 22
+      const swingLZ = s * (-5 - pose * 38 - 1.5 * breath - 8 * run + wave * 24 * Math.cos(time * 10))
+      // Running: both arms stretch out to the sides and back, where they only
+      // bob along with the steps instead of pumping across the chest.
+      const armRun = sprint * (lead ? 1 - carrying : 1)
+      const wingX =
+        (0.5 + 0.05 * bob + 0.06 * s * sideSway) * DEG -
+        emphasis * (lift * prep + reach * hit) +
+        5 * after -
+        9 * pose -
+        wave * 49 -
+        (18 + 20 * s) * tuck
+      const wingZ =
+        s * (0.9 + 0.08 * bob + 0.07 * s * sideSway) * DEG +
+        s * (pose * 15 + 1.9 * breath + carrying * 11 + wave * 64 + flying * 17)
+      const wingLX = -(0.1 + 0.05 * bob) * DEG - carrying * 13 - 21 * prep * emphasis - wave * 35 - pose * 22
+      const wingLZ = s * (-5 - pose * 38 - 1.5 * breath + wave * 24 * Math.cos(time * 10))
+      upper.transform.setRotation(lerp(swingX, wingX, armRun), swingY * (1 - armRun), lerp(swingZ, wingZ, armRun))
+      lower.transform.setRotation(lerp(swingLX, wingLX, armRun), 0, lerp(swingLZ, wingLZ, armRun))
     }
     grip.transform.worldPosition = limbs[0].hand.transform.worldPosition
     const rest = id === 'can' ? 0 : ui.fishing ? 46 : 14
