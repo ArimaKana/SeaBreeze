@@ -1119,7 +1119,7 @@ function chooseNextAction(v, list, s, ctx) {
       v.state = 'walk'
       v.progressX = v.x
       v.progressZ = v.z
-      v.bestGoalDist = v.route.length ? dist(v, v.route[v.route.length - 1]) : 0
+      v.bestGoalDist = v.route.length ? v.route.length + dist(v, v.route[0]) : 0
       v.wpTime = 0
       v.walkTime = 0
       v.stuckTime = 0
@@ -1136,7 +1136,7 @@ function chooseNextAction(v, list, s, ctx) {
   v.state = v.route.length ? 'walk' : 'idle'
   v.progressX = v.x
   v.progressZ = v.z
-  v.bestGoalDist = v.route.length ? dist(v, v.route[v.route.length - 1]) : 0
+  v.bestGoalDist = v.route.length ? v.route.length + dist(v, v.route[0]) : 0
   v.wpTime = 0
   v.walkTime = 0
   v.stuckTime = 0
@@ -1150,19 +1150,118 @@ const SEP_GAP = 0.78
 export const MAX_SELFIE_GUESTS = MAX_VISITORS
 
 const SELFIE_POSES = ['wave', 'cheer', 'hips', 'shy', 'wave', 'cheer']
-const SELFIE_SLOTS = [
-  { side: -0.98, back: 0.22 },
-  { side: 0.98, back: 0.22 },
-  { side: -1.8, back: 0.52 },
-  { side: 1.8, back: 0.52 },
-  { side: -0.55, back: 1.05 },
-  { side: 0.55, back: 1.05 },
-  { side: -1.48, back: 1.25 },
-  { side: 1.48, back: 1.25 },
-  { side: 0, back: 1.32 },
-  { side: -2.25, back: 0.9 },
-  { side: 2.25, back: 0.9 },
+// Depth bands behind the player (never closer to the camera than the player except as a last-resort wing).
+const SELFIE_ROW_BANDS = [
+  { row: 0, backs: [0.16, 0.3, 0.44], curve: 0.16, emergency: false },
+  { row: 1, backs: [1.05, 1.28, 1.52], curve: 0.1, emergency: false },
+  { row: 2, backs: [1.9, 2.26], curve: 0.06, emergency: false },
+  { row: 3, backs: [-0.08], curve: 0, emergency: true },
 ]
+const SELFIE_HEAD_RADIUS = 0.44
+
+function projectToSelfieScreen(pose, x, y, z) {
+  const vx = x - pose.cx
+  const vy = y - pose.cy
+  const vz = z - pose.cz
+  const depth = vx * pose.fx + vy * pose.fy + vz * pose.fz
+  const tanV = Math.tan((pose.fov * Math.PI) / 360)
+  const tanH = tanV * pose.aspect
+  const projX = vx * pose.rx + vy * pose.ry + vz * pose.rz
+  const projY = vx * pose.ux + vy * pose.uy + vz * pose.uz
+  const safeDepth = Math.max(0.25, depth)
+  const ndcX = projX / (safeDepth * tanH)
+  const ndcY = projY / (safeDepth * tanV)
+  const headHalfNdc = SELFIE_HEAD_RADIUS / (safeDepth * tanH)
+  return { depth, ndcX, ndcY, headHalfNdc, tanH, tanV }
+}
+
+function selfiePoseKey(pose, player) {
+  if (!pose || !player) return ''
+  const q = (n) => Math.round(n * 5)
+  return `${q(player.x)},${q(player.z)},${q(pose.cx)},${q(pose.cz)},${q(pose.tx)},${q(pose.tz)},${Math.round(pose.fov)},${Math.round(pose.aspect * 20)}`
+}
+
+function localReachableTiles(s, origin, maxR = 5) {
+  const a = s.island
+  let ox = round(origin.x),
+    oz = round(origin.z)
+  if (!openTile(s, ox, oz)) {
+    const near = nearestOpenTile(s, origin, 2)
+    ox = round(near.x)
+    oz = round(near.z)
+  }
+  const visited = new Set([key(ox, oz)])
+  const queue = [{ x: ox, z: oz }]
+  const dirs = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ]
+  for (let head = 0; head < queue.length; head++) {
+    const cur = queue[head]
+    const curL = levelAt(a, cur.x, cur.z)
+    for (const [dx, dz] of dirs) {
+      const nx = cur.x + dx,
+        nz = cur.z + dz
+      if (Math.abs(nx - ox) > maxR || Math.abs(nz - oz) > maxR) continue
+      const k = key(nx, nz)
+      if (visited.has(k)) continue
+      if (!openTile(s, nx, nz)) continue
+      if (Math.abs(levelAt(a, nx, nz) - curL) > 1) continue
+      visited.add(k)
+      queue.push({ x: nx, z: nz })
+    }
+  }
+  return visited
+}
+
+function collectSightBlockers(s, pose, player) {
+  const blockers = []
+  const psx = player.x - pose.cx,
+    psz = player.z - pose.cz,
+    pseg2 = psx * psx + psz * psz
+  for (const o of Object.values(s.island?.items || {})) {
+    if (!o) continue
+    let r = 0
+    const tree = isTree(o) && !o.ready
+    if (tree) r = 1.22
+    else if (isFacility(o)) r = 1.05
+    else if (oriental[o.id]) r = 0.9
+    if (!r) continue
+    const c = center(o)
+    if (Math.hypot(c.x - player.x, c.z - player.z) > 9 && Math.hypot(c.x - pose.cx, c.z - pose.cz) > 9) continue
+    // Trees engulfed by or directly between the selfie lens and the player are hidden by the renderer.
+    if (tree) {
+      if (Math.hypot(c.x - pose.cx, c.z - pose.cz) < 1.38) continue
+      if (pseg2 > 1e-4) {
+        const ptT = ((c.x - pose.cx) * psx + (c.z - pose.cz) * psz) / pseg2
+        if (ptT > 0 && ptT < 0.92 && (c.x - pose.cx - psx * ptT) ** 2 + (c.z - pose.cz - psz * ptT) ** 2 < 1.25 * 1.25)
+          continue
+      }
+    }
+    blockers.push({ x: c.x, z: c.z, r2: r * r })
+  }
+  return blockers
+}
+
+function hasClearSightAgainst(pose, pt, blockers) {
+  const sx = pt.x - pose.cx,
+    sz = pt.z - pose.cz
+  const seg2 = sx * sx + sz * sz
+  if (seg2 < 1e-4) return true
+  const segLen = Math.sqrt(seg2)
+  for (const b of blockers) {
+    const px = b.x - pose.cx,
+      pz = b.z - pose.cz
+    const t = (px * sx + pz * sz) / seg2
+    if (t <= 0.05 || t >= 0.98) continue
+    if (t * segLen < 0.35) continue
+    const d2 = (px - sx * t) ** 2 + (pz - sz * t) ** 2
+    if (d2 < b.r2) return false
+  }
+  return true
+}
 
 function poseForVisitor(v) {
   let h = 0
@@ -1190,85 +1289,324 @@ function clearLine(s, from, to) {
   return true
 }
 
-function hasClearCameraSight(s, pose, player, pt) {
-  const sx = pt.x - pose.cx,
-    sz = pt.z - pose.cz
-  const seg2 = sx * sx + sz * sz
-  if (seg2 < 1e-4) return true
-  const psx = player.x - pose.cx,
-    psz = player.z - pose.cz,
-    pseg2 = psx * psx + psz * psz
-  const segLen = Math.sqrt(seg2)
-  for (const o of Object.values(s.island?.items || {})) {
-    if (!o) continue
-    let r = 0
-    const tree = isTree(o) && !o.ready
-    if (tree) r = 1.1
-    else if (isFacility(o)) r = 1.05
-    else if (oriental[o.id]) r = 0.9
-    if (!r) continue
-    const c = center(o)
-    // Trees engulfed by or directly between the selfie lens and the player are hidden by the renderer.
-    if (tree) {
-      if (Math.hypot(c.x - pose.cx, c.z - pose.cz) < 1.38) continue
-      if (pseg2 > 1e-4) {
-        const ptT = ((c.x - pose.cx) * psx + (c.z - pose.cz) * psz) / pseg2
-        if (ptT > 0 && ptT < 0.92 && (c.x - pose.cx - psx * ptT) ** 2 + (c.z - pose.cz - psz * ptT) ** 2 < 1.25 * 1.25)
-          continue
-      }
+function selfieSlotOverlapScore(cand, placed, leftWall, rightWall, playerNdcX, pickIndex, leftCount, rightCount) {
+  let worstOverlap = 0
+  let leftNeighbor = null
+  let rightNeighbor = null
+  for (const p of placed) {
+    const dx = Math.abs(cand.ndcX - p.ndcX)
+    const depthDiff = Math.abs(cand.depth - p.depth)
+    const sameRow = cand.row === p.row || depthDiff < 0.68
+    const frontHalf = cand.depth < p.depth ? cand.headHalfNdc : p.headHalfNdc
+    const backHalf = cand.depth < p.depth ? p.headHalfNdc : cand.headHalfNdc
+    // Front/back pairs need clear face sight past the front head; same-row pairs need both heads clear.
+    const reqClear = sameRow ? (cand.headHalfNdc + p.headHalfNdc) * 0.96 : frontHalf + backHalf * 0.62
+    const rel = dx / Math.max(0.08, reqClear)
+    if (rel < 1) {
+      const ov = 1 - rel
+      worstOverlap += ov * ov * (sameRow ? 8.5 : 14.0) + ov * (sameRow ? 2.1 : 3.2)
     }
-    const px = c.x - pose.cx,
-      pz = c.z - pose.cz
-    const t = (px * sx + pz * sz) / seg2
-    if (t <= 0.05 || t >= 0.98) continue
-    if (t * segLen < 0.35) continue
-    const d2 = (px - sx * t) ** 2 + (pz - sz * t) ** 2
-    if (d2 < r * r) return false
+    if (p.ndcX <= cand.ndcX && (!leftNeighbor || p.ndcX > leftNeighbor.ndcX)) leftNeighbor = p
+    if (p.ndcX >= cand.ndcX && (!rightNeighbor || p.ndcX < rightNeighbor.ndcX)) rightNeighbor = p
   }
-  return true
+
+  // Fill the widest open horizontal interval in the camera frame ("尽量铺满画面，有空位补空位").
+  const lx = leftNeighbor ? leftNeighbor.ndcX : leftWall
+  const rx = rightNeighbor ? rightNeighbor.ndcX : rightWall
+  const dL = Math.max(0, cand.ndcX - lx)
+  const dR = Math.max(0, rx - cand.ndcX)
+  const gapCenterClear = Math.min(dL, dR)
+  const gapSpan = rx - lx
+
+  // Normalize stagger bonus across existing immediate neighbors so outer wings and inner gaps both
+  // reward front/back alternation equally ("前面的人和后面的人错开").
+  let neighborCount = 0
+  let staggeredNeighbors = 0
+  if (leftNeighbor) {
+    neighborCount++
+    if (cand.row !== leftNeighbor.row && Math.abs(cand.depth - leftNeighbor.depth) >= 0.68) staggeredNeighbors++
+  }
+  if (rightNeighbor) {
+    neighborCount++
+    if (cand.row !== rightNeighbor.row && Math.abs(cand.depth - rightNeighbor.depth) >= 0.68) staggeredNeighbors++
+  }
+  const staggerBonus = neighborCount > 0 ? (staggeredNeighbors / neighborCount) * 0.56 : 0
+
+  // Keep left & right halves balanced around the player unless obstacles force filling one side.
+  let balanceBonus = 0
+  if (cand.ndcX < playerNdcX - 0.04) {
+    if (leftCount < rightCount) balanceBonus = 0.26
+    else if (leftCount === rightCount) balanceBonus = 0.03
+  } else if (cand.ndcX > playerNdcX + 0.04) {
+    if (rightCount < leftCount) balanceBonus = 0.26
+  }
+
+  // First two flanking companions stand right beside the player in the front row; subsequent guests
+  // span outer wings and staggered back-row gaps to fill the entire viewport cleanly.
+  let rowBonus = 0
+  if (pickIndex < 2) {
+    rowBonus = cand.row === 0 ? 0.72 : cand.row === 1 ? 0.05 : -0.35
+    rowBonus -= cand.back * 0.16 + cand.distToPlayer * 0.24
+  } else {
+    rowBonus = cand.row === 0 ? 0.08 : cand.row === 1 ? 0.08 : -0.2
+    rowBonus -= cand.back * 0.08
+  }
+
+  const tierPenalty =
+    cand.tier === 0 ? 0 : cand.tier === 1 ? -0.45 : cand.tier === 2 ? -1.45 : cand.tier === 3 ? -3.8 : -7.5
+
+  return (
+    tierPenalty -
+    worstOverlap +
+    gapCenterClear * 4.6 +
+    gapSpan * 0.65 +
+    staggerBonus +
+    balanceBonus +
+    rowBonus
+  )
 }
 
-function pickSelfieSlots(s, player, pose, count) {
+export function pickSelfieSlots(s, player, pose, count, lockedOccupied = []) {
   const a = s.island
   const pLevel = levelAt(a, round(player.x), round(player.z))
-  const clearSlots = []
-  const tightClearSlots = []
-  const fallbackSlots = []
-  const seen = []
-  const tryAdd = (sx, sz, side) => {
-    const x = clamp(sx, 1.2, a.w - 2.2)
-    const z = clamp(sz, 1.2, a.h - 2.2)
-    if (!openTile(s, round(x), round(z))) return false
-    if (Math.abs(levelAt(a, round(x), round(z)) - pLevel) > 1) return false
+  const playerGroundY = elevation(a, player.x, player.z)
+  const playerProj = projectToSelfieScreen(pose, player.x, playerGroundY + 0.92, player.z)
+  const pForward = (player.x - pose.cx) * pose.flatFx + (player.z - pose.cz) * pose.flatFz
+  const pRight = (player.x - pose.cx) * pose.rx + (player.z - pose.cz) * pose.rz
+  const tanH = playerProj.tanH
+  const maxGroupHalfW = 3.6
+  const blockers = collectSightBlockers(s, pose, player)
+  const reachable = localReachableTiles(s, player, 5)
+  const useReachable = reachable.size > 1
+
+  const candidates = []
+  const addCandidate = (sx, sz, row, back, emergency) => {
+    if (sx < 1.2 || sx > a.w - 2.2 || sz < 1.2 || sz > a.h - 2.2) return
+    const tx = round(sx),
+      tz = round(sz)
+    if (!openTile(s, tx, tz)) return
+    if (Math.abs(levelAt(a, tx, tz) - pLevel) > 1) return
+    if (useReachable && !reachable.has(key(tx, tz))) return
+    const dPlayer = dist({ x: sx, z: sz }, player)
     // Keep selfie slots strictly farther than player pushback (0.68) and visitor separation (0.78).
-    if (dist({ x, z }, player) < 0.88) return false
-    if (seen.some((o) => dist(o, { x, z }) < 0.86)) return false
-    const slot = { x, z, side }
-    seen.push(slot)
-    const sight = hasClearCameraSight(s, pose, player, slot)
-    const roomy = hasBodyClearance(s, x, z, 0.25)
-    if (sight && roomy) clearSlots.push(slot)
-    else if (sight) tightClearSlots.push(slot)
-    else if (roomy) fallbackSlots.push(slot)
-    else fallbackSlots.push(slot)
-    return true
+    if (dPlayer < 0.88 || dPlayer > 4.35) return
+    const gy = elevation(a, sx, sz)
+    const proj = projectToSelfieScreen(pose, sx, gy + 0.92, sz)
+    const minDepth = emergency ? 2.0 : Math.max(1.95, playerProj.depth - 0.05)
+    if (proj.depth < minDepth) return
+    // Keep the character's entire head cleanly inside the horizontal & vertical camera viewport.
+    if (Math.abs(proj.ndcX) + proj.headHalfNdc * 0.78 > 0.94) return
+    if (proj.ndcY < -0.68 || proj.ndcY > 0.76) return
+    const sight = hasClearSightAgainst(pose, { x: sx, z: sz }, blockers)
+    const roomy = hasBodyClearance(s, sx, sz, 0.25)
+    const tier = emergency
+      ? 4
+      : sight && roomy
+        ? row <= 1
+          ? 0
+          : 1
+        : sight
+          ? 2
+          : roomy
+            ? 3
+            : 4
+    candidates.push({
+      x: sx,
+      z: sz,
+      side: (sx - player.x) * pose.rx + (sz - player.z) * pose.rz,
+      back,
+      row,
+      tier,
+      depth: proj.depth,
+      ndcX: proj.ndcX,
+      ndcY: proj.ndcY,
+      headHalfNdc: proj.headHalfNdc,
+      distToPlayer: dPlayer,
+    })
   }
-  for (const c of SELFIE_SLOTS) {
-    if (clearSlots.length >= count) break
-    tryAdd(player.x + pose.rx * c.side + pose.flatFx * c.back, player.z + pose.rz * c.side + pose.flatFz * c.back, c.side)
+
+  for (const band of SELFIE_ROW_BANDS) {
+    for (const baseBack of band.backs) {
+      for (let step = -21; step <= 21; step++) {
+        const targetNdcX = step * 0.04
+        if (band.emergency && Math.abs(targetNdcX) < 0.46) continue
+        const back = baseBack + band.curve * Math.abs(targetNdcX)
+        const fwd = pForward + back
+        if (fwd < 1.95) continue
+        const bx = pose.cx + pose.flatFx * fwd
+        const bz = pose.cz + pose.flatFz * fwd
+        const rowDepth =
+          (bx - pose.cx) * pose.fx + (playerGroundY + 0.92 - pose.cy) * pose.fy + (bz - pose.cz) * pose.fz
+        if (rowDepth < 1.85) continue
+        const worldRight = targetNdcX * rowDepth * tanH
+        if (Math.abs(worldRight - pRight) > maxGroupHalfW) continue
+        addCandidate(bx + pose.rx * worldRight, bz + pose.rz * worldRight, band.row, back, band.emergency)
+      }
+    }
   }
-  if (clearSlots.length < count) {
-    for (const r of [1.18, 1.78, 2.35, 2.95]) {
-      for (const deg of [-70, 70, -40, 40, -105, 105, 0, -135, 135, -160, 160]) {
-        if (clearSlots.length >= count) break
+
+  // Last-resort polar scan behind/beside the player if terrain around player is extremely tight.
+  if (candidates.length < count) {
+    for (const r of [1.15, 1.75, 2.35, 2.95]) {
+      for (const deg of [-75, 75, -50, 50, -25, 25, 0, -95, 95]) {
         const rad = (deg * Math.PI) / 180
         const side = Math.sin(rad) * r
         const back = Math.cos(rad) * r
-        tryAdd(player.x + pose.rx * side + pose.flatFx * back, player.z + pose.rz * side + pose.flatFz * back, side)
+        addCandidate(
+          player.x + pose.rx * side + pose.flatFx * back,
+          player.z + pose.rz * side + pose.flatFz * back,
+          back >= 0.85 ? 1 : back >= 0 ? 0 : 3,
+          back,
+          back < 0,
+        )
       }
     }
   }
-  return [...clearSlots, ...tightClearSlots, ...fallbackSlots].slice(0, count)
+
+  const placed = [
+    {
+      x: player.x,
+      z: player.z,
+      ndcX: playerProj.ndcX,
+      depth: playerProj.depth,
+      headHalfNdc: playerProj.headHalfNdc,
+      row: 0,
+      isPlayer: true,
+    },
+  ]
+  for (const occ of lockedOccupied) {
+    if (!occ) continue
+    const oy = elevation(a, occ.x, occ.z) + 0.92
+    const op = projectToSelfieScreen(pose, occ.x, oy, occ.z)
+    placed.push({
+      x: occ.x,
+      z: occ.z,
+      ndcX: op.ndcX,
+      depth: op.depth,
+      headHalfNdc: op.headHalfNdc,
+      row: op.depth - playerProj.depth >= 0.68 ? 1 : 0,
+      isPlayer: false,
+    })
+  }
+
+  const reachableNdcSpan = maxGroupHalfW / Math.max(0.4, playerProj.depth * tanH)
+  const frameSpan = clamp(Math.min(0.93 - playerProj.headHalfNdc * 0.75, reachableNdcSpan), 0.36, 0.82)
+  const wallPad = clamp(Math.max(frameSpan * 0.4, playerProj.headHalfNdc * 1.4), 0.18, 0.36)
+  const leftWall = -frameSpan - wallPad
+  const rightWall = frameSpan + wallPad
+
+  const chosen = []
+  let leftCount = lockedOccupied.filter((o) => {
+    const op = projectToSelfieScreen(pose, o.x, elevation(a, o.x, o.z) + 0.92, o.z)
+    return op.ndcX < playerProj.ndcX
+  }).length
+  let rightCount = lockedOccupied.length - leftCount
+
+  for (let pick = 0; pick < count; pick++) {
+    let best = null
+    let bestScore = -Infinity
+    for (const cand of candidates) {
+      if (placed.some((p) => dist(p, cand) < 0.86)) continue
+      const score = selfieSlotOverlapScore(
+        cand,
+        placed,
+        leftWall,
+        rightWall,
+        playerProj.ndcX,
+        pick,
+        leftCount,
+        rightCount,
+      )
+      if (score > bestScore) {
+        bestScore = score
+        best = cand
+      }
+    }
+    if (!best) break
+    chosen.push(best)
+    placed.push(best)
+    if (best.ndcX < playerProj.ndcX) leftCount++
+    else rightCount++
+  }
+
+  return chosen
+}
+
+function segmentCrossesNearPoint(a, b, p, radius = 0.62) {
+  const vx = b.x - a.x,
+    vz = b.z - a.z
+  const len2 = vx * vx + vz * vz
+  if (len2 < 1e-4) return false
+  const t = clamp(((p.x - a.x) * vx + (p.z - a.z) * vz) / len2, 0, 1)
+  if (t <= 0.08 || t >= 0.92) return false
+  const dx = a.x + vx * t - p.x
+  const dz = a.z + vz * t - p.z
+  return dx * dx + dz * dz < radius * radius
+}
+
+function matchVisitorsToSelfieSlots(visitorsToMatch, freeSlots, player) {
+  const m = visitorsToMatch.length
+  const k = freeSlots.length
+  const assigned = new Array(m).fill(null)
+  if (!m || !k) return assigned
+
+  const cost = visitorsToMatch.map((v) =>
+    freeSlots.map((slot) => dist(v, slot) + (player && segmentCrossesNearPoint(v, slot, player) ? 0.65 : 0)),
+  )
+
+  if (m <= 5 && k <= 6) {
+    const used = new Array(k).fill(false)
+    const cur = new Array(m).fill(-1)
+    let bestTotal = Infinity
+    let bestMap = null
+    const dfs = (idx, acc) => {
+      if (acc >= bestTotal) return
+      if (idx === m) {
+        bestTotal = acc
+        bestMap = cur.slice()
+        return
+      }
+      // If fewer slots remain than visitors, allow skipping only when no free slot exists
+      let tried = false
+      for (let j = 0; j < k; j++) {
+        if (used[j]) continue
+        tried = true
+        used[j] = true
+        cur[idx] = j
+        dfs(idx + 1, acc + cost[idx][j])
+        used[j] = false
+      }
+      if (!tried) {
+        cur[idx] = -1
+        dfs(idx + 1, acc + 100)
+      }
+    }
+    dfs(0, 0)
+    if (bestMap) {
+      for (let i = 0; i < m; i++) {
+        if (bestMap[i] >= 0) assigned[i] = freeSlots[bestMap[i]]
+      }
+      return assigned
+    }
+  }
+
+  const remaining = freeSlots.slice()
+  for (let i = 0; i < m; i++) {
+    if (!remaining.length) break
+    let bestIdx = 0,
+      bestC = Infinity
+    for (let j = 0; j < remaining.length; j++) {
+      const c =
+        dist(visitorsToMatch[i], remaining[j]) +
+        (player && segmentCrossesNearPoint(visitorsToMatch[i], remaining[j], player) ? 0.65 : 0)
+      if (c < bestC) {
+        bestC = c
+        bestIdx = j
+      }
+    }
+    assigned[i] = remaining.splice(bestIdx, 1)[0]
+  }
+  return assigned
 }
 
 export function releaseSelfieVisitors(list) {
@@ -1281,6 +1619,7 @@ export function releaseSelfieVisitors(list) {
     v.photoReady = false
     v.photoPose = ''
     v.photoUnreachable = false
+    v.photoPoseKey = ''
     v.photoGreeted = false
     v.route = []
     v.moving = false
@@ -1320,6 +1659,8 @@ function updateSelfieGathering(list, s, selfie, player) {
       z: v.z,
     })
 
+  const poseKey = selfiePoseKey(pose, player)
+
   // Release far-away visitors who are no longer inside the rotated selfie lens.
   for (const v of list) {
     if (v.state !== 'photo') continue
@@ -1329,6 +1670,7 @@ function updateSelfieGathering(list, s, selfie, player) {
       v.photoReady = false
       v.photoPose = ''
       v.photoUnreachable = false
+      v.photoPoseKey = ''
       v.photoGreeted = false
       v.route = []
       v.moving = false
@@ -1350,6 +1692,7 @@ function updateSelfieGathering(list, s, selfie, player) {
     v.photoSpot = null
     v.photoReady = false
     v.photoUnreachable = false
+    v.photoPoseKey = ''
     v.photoGreeted = false
     v.photoPose = poseForVisitor(v)
     v.cheer = Math.max(v.cheer || 0, 1.2)
@@ -1357,17 +1700,44 @@ function updateSelfieGathering(list, s, selfie, player) {
   }
 
   if (!current.length) return
-  const slots = pickSelfieSlots(s, player, pose, Math.max(current.length, 2))
+
+  // Visitors who already settled gracefully for this exact camera pose stay put instead of thrashing,
+  // while informing slot selection so other friends stagger cleanly around them.
+  const locked = []
+  const active = []
+  for (const v of current) {
+    if (v.photoUnreachable && v.photoSpot && v.photoPoseKey === poseKey) {
+      locked.push(v)
+      if (!v.photoPose) v.photoPose = poseForVisitor(v)
+    } else {
+      if (v.photoUnreachable && v.photoPoseKey !== poseKey) {
+        v.photoUnreachable = false
+        v.photoSpot = null
+      }
+      active.push(v)
+    }
+  }
+  if (!active.length) return
+
+  const slotCount = locked.length ? active.length : Math.max(active.length, 2)
+  const slots = pickSelfieSlots(
+    s,
+    player,
+    pose,
+    slotCount,
+    locked.filter((v) => dist(v.photoSpot, player) <= 4.3).map((v) => v.photoSpot),
+  )
   if (!slots.length) return
 
-  // Sticky slot matching: visitors who already hold a valid slot near the current
-  // camera framing keep it so newcomers never bump posing friends into musical chairs.
+  // Sticky slot matching: visitors who already hold a valid slot for the current camera pose
+  // keep it so newcomers never bump posing friends into musical chairs; when the camera preset,
+  // zoom, or angle changes, tighten tolerance so everyone smoothly re-staggers for the new frame.
   const freeSlots = slots.map((slot) => ({ ...slot }))
   const needsSlot = []
-  for (const v of current) {
+  for (const v of active) {
     if (v.photoSpot && !v.photoUnreachable) {
       let bestIdx = -1,
-        bestD = 0.65
+        bestD = v.photoPoseKey === poseKey ? 0.65 : 0.25
       for (let i = 0; i < freeSlots.length; i++) {
         const d = dist(v.photoSpot, freeSlots[i])
         if (d < bestD) {
@@ -1377,6 +1747,7 @@ function updateSelfieGathering(list, s, selfie, player) {
       }
       if (bestIdx >= 0) {
         freeSlots.splice(bestIdx, 1)
+        v.photoPoseKey = poseKey
         if (!v.photoPose) v.photoPose = poseForVisitor(v)
         continue
       }
@@ -1384,17 +1755,21 @@ function updateSelfieGathering(list, s, selfie, player) {
     needsSlot.push(v)
   }
 
-  // Greedily match unassigned visitors to their nearest open flanking slot so they never
-  // cross in front of the player when an open slot is already right on their side.
-  for (const v of needsSlot) {
+  // Optimal minimum-distance / minimum-crossing assignment so visitors step smoothly into their
+  // nearest open gap without crisscrossing in front of the player.
+  const matched = matchVisitorsToSelfieSlots(needsSlot, freeSlots, player)
+  for (let i = 0; i < needsSlot.length; i++) {
+    const v = needsSlot[i]
+    const slot = matched[i]
     if (!v.photoPose) v.photoPose = poseForVisitor(v)
-    if (!freeSlots.length) {
+    if (!slot) {
       // Never stack two visitors onto the exact same selfie slot: pose gracefully in place instead.
       const safe = openTile(s, round(v.x), round(v.z)) ? { x: v.x, z: v.z } : nearestOpenTile(s, v, 3)
       v.photoSpot = safe
       v.route = []
       v.photoReady = false
       v.photoUnreachable = true
+      v.photoPoseKey = poseKey
       v.photoBestDist = 0
       v.photoWalkTime = 0
       v.stuckTime = 0
@@ -1402,19 +1777,10 @@ function updateSelfieGathering(list, s, selfie, player) {
       v.wpTime = 0
       continue
     }
-    let bestIdx = 0
-    let bestD = Infinity
-    for (let i = 0; i < freeSlots.length; i++) {
-      const d = dist(v, freeSlots[i])
-      if (d < bestD) {
-        bestD = d
-        bestIdx = i
-      }
-    }
-    const slot = freeSlots.splice(bestIdx, 1)[0]
     v.photoSpot = { x: slot.x, z: slot.z }
     v.photoReady = false
     v.photoUnreachable = false
+    v.photoPoseKey = poseKey
     v.photoWalkTime = 0
     v.stuckTime = 0
     v.stuckCount = 0
@@ -1435,9 +1801,10 @@ function updateSelfieGathering(list, s, selfie, player) {
         v.route = []
         v.photoSpot = safe
         v.photoUnreachable = true
+        v.photoPoseKey = poseKey
       }
     }
-    v.photoBestDist = dist(v, v.photoSpot)
+    v.photoBestDist = v.route.length ? v.route.length + dist(v, v.route[0]) : dist(v, v.photoSpot)
   }
 }
 
@@ -1501,7 +1868,7 @@ function steerWalkingStep(v, dirX, dirZ, step, list, s, player) {
   return { x: steerX, z: steerZ }
 }
 
-function settleSelfieVisitor(v, list, s, player) {
+function settleSelfieVisitor(v, list, s, player, pose = null) {
   let sx = v.x,
     sz = v.z
   if (!openTile(s, round(sx), round(sz)) || (player && dist({ x: sx, z: sz }, player) < 0.72)) {
@@ -1517,6 +1884,7 @@ function settleSelfieVisitor(v, list, s, player) {
   v.speed = 0
   v.photoReady = true
   v.photoUnreachable = true
+  if (pose && player) v.photoPoseKey = selfiePoseKey(pose, player)
   v.stuckTime = 0
   v.stuckCount = 0
   v.wpTime = 0
@@ -1549,7 +1917,7 @@ function recoverBlockedWalker(v, list, s, ctx) {
   if (v.state === 'leaving') {
     const gate = GATE_SPAWNS.reduce((best, g) => (dist(v, g) < dist(v, best) ? g : best), GATE_SPAWNS[0])
     v.route = findPath(s, v, gate, 1000, avoid)
-    v.bestGoalDist = v.route.length ? dist(v, v.route[v.route.length - 1]) : 0
+    v.bestGoalDist = v.route.length ? v.route.length + dist(v, v.route[0]) : 0
     v.yieldTimer = Math.max(v.yieldTimer || 0, 2.0)
     return
   }
@@ -1568,7 +1936,7 @@ function recoverBlockedWalker(v, list, s, ctx) {
         const newRoute = findPath(s, v, altEdge, 950, avoid)
         if (newRoute.length) {
           v.route = newRoute
-          v.bestGoalDist = dist(v, newRoute[newRoute.length - 1])
+          v.bestGoalDist = newRoute.length + dist(v, newRoute[0])
           // Always grant brief yield on recovery so cramped spots clear smoothly.
           v.yieldTimer = Math.max(v.yieldTimer || 0, 1.8)
           return
@@ -1597,16 +1965,22 @@ function recoverBlockedWalker(v, list, s, ctx) {
   }
   if (goal && v.stuckCount < 2) {
     const detoured = findPath(s, v, goal, 800, avoid)
-    if (detoured.length) {
+    if (detoured.length && detoured.length <= dist(v, goal) + 6) {
       v.route = detoured
-      v.bestGoalDist = dist(v, detoured[detoured.length - 1])
+      v.bestGoalDist = detoured.length + dist(v, detoured[0])
       v.yieldTimer = Math.max(v.yieldTimer || 0, 1.8)
+      return
+    }
+    // If the only obstacle-free detour is a massive backtrack around walls, yield briefly to squeeze past.
+    if (v.route.length) {
+      v.yieldTimer = Math.max(v.yieldTimer || 0, 2.2)
+      v.bestGoalDist = v.route.length + dist(v, v.route[0])
       return
     }
   }
   const fresh = pickStrollSpot(s, v, ctx.random || Math.random, list, ctx.player)
   v.route = findPath(s, v, fresh, 800, avoid)
-  v.bestGoalDist = v.route.length ? dist(v, v.route[v.route.length - 1]) : 0
+  v.bestGoalDist = v.route.length ? v.route.length + dist(v, v.route[0]) : 0
   v.yieldTimer = Math.max(v.yieldTimer || 0, 2.0)
   if (!v.route.length) {
     v.state = 'idle'
@@ -1783,13 +2157,16 @@ export function stepVisitors(list, s, dt, ctx = {}) {
         }
         if (v.route.length && !openTile(s, v.route[0].x, v.route[0].z)) {
           v.route = findPath(s, v, spot, 700, occupiedBlockerTiles(list, v, ctx.player))
+          v.photoBestDist = v.route.length ? v.route.length + dist(v, v.route[0]) : dist(v, spot)
           v.wpTime = 0
         }
         if (!v.route.length && dist(v, spot) > 0.35 && !clearLine(s, v, spot)) {
           const detour = findPath(s, v, spot, 700, occupiedBlockerTiles(list, v, ctx.player))
-          if (detour.length) v.route = detour
-          else {
-            settleSelfieVisitor(v, list, s, ctx.player)
+          if (detour.length) {
+            v.route = detour
+            v.photoBestDist = detour.length + dist(v, detour[0])
+          } else {
+            settleSelfieVisitor(v, list, s, ctx.player, camPos)
             continue
           }
         }
@@ -1833,24 +2210,28 @@ export function stepVisitors(list, s, dt, ctx = {}) {
             v.wpTime = 0
           }
           const spotDist = dist(v, spot)
-          if (spotDist < (v.photoBestDist ?? Infinity) - 0.2) {
-            v.photoBestDist = spotDist
+          const photoRem = v.route.length ? v.route.length + dist(v, v.route[0]) : spotDist
+          if (photoRem < (v.photoBestDist ?? Infinity) - 0.2) {
+            v.photoBestDist = photoRem
             v.stuckTime = 0
+            v.stuckCount = 0
           } else {
             v.stuckTime = (v.stuckTime || 0) + (moved ? dt : dt * 2.5)
           }
-          if (v.photoWalkTime >= 5.0) {
-            settleSelfieVisitor(v, list, s, ctx.player)
-          } else if (v.stuckTime >= 0.75 || v.wpTime >= 1.4) {
+          if (v.photoWalkTime >= 9.5) {
+            settleSelfieVisitor(v, list, s, ctx.player, camPos)
+          } else if (v.stuckTime >= 0.75 || v.wpTime >= 1.5) {
             v.stuckCount = (v.stuckCount || 0) + 1
             v.stuckTime = 0
             v.wpTime = 0
-            if (v.stuckCount >= 2 || spotDist < 0.85) {
-              settleSelfieVisitor(v, list, s, ctx.player)
+            const maxRetries = spotDist > 1.5 ? 3 : 2
+            if (v.stuckCount >= maxRetries || spotDist < 0.85) {
+              settleSelfieVisitor(v, list, s, ctx.player, camPos)
             } else {
               const avoid = occupiedBlockerTiles(list, v, ctx.player)
               v.route = findPath(s, v, spot, 700, avoid)
-              v.yieldTimer = Math.max(v.yieldTimer || 0, 1.8)
+              v.photoBestDist = v.route.length ? v.route.length + dist(v, v.route[0]) : spotDist
+              v.yieldTimer = Math.max(v.yieldTimer || 0, 2.0)
             }
           }
           continue
@@ -2023,7 +2404,7 @@ export function stepVisitors(list, s, dt, ctx = {}) {
         if (v.state === 'leaving') {
           const gate = GATE_SPAWNS.reduce((best, g) => (dist(v, g) < dist(v, best) ? g : best), GATE_SPAWNS[0])
           v.route = findPath(s, v, gate, 900)
-          v.bestGoalDist = v.route.length ? dist(v, v.route[v.route.length - 1]) : 0
+          v.bestGoalDist = v.route.length ? v.route.length + dist(v, v.route[0]) : 0
         } else {
           v.state = 'idle'
           v.timer = 0.5
@@ -2086,12 +2467,12 @@ export function stepVisitors(list, s, dt, ctx = {}) {
         v.wpTime = 0
         v.stuckTime = 0
       } else {
-        // Oscillation-proof net-progress monitor: only genuine progress toward goal resets stuckTime.
-        const goal = v.route[v.route.length - 1]
-        const goalDist = dist(v, goal)
-        if (!Number.isFinite(v.bestGoalDist)) v.bestGoalDist = goalDist
-        if (goalDist < v.bestGoalDist - 0.25) {
-          v.bestGoalDist = goalDist
+        // Oscillation-proof and detour-safe net-progress monitor: advancing along A* waypoints
+        // reduces remaining path distance monotonically even while rounding large facilities.
+        const walkRem = v.route.length + dist(v, next)
+        if (!Number.isFinite(v.bestGoalDist)) v.bestGoalDist = walkRem
+        if (walkRem < v.bestGoalDist - 0.25) {
+          v.bestGoalDist = walkRem
           v.stuckTime = 0
           v.stuckCount = 0
         } else {

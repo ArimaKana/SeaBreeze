@@ -4,6 +4,7 @@ import { createGame } from '../src/game/play.js'
 import { freshWorld, put, loadWorld } from '../src/game/world.js'
 import { key, animalRoster } from '../src/game/catalog.js'
 import { activityPose } from '../src/game/interactions.js'
+import { computePhotoCameraPose, createCameraState, CAMERA_PRESETS } from '../src/game/camera.js'
 import {
   MAX_VISITORS,
   VISITOR_TIP,
@@ -18,6 +19,7 @@ import {
   islandAttraction,
   syncVisitors,
   stepVisitors,
+  pickSelfieSlots,
   nearbyVisitors,
   visitorStatusText,
   moodTier,
@@ -495,10 +497,15 @@ test('blocked visitors steer around oncoming walkers, standing blockers, and 1-t
     { x: 19, z: 35 },
     { x: 20, z: 35 },
   ]
+  let passedPlayer = false
   for (let i = 0; i < 180; i++) {
     stepVisitors([a], g.s, 0.05, { player: g.s.player, rides: g.rides, elapsed: i * 0.05 })
+    if (a.x >= 18.5) {
+      passedPlayer = true
+      break
+    }
   }
-  assert(a.x >= 18.5 || a.state !== 'walk', `visitor should not freeze forever behind stationary player (a.x=${a.x}, state=${a.state})`)
+  assert(passedPlayer || a.state !== 'walk', `visitor should not freeze forever behind stationary player (a.x=${a.x}, state=${a.state})`)
 })
 
 test('newly built facilities do not immediately fill with riders and cap concurrent visitors at 5', () => {
@@ -679,4 +686,118 @@ test('visitors never get stuck at 60fps/120fps head-on or when gathering for a s
     }
   }
   g.closeCamera()
+})
+
+test('front selfie fills the viewport, fills open gaps around trees, staggers front/back rows, and re-staggers on preset change', () => {
+  const projectNdcX = (pose, pt) => {
+    const vx = pt.x - pose.cx
+    const vy = 0.92 - pose.cy
+    const vz = pt.z - pose.cz
+    const depth = vx * pose.fx + vy * pose.fy + vz * pose.fz
+    const tanH = Math.tan((pose.fov * Math.PI) / 360) * pose.aspect
+    return { ndcX: (vx * pose.rx + vz * pose.rz) / (depth * tanH), depth }
+  }
+
+  // 1. Full 5-visitor group selfie on open meadow (including visitors detouring around facilities)
+  const g = setup()
+  clearMeadow(g.s, 10, 22, 24, 18)
+  put(g.s.island, 'carousel', 17, 26)
+  put(g.s.island, 'ferrisWheel', 18, 23)
+  put(g.s.island, 'teacupRide', 22, 26)
+  put(g.s.island, 'swing', 18, 29)
+  put(g.s.island, 'seesaw', 22, 29)
+  put(g.s.island, 'trampoline', 20, 29)
+  g.s.player = { x: 20, z: 34, angle: Math.PI }
+  syncVisitors(g.visitors, g.s, { initial: false, gradual: false })
+  assert.equal(g.visitors.length, MAX_VISITORS)
+  g.visitors.forEach((v, idx) => {
+    v.activity = null
+    v.transition = null
+    v.state = 'idle'
+    v.route = []
+    v.timer = 99
+    v.x = 17.5 + idx * 1.4
+    v.z = idx === 4 ? 25.5 : 30.5
+  })
+
+  assert.equal(g.openCamera('rear'), true)
+  assert.equal(g.setCameraLens('front'), true)
+  g.tick(60 * 9, 1 / 60)
+
+  const pose = computePhotoCameraPose(
+    g.ui.camera,
+    { x: g.s.player.x, z: g.s.player.z, groundY: 0 },
+    { inside: false, aspect: 16 / 9 },
+  )
+  const pProj = projectNdcX(pose, g.s.player)
+  const guests = g.visitors.filter((v) => v.state === 'photo')
+  assert.equal(guests.length, MAX_VISITORS, 'all 5 in-lens visitors should join the group selfie')
+  for (const v of guests) {
+    assert.equal(v.photoReady, true, `${v.name} should finish posing`)
+    assert.equal(v.photoUnreachable, false, `${v.name} should reach their assigned slot (even after A* detour)`)
+  }
+  const allProjected = [
+    { name: 'player', ...pProj },
+    ...guests.map((v) => ({ name: v.name, ...projectNdcX(pose, v) })),
+  ].sort((a, b) => a.ndcX - b.ndcX)
+  const span = allProjected[allProjected.length - 1].ndcX - allProjected[0].ndcX
+  assert(span >= 1.25, `group selfie should spread broadly across viewport (span=${span.toFixed(2)})`)
+  for (const v of allProjected) {
+    if (v.name === 'player') continue
+    assert(v.depth >= pProj.depth - 0.08, `${v.name} should not crowd in front of player (depth=${v.depth.toFixed(2)})`)
+    assert(Math.abs(v.ndcX) <= 0.88, `${v.name} should stay cleanly inside horizontal frame (ndcX=${v.ndcX.toFixed(2)})`)
+  }
+  for (let i = 1; i < allProjected.length; i++) {
+    const gap = allProjected[i].ndcX - allProjected[i - 1].ndcX
+    assert(
+      gap >= 0.2,
+      `${allProjected[i - 1].name} and ${allProjected[i].name} should stagger without overlapping (gap=${gap.toFixed(2)})`,
+    )
+    const depthDiff = Math.abs(allProjected[i].depth - allProjected[i - 1].depth)
+    assert(
+      depthDiff >= 0.65,
+      `adjacent selfie neighbors ${allProjected[i - 1].name} & ${allProjected[i].name} should stagger front/back (Δdepth=${depthDiff.toFixed(2)})`,
+    )
+  }
+
+  // 2. Switching preset from selfie -> closeup re-aligns visitors to the narrower frustum without occlusion
+  assert.equal(g.setCameraPreset('closeup'), true)
+  g.tick(60 * 5, 1 / 60)
+  const closePose = computePhotoCameraPose(
+    g.ui.camera,
+    { x: g.s.player.x, z: g.s.player.z, groundY: 0 },
+    { inside: false, aspect: 16 / 9 },
+  )
+  const closeAll = [
+    { name: 'player', ...projectNdcX(closePose, g.s.player) },
+    ...guests.map((v) => ({ name: v.name, ...projectNdcX(closePose, v) })),
+  ].sort((a, b) => a.ndcX - b.ndcX)
+  for (let i = 1; i < closeAll.length; i++) {
+    const gap = closeAll[i].ndcX - closeAll[i - 1].ndcX
+    assert(
+      gap >= 0.18,
+      `closeup neighbors ${closeAll[i - 1].name} & ${closeAll[i].name} should remain staggered after FOV switch (gap=${gap.toFixed(2)})`,
+    )
+  }
+  g.closeCamera()
+
+  // 3. Obstacle gap-filling: apple trees blocking right wing cause slots to fill remaining open gaps without stacking behind front row
+  const g2 = setup()
+  clearMeadow(g2.s, 10, 22, 24, 18)
+  g2.s.player = { x: 20, z: 34, angle: Math.PI }
+  put(g2.s.island, 'apple', 22, 33)
+  put(g2.s.island, 'apple', 23, 33)
+  const cam2 = createCameraState(g2.s.player, false, { lens: 'front', yaw: 0 })
+  Object.assign(cam2, CAMERA_PRESETS.selfie)
+  const pose2 = computePhotoCameraPose(cam2, { x: 20, z: 34, groundY: 0 }, { inside: false, aspect: 16 / 9 })
+  const slots2 = pickSelfieSlots(g2.s, g2.s.player, pose2, MAX_VISITORS)
+  assert.equal(slots2.length, MAX_VISITORS, 'should find 5 staggered slots even with apple trees blocking the right wing')
+  const obsAll = [
+    { name: 'player', ...projectNdcX(pose2, g2.s.player) },
+    ...slots2.map((sl, i) => ({ name: `#${i + 1}`, ndcX: sl.ndcX, depth: sl.depth })),
+  ].sort((a, b) => a.ndcX - b.ndcX)
+  for (let i = 1; i < obsAll.length; i++) {
+    const gap = obsAll[i].ndcX - obsAll[i - 1].ndcX
+    assert(gap >= 0.16, `obstacle gap-fill slots ${obsAll[i - 1].name} & ${obsAll[i].name} should stay staggered (gap=${gap.toFixed(2)})`)
+  }
 })
