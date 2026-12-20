@@ -219,10 +219,11 @@ export function cliffFaces(lib, parent, season) {
     renderer.mesh = mesh
     previous?.destroy()
   }
-  function bend(curve, shape, time, far, day) {
+  function bend(curve, shape, time, far, day, rain = 0) {
     falls.shaderData.setFloat('u_day', day)
     falls.shaderData.setFloat('u_tide', time)
     falls.shaderData.setFloat('u_fade', far)
+    falls.shaderData.setFloat('u_rain', rain)
     if (revision === shape && stamp === curve.version) return
     if (revision !== shape) {
       rebuild(shape)

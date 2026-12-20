@@ -62,6 +62,7 @@ const vertex = `
   uniform vec4 u_bounds;
   uniform vec3 u_light;
   uniform float u_wind;
+  uniform vec2 u_weather;
   varying vec3 v_pos;
   varying vec2 v_uv;
   varying vec2 v_root;
@@ -81,7 +82,8 @@ const vertex = `
     float wind=(.67*gust+.33*sin(p.x*3.1-p.z*1.24-u_step.z*2.34*pace))*(.75+u_wind*1.25);
     float scale=fade*(1.-.43*touch);
     vec2 local=TEXCOORD_0;
-    float lift=local.y*(.82+.093*wind)*scale;
+    float shiver=sin(u_step.z*7.2+seed*41.)*.038*u_weather.y;
+    float lift=local.y*(.82+.093*wind+shiver)*scale;
     p.x+=local.x*fade+lift*wind*.219;
     p.z-=lift*.602;
     p.xz+=delta*touch*.31;
@@ -91,8 +93,11 @@ const vertex = `
     v_pos=p;
     v_uv=TEXCOORD_1;
     v_root=vec2((POSITION.x-u_bounds.x)/u_bounds.z,1.-(POSITION.z-u_bounds.y)/u_bounds.w);
+    float sunset=u_light.y*(1.-u_weather.x*.62);
     v_tint=mix(vec3(.134,.162,.395),vec3(.971,1.03,.939),u_light.x);
-    v_tint*=vec3(1.+.35*u_light.y,1.-.15*u_light.y,1.-.347*u_light.y);
+    v_tint*=vec3(1.+.35*sunset,1.-.15*sunset,1.-.347*sunset);
+    v_tint*=mix(vec3(1.),vec3(.86,.91,.96),u_weather.x*.45*u_light.x);
+    v_tint*=mix(vec3(1.),vec3(.68,.83,.92),u_weather.y*(.38+.62*u_light.x));
     v_tint*=.913+.102*seed+.203*lift+.051*wind;
     gl_Position=renderer_MVPMat*vec4(p,1.);
     #include <ShadowVertex>
@@ -103,6 +108,7 @@ const fragment = `
   uniform sampler2D u_cover;
   uniform sampler2D u_ground;
   uniform vec3 camera_Position;
+  uniform vec2 u_weather;
   varying vec3 v_pos;
   varying vec2 v_uv;
   varying vec2 v_root;
@@ -116,7 +122,7 @@ const fragment = `
     if(col.r>col.g*1.5||col.b>col.g*.85)discard;
     float shadow=1.;
     #ifdef SCENE_IS_CALCULATE_SHADOWS
-      shadow=mix(.405,1.,sampleShadowMap());
+      shadow=mix(min(.84,.405+.32*u_weather.y+.14*u_weather.x),1.,sampleShadowMap());
     #endif
     gl_FragColor=vec4(col*v_tint*shadow,1.);
   }
@@ -137,7 +143,8 @@ export function meadow(engine, parent, mobile) {
     step = new Vector4(),
     innerBounds = new Vector4(),
     outerBounds = new Vector4(),
-    light = new Vector3()
+    light = new Vector3(),
+    weatherVec = new Vector2()
   const directions = [
     [-1, 0],
     [1, 0],
@@ -287,7 +294,7 @@ export function meadow(engine, parent, mobile) {
     } else chunk.renderer.mesh = null
     old?.destroy()
   }
-  return function update(a, curve, player, time, daylight, groundRevision, active, air, texture, wind = 0.25, outer = null) {
+  return function update(a, curve, player, time, daylight, groundRevision, active, air, texture, wind = 0.25, outer = null, rain = 0, cloud = 0) {
     if (!active) {
       parent.isActive = false
       return
@@ -381,12 +388,14 @@ export function meadow(engine, parent, mobile) {
     light.set(daylight.day, daylight.sunset, a.w)
     innerBounds.set(-0.5, -0.5, a.w, a.h)
     mat.shaderData.setVector4('u_bounds', innerBounds)
+    weatherVec.set(cloud, rain)
     for (const m of outerReady ? [mat, outerMat] : [mat]) {
       const data = m.shaderData
       data.setVector4('u_bend', bend)
       data.setVector4('u_step', step)
       data.setVector3('u_light', light)
       data.setFloat('u_wind', wind)
+      data.setVector2('u_weather', weatherVec)
     }
   }
 }

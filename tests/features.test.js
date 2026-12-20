@@ -179,6 +179,98 @@ test('natural rain automatically waters outdoor growing crops and saplings', () 
   assert.equal(a.items['23,27'].wet, true)
 })
 
+test('rain visuals: sky layers keep rainy nights dark & starless, rain streaks align orthogonally in 3D, and puddles hug flat open paths', async () => {
+  const prevWindow = globalThis.window
+  if (!globalThis.window) globalThis.window = {}
+  try {
+    const [{ skyLayerAlpha }, { RAIN_VELOCITY, rainStreakBasis, collectPuddleSpots }] = await Promise.all([
+      import('../src/scene/sky.js'),
+      import('../src/scene/weather.js'),
+    ])
+
+    // 1. Sky layer visibility across clear day, clear night, rainy day, and rainy night
+    const clearDay = skyLayerAlpha(1, 0, 0)
+    assert.equal(clearDay.night, 0)
+    assert.equal(clearDay.stars, 0)
+    assert.equal(clearDay.deck, 0)
+
+    const clearNight = skyLayerAlpha(0, 0, 0)
+    assert.equal(clearNight.night, 1)
+    assert.equal(clearNight.stars, 1)
+    assert.equal(clearNight.deck, 0)
+
+    const rainyNight = skyLayerAlpha(0, 0.88, 1)
+    assert.equal(rainyNight.night, 1, 'rainy night must stay opaque so daytime sky never leaks through')
+    assert.equal(rainyNight.stars, 0, 'stars must stay completely veiled behind rainclouds')
+    assert(rainyNight.deck > 0.9, 'raincloud deck must cover rainy night sky')
+
+    const rainyDay = skyLayerAlpha(1, 0.88, 1)
+    assert.equal(rainyDay.night, 0)
+    assert.equal(rainyDay.stars, 0)
+    assert(rainyDay.deck > 0.9, 'raincloud deck must cover rainy daytime sky')
+
+    // 2. Cylindrical 3D rain streak billboard alignment & near-camera fade across viewing angles
+    for (const [camX, camY, camZ] of [
+      [10, 14, 24], // top-down
+      [10, 3, 18], // chase facing north
+      [10, 3, -6], // chase facing south
+      [22, 3, 6], // chase facing west
+    ]) {
+      const b = rainStreakBasis(RAIN_VELOCITY.x, RAIN_VELOCITY.y, RAIN_VELOCITY.z, camX, camY, camZ, 10, 3, 6)
+      const rLen = Math.hypot(b.rx, b.ry, b.rz)
+      const uLen = Math.hypot(b.ux, b.uy, b.uz)
+      assert(Math.abs(rLen - 1) < 1e-5, 'billboard width axis must be unit length')
+      assert(Math.abs(uLen - 1) < 1e-5, 'billboard height axis must be unit length')
+      const dotRU = b.rx * b.ux + b.ry * b.uy + b.rz * b.uz
+      assert(Math.abs(dotRU) < 1e-5, 'width axis must be orthogonal to 3D rain velocity')
+      const toCamX = camX - 10,
+        toCamY = camY - 3,
+        toCamZ = camZ - 6
+      const dotRC = (b.rx * toCamX + b.ry * toCamY + b.rz * toCamZ) / b.camDist
+      assert(Math.abs(dotRC) < 1e-5, 'width axis must be orthogonal to camera view ray')
+      assert(b.nearFade > 0.99, 'distant drop must be fully visible')
+    }
+    const tooClose = rainStreakBasis(RAIN_VELOCITY.x, RAIN_VELOCITY.y, RAIN_VELOCITY.z, 10, 3, 7.5, 10, 3, 6)
+    assert.equal(tooClose.nearFade, 0, 'raindrop right in front of lens must fade out cleanly')
+
+    // 3. Deterministic rain puddles only on flat open non-water paths away from house, cliffs, and items
+    const g = setup()
+    const area = g.s.island
+    const spots = collectPuddleSpots(area, g.s.house, 92)
+    assert(spots.length >= 10, `expected natural rain puddles across island paths, got ${spots.length}`)
+    const allowed = new Set(['dirt', 'stone', 'brick', 'clay', 'fan', 'oak', 'wood'])
+    for (let i = 0; i < spots.length; i++) {
+      const sp = spots[i]
+      const tx = Math.round(sp.x),
+        tz = Math.round(sp.z)
+      const idx = tz * area.w + tx
+      assert(allowed.has(area.ground[idx]), `puddle tile (${tx},${tz}) ground ${area.ground[idx]} must be valid path/plaza`)
+      assert(
+        !(Math.abs(tx - g.s.house.x) <= 3 && Math.abs(tz - g.s.house.z) <= 2),
+        'puddle must stay clear of cottage footprint',
+      )
+      assert.equal(area.items[`${tx},${tz}`], undefined, 'puddle must not spawn on occupied item tile')
+      const h0 = area.heights[idx]
+      for (const [dx, dz] of [
+        [-1, 0],
+        [1, 0],
+        [0, -1],
+        [0, 1],
+      ]) {
+        const nIdx = (tz + dz) * area.w + (tx + dx)
+        assert.equal(area.heights[nIdx], h0, 'puddle must sit on flat terrace away from cliff edges')
+        assert.notEqual(area.ground[nIdx], 'water', 'puddle must stay clear of water banks')
+      }
+      for (let j = i + 1; j < spots.length; j++) {
+        assert(Math.hypot(sp.x - spots[j].x, sp.z - spots[j].z) >= 1.61, 'puddles must maintain comfortable spacing')
+      }
+    }
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window
+    else globalThis.window = prevWindow
+  }
+})
+
 test('four-season outfits cover every season, seasonal randomizer respects filter, and saved outfits persist', () => {
   const expectedBySeason = {
     春: ['sakura', 'clover', 'wisteria', 'gardener'],

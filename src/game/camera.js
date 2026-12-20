@@ -336,7 +336,7 @@ export function composePhoto({
       sctx.fillStyle = g
       sctx.fillRect(0, 0, imgW, imgH)
     }
-    const overcast = (weather.cloud || 0) * (0.25 + 0.75 * day)
+    const overcast = (weather.cloud || 0) * day
     if (overcast > 0.01) {
       const g = sctx.createLinearGradient(0, 0, 0, imgH)
       g.addColorStop(0, `rgba(176,198,212,${(overcast * 0.42).toFixed(3)})`)
@@ -352,11 +352,11 @@ export function composePhoto({
       sctx.fillStyle = g
       sctx.fillRect(0, 0, imgW, imgH)
     }
-    const rain = (weather.rain || 0) * (0.3 + 0.7 * day)
+    const rain = (weather.rain || 0) * day
     if (rain > 0.01) {
       const g = sctx.createLinearGradient(0, 0, 0, imgH)
-      g.addColorStop(0, `rgba(116,144,168,${(rain * 0.72).toFixed(3)})`)
-      g.addColorStop(1, `rgba(162,186,204,${(rain * 0.52).toFixed(3)})`)
+      g.addColorStop(0, `rgba(104,134,160,${(rain * 0.74).toFixed(3)})`)
+      g.addColorStop(1, `rgba(158,190,210,${(rain * 0.6).toFixed(3)})`)
       sctx.fillStyle = g
       sctx.fillRect(0, 0, imgW, imgH)
     }

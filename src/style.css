@@ -146,7 +146,7 @@ button.round {
 }
 .play {
   background:
-    linear-gradient(rgba(116, 144, 168, calc(var(--rain, 0) * 0.72)), rgba(162, 186, 204, calc(var(--rain, 0) * 0.52))),
+    linear-gradient(rgba(104, 134, 160, calc(var(--rain, 0) * 0.74)), rgba(158, 190, 210, calc(var(--rain, 0) * 0.6))),
     linear-gradient(rgba(216, 232, 248, calc(var(--snow, 0) * 0.68)), rgba(238, 247, 255, calc(var(--snow, 0) * 0.5))),
     linear-gradient(rgba(176, 198, 212, calc(var(--overcast, 0) * 0.42)), rgba(214, 229, 236, calc(var(--overcast, 0) * 0.25))),
     linear-gradient(rgba(255, 133, 112, var(--sunset, 0)), rgba(255, 210, 144, var(--sunset, 0))),

@@ -35,6 +35,45 @@ const fragment = `
   varying vec2 v_world;
   varying float v_depth;
 
+  float rainRippleCell(vec2 p, float t, float scale, float rate) {
+    vec2 uv = p * scale;
+    vec2 base = floor(uv - 0.5);
+    vec2 local = uv - base;
+    float acc = 0.0;
+    for (int iy = 0; iy <= 1; iy++) {
+      for (int ix = 0; ix <= 1; ix++) {
+        vec2 g = base + vec2(float(ix), float(iy));
+        float h1 = fract(sin(dot(g, vec2(127.1, 311.7))) * 43758.5453);
+        float h2 = fract(sin(dot(g, vec2(269.5, 183.3))) * 43758.5453);
+        float h3 = fract(sin(dot(g, vec2(419.2, 371.9))) * 43758.5453);
+        float phase = t * rate + h3;
+        float age = fract(phase);
+        float cyc = floor(phase);
+        vec2 j = vec2(
+          fract(sin(dot(g + cyc * 0.13, vec2(127.1, 311.7))) * 43758.5453),
+          fract(sin(dot(g + cyc * 0.17, vec2(269.5, 183.3))) * 43758.5453)
+        );
+        vec2 c = vec2(float(ix), float(iy)) + 0.18 + 0.64 * j;
+        float d = length(local - c);
+        float r = 0.045 + age * (0.28 + 0.14 * h1);
+        float dr1 = (d - r) * 44.0;
+        float dr2 = (d - r * 0.64) * 52.0;
+        float ring = exp(-dr1 * dr1) + exp(-dr2 * dr2) * 0.42;
+        float env = smoothstep(0.0, 0.14, age) * (1.0 - age) * (1.0 - age);
+        acc += ring * env * step(0.36, h2);
+      }
+    }
+    return min(acc, 1.25);
+  }
+
+  float rainRipples(vec2 p, float t, float depth) {
+    float nearMask = 1.0 - smoothstep(9.5, 25.0, depth);
+    if (nearMask < 0.01) return 0.0;
+    float rA = rainRippleCell(p, t, 0.84, 0.78);
+    float rB = rainRippleCell(p + vec2(3.7, 5.1), t, 1.52, 1.08);
+    return min(rA + rB * 0.72, 1.3) * nearMask;
+  }
+
   void main(){
     vec2 p=v_world;
     float t=u_tide;
@@ -81,13 +120,14 @@ const fragment = `
     float shadow=(1.-smoothstep(.0,.25,bank))*.51+occlusion*.56;
     shadow+=.21*(1.-smoothstep(.0,.12,edge));
     shadow=clamp(shadow,0.,.85)*(1.-sea);
-    float sunset=u_sky.y;
+    float sunset=u_sky.y*(1.-u_rain*.62);
     float day=u_sky.x;
+    float focusEff=focus*(1.-u_rain*.65);
     vec3 wade=mix(vec3(.024,.517,.31),vec3(.22,.785,.678),sea);
     vec3 jade=mix(vec3(.004,.263,.242),vec3(.012,.398,.615),sea);
     vec3 water=mix(wade,jade,smoothstep(.0,1.,deep));
     water+=(bed-vec3(.77,.84,.72))*(.298-.174*deep);
-    water+=vec3(.005,.037,.036)*wave.x*.42+vec3(.061,.132,.127)*focus*(1.-deep*.6);
+    water+=vec3(.005,.037,.036)*wave.x*.42+vec3(.061,.132,.127)*focusEff*(1.-deep*.6);
     float sky=(.062+.24*(1.-horizon)+.046*wave.y)*(1.-shadow);
     water=mix(water,vec3(.028,.433,.686),sky);
     water=mix(water,vec3(.002,.133,.18),shadow);
@@ -97,11 +137,19 @@ const fragment = `
     float wet=smoothstep(-tide-.147,-tide+.042,coast);
     float pool=smoothstep(-tide,0.,coast);
     vec3 shallows=mix(vec3(.872,.548,.262),vec3(.683,.798,.517),wet);
-    shallows=mix(shallows,vec3(.188,.737,.727)+.063*focus,pool);
+    shallows=mix(shallows,vec3(.188,.737,.727)+.063*focusEff,pool);
     water=mix(water,shallows,beach);
     water=mix(water,vec3(.91,.433,.256),sunset*(.08+.15*swell+.24*sky)*(1.-shadow));
-    water=mix(water,water*vec3(.78,.86,.95)+vec3(.02,.04,.06),u_rain*.65);
+    water=mix(water,water*vec3(.68,.81,.92)+vec3(.025,.052,.075),u_rain*(.66+.18*sea));
+    float rainRip=0.0;
+    if(u_rain>0.01){
+      rainRip=rainRipples(p,t,v_depth)*u_rain*(1.-beach*.55);
+      water+=vec3(.32,.48,.60)*rainRip*(.38+.22*(1.-shadow));
+    }
     water=mix(water*vec3(.205,.251,.356)+vec3(.005,.021,.073),water,day);
+    if(rainRip>0.01){
+      water+=vec3(.20,.33,.46)*rainRip*(1.-day)*.42;
+    }
     float visibility=1.-smoothstep(u_fade*.65,u_fade,v_depth);
     float coverage=max(smoothstep(.02,.055,edge),shore.b*smoothstep(-tide-.223,-tide+.045,coast));
     float oceanEdge=smoothstep(-tide-.223,-tide+.045,coast);
@@ -259,6 +307,38 @@ const streamFragment = `
   varying vec2 v_world;
   varying vec2 v_uv;
   varying float v_depth;
+
+  float streamRainRipple(vec2 p, float t, float depth) {
+    float nearMask = 1.0 - smoothstep(9.5, 25.0, depth);
+    if (nearMask < 0.01) return 0.0;
+    vec2 uv = p * 1.1;
+    vec2 base = floor(uv - 0.5);
+    vec2 local = uv - base;
+    float acc = 0.0;
+    for (int iy = 0; iy <= 1; iy++) {
+      for (int ix = 0; ix <= 1; ix++) {
+        vec2 g = base + vec2(float(ix), float(iy));
+        float h1 = fract(sin(dot(g, vec2(127.1, 311.7))) * 43758.5453);
+        float h2 = fract(sin(dot(g, vec2(269.5, 183.3))) * 43758.5453);
+        float h3 = fract(sin(dot(g, vec2(419.2, 371.9))) * 43758.5453);
+        float phase = t * 0.92 + h3;
+        float age = fract(phase);
+        float cyc = floor(phase);
+        vec2 j = vec2(
+          fract(sin(dot(g + cyc * 0.13, vec2(127.1, 311.7))) * 43758.5453),
+          fract(sin(dot(g + cyc * 0.17, vec2(269.5, 183.3))) * 43758.5453)
+        );
+        vec2 c = vec2(float(ix), float(iy)) + 0.18 + 0.64 * j;
+        float d = length(local - c);
+        float r = 0.045 + age * (0.28 + 0.14 * h1);
+        float dr = (d - r) * 44.0;
+        float env = smoothstep(0.0, 0.14, age) * (1.0 - age) * (1.0 - age);
+        acc += exp(-dr * dr) * env * step(0.36, h2);
+      }
+    }
+    return min(acc, 1.2) * nearMask;
+  }
+
   void main(){
     vec2 p=v_world;
     float t=u_tide;
@@ -273,8 +353,8 @@ const streamFragment = `
     vec3 bed=texture2D(u_bed,(p+.033*wave*(1.+deep))/6.).rgb;
     float a=texture2D(u_caustics,(bend-.38*drift)/4.6).r;
     float b=texture2D(u_caustics,(bend.yx+.33*drift)/3.6).r;
-    float focus=pow(.62*a+.55*b,2.);
-    float day=u_sky.x, sunset=u_sky.y;
+    float focus=pow(.62*a+.55*b,2.)*(1.-u_rain*.65);
+    float day=u_sky.x, sunset=u_sky.y*(1.-u_rain*.62);
     float bridgeShade=(1.-smoothstep(.85,1.9,abs(p.y+4.0)))*.55;
     float bankShade=(1.-smoothstep(.0,.24,edge))*.36;
     float shadow=clamp(bridgeShade+bankShade,0.,.76);
@@ -287,8 +367,16 @@ const streamFragment = `
     float swell=.5+.5*sin(p.y*8.+wave.x*1.2+t);
     water+=vec3(.002,.017,.013)*(swell-.5);
     water=mix(water,vec3(.91,.433,.256),sunset*(.08+.15*swell+.24*sky)*(1.-shadow));
-    water=mix(water,water*vec3(.78,.86,.95)+vec3(.02,.04,.06),u_rain*.65);
+    water=mix(water,water*vec3(.72,.84,.94)+vec3(.018,.042,.064),u_rain*.64);
+    float rainRip=0.0;
+    if(u_rain>0.01){
+      rainRip=streamRainRipple(p,t,v_depth)*u_rain;
+      water+=vec3(.32,.48,.60)*rainRip*(.38+.22*(1.-shadow));
+    }
     water=mix(water*vec3(.205,.251,.356)+vec3(.005,.021,.073),water,day);
+    if(rainRip>0.01){
+      water+=vec3(.20,.33,.46)*rainRip*(1.-day)*.42;
+    }
     float visibility=1.-smoothstep(u_fade*.65,u_fade,v_depth);
     float alpha=smoothstep(.03,.12,edge)*visibility*.963;
     gl_FragColor=vec4(water,alpha);
@@ -377,6 +465,7 @@ export function cascadeMaterial(engine) {
     uniform vec4 scene_FogColor;
     uniform float u_day;
     uniform float u_fade;
+    uniform float u_rain;
     varying vec2 v_uv;
     varying vec2 v_xz;
     varying float v_depth;
@@ -390,6 +479,7 @@ export function cascadeMaterial(engine) {
       float foam=1.-smoothstep(chop,chop+.06,y)+smoothstep(.91,1.,y)*.65;
       vec3 col=mix(vec3(.018,.39,.44),vec3(.17,.693,.655),stream);
       col=mix(col,vec3(.91,1.,1.),clamp(foam+spark*pow(stream,4.)*.76,0.,1.));
+      col=mix(col,col*vec3(.78,.88,.96)+vec3(.04,.07,.10),u_rain*.52);
       col*=mix(vec3(.26,.41,.64),vec3(1.),u_day);
       gl_FragColor=vec4(mix(col,scene_FogColor.rgb,smoothstep(u_fade*.68,u_fade,v_depth)),1.);
     }`,

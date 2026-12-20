@@ -403,10 +403,40 @@ export function beachSteps(lib, world, curve) {
     ),
     born: -20,
   }))
+  // Subtle water splash rings & micro-droplets kicked up when walking in rain.
+  const rainRingTex = createCanvasTexture(lib.engine, rippleCanvas())
+  const rainRings = Array.from({ length: 8 }, (_, i) => {
+    const mat = surface(lib.engine)
+    mat.baseTexture = rainRingTex
+    mat.isTransparent = true
+    const ringEntity = lib.spawn(
+      world,
+      'rain-step-ring-' + i,
+      (p) => {
+        picture(p, mat, 0, 0, 0, 0.62, 0.62).rotation.x = -turn
+      },
+      false,
+      false,
+    )
+    ringEntity.isActive = false
+    return { entity: ringEntity, mat, born: -20, x: 0, z: 0, lift: 0.04, power: 1 }
+  })
+  const rainDrops = Array.from({ length: 18 }, (_, i) => ({
+    piece: lib.spawn(
+      world,
+      'rain-step-drop-' + (i % 2),
+      (p) => ball(p, i % 2 ? '#e4f8ff' : '#a8e3f5', 0, 0, 0, 0.028, 0.038, 0.028, 6),
+      false,
+      false,
+    ),
+    born: -20,
+  }))
   let next = 0,
     grain = 0,
+    rainRingNext = 0,
+    rainDropNext = 0,
     wasAir = false
-  return (state, ui, strike, time, ahead = 0.086) => {
+  return (state, ui, strike, time, ahead = 0.086, rain = 0) => {
     const { player, island } = state
     const active = !state.inside && ui.mode === 'walk'
     const land = wasAir && !ui.air && ui.landing > 0
@@ -417,6 +447,29 @@ export function beachSteps(lib, world, curve) {
         d = Math.sin(angle)
       const x = player.x + side * 0.1 * c + ahead * d,
         z = player.z - side * 0.1 * d + ahead * c
+      const gType = ground(island, round(x), round(z))
+      if (rain > 0.25 && gType !== 'water') {
+        const lift = gType === 'grass' ? 0.115 : 0.036
+        Object.assign(rainRings[rainRingNext++ % rainRings.length], {
+          born: time,
+          x,
+          z,
+          lift,
+          power: Math.min(1, rain) * (land ? 1.25 : 0.85),
+        })
+        const dropCount = land ? 6 : 3
+        for (let j = 0; j < dropCount; j++) {
+          const a = angle + Math.PI + (j - (dropCount - 1) * 0.5) * 0.78
+          Object.assign(rainDrops[rainDropNext++ % rainDrops.length], {
+            born: time,
+            x,
+            z,
+            dx: Math.sin(a) * (0.58 + (j % 3) * 0.34),
+            dz: Math.cos(a) * (0.58 + (j % 3) * 0.34),
+            rise: (land ? 1.95 : 1.28) + 0.26 * (j % 3),
+          })
+        }
+      }
       for (const [dx, dz] of [
         [0, 0],
         [0.103, 0.161],
@@ -461,6 +514,25 @@ export function beachSteps(lib, world, curve) {
       const size = 1.17 - age * 2.3
       g.piece.transform.setScale(size, size, size)
       g.piece.transform.setPosition(g.x + age * g.dx, curve.surface(g.x, g.z) + 0.036 + y, g.z + age * g.dz)
+    }
+    for (const r of rainRings) {
+      const age = time - r.born
+      r.entity.isActive = active && r.born >= 0 && age >= 0 && age < 0.48
+      if (!r.entity.isActive) continue
+      const k = age / 0.48
+      const sc = (0.28 + 0.85 * (1 - Math.pow(1 - k, 2.2))) * r.power
+      place(curve, r.entity, r.x, r.z, 0, r.lift)
+      r.entity.transform.setScale(sc, sc, sc)
+      r.mat.baseColor.a = 0.52 * r.power * Math.pow(1 - k, 1.5)
+    }
+    for (const d of rainDrops) {
+      const age = time - d.born,
+        y = age * (d.rise - 6.8 * age)
+      d.piece.isActive = active && y > 0
+      if (!d.piece.isActive) continue
+      const size = Math.max(0.1, 1.05 - age * 2.6)
+      d.piece.transform.setScale(size, size, size)
+      d.piece.transform.setPosition(d.x + age * d.dx, curve.surface(d.x, d.z) + 0.04 + y, d.z + age * d.dz)
     }
   }
 }

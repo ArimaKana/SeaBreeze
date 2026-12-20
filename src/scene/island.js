@@ -738,19 +738,25 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     }
     if (ui.season !== '冬') weatherBlend.snow = 0
     if (!s.inside) {
-      const fogTighten = 1 - weatherBlend.rain * 0.16 - weatherBlend.snow * 0.11
+      const fogTighten = 1 - weatherBlend.rain * 0.22 - weatherBlend.snow * 0.11
       scene.fogStart *= fogTighten
       scene.fogEnd *= fogTighten
     }
     const daylight = illuminate(ui.hour, s.inside, weatherBlend)
     lastDaylight = daylight
-    stars(daylight, time, w, h, s.inside ? 0 : weatherBlend.cloud)
-    const warm = s.inside ? 0 : smooth(0.42, 0.92, 1 - daylight.day)
+    stars(daylight, time, w, h, s.inside ? 0 : weatherBlend.cloud, s.inside ? 0 : weatherBlend.rain)
+    const nightWarm = smooth(0.42, 0.92, 1 - daylight.day)
+    const warm = s.inside ? 0 : Math.max(nightWarm, weatherBlend.rain * 0.62)
     lib.glow.emissiveColor.set(warm, 0.52 * warm, 0.136 * warm, 1)
     porch.enabled = warm > 0.001
     if (porch.enabled) {
-      porch.intensity = warm * 1.76
+      porch.intensity = Math.max(nightWarm * 1.76, weatherBlend.rain * 1.15)
       porch.entity.transform.setPosition(s.house.x, curve.surface(s.house.x, s.house.z) + 1.71, s.house.z + 2.164)
+    }
+    if (plane?.mat) {
+      const wetGround = s.inside ? 0 : weatherBlend.rain
+      plane.mat.roughness = 0.96 - wetGround * 0.36
+      plane.mat.specularIntensity = 0.14 + wetGround * 0.18
     }
     grass(
       a,
@@ -764,6 +770,8 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       plane.mat.baseTexture,
       weatherBlend.wind,
       town.outerGround,
+      s.inside ? 0 : weatherBlend.rain,
+      s.inside ? 0 : weatherBlend.cloud,
     )
     if (!s.inside) {
       if (shapeRevision !== ui.shapeRevision) {
@@ -772,12 +780,19 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       }
       plane.bend(curve, terrainShape)
       if (build) grid.bend(curve, terrainShape)
-      cliffs.bend(curve, terrainShape, time, scene.fogEnd, daylight.day)
+      cliffs.bend(curve, terrainShape, time, scene.fogEnd, daylight.day, weatherBlend.rain)
       ocean.bend(curve)
       const streamMesh = town.bend(curve, true)
       animateWater(plane, a, time, ui.groundRevision, scene.fogEnd, daylight, weatherBlend.rain, streamMesh)
     } else town.bend(curve, false)
-    weatherFX(curve, camera, follow, time, ui.season, weatherBlend, !s.inside && !build, daylight)
+    weatherFX(curve, camera, follow, time, ui.season, weatherBlend, !s.inside && !build, daylight, {
+      area: a,
+      house: s.house,
+      groundRevision: ui.groundRevision,
+      shapeRevision: ui.shapeRevision,
+      revision: ui.revision,
+      far: scene.fogEnd,
+    })
     return true
   }
   const r = rand(909)
@@ -848,6 +863,11 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       if (!entity.isActive) continue
       const sway = ui.shake && o.x === ui.shake.x && o.z === ui.shake.z
       en.animate?.(time, dt, sway)
+      const windTilt =
+        !s.inside && isTree(o) && !o.ready && weatherBlend.wind > 0.3
+          ? Math.sin(time * (1.55 + weatherBlend.rain * 0.65) + x * 0.73 + z * 0.51) *
+            (weatherBlend.wind * 0.8 + weatherBlend.rain * 0.75)
+          : 0
       place(
         curve,
         entity,
@@ -855,7 +875,9 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
         z,
         angle,
         0,
-        sway ? Math.sin((0.62 - ui.swing) * 22) * Math.min(0.7, ui.swing) * smooth(0.62, 0.46, ui.swing) * 17 : 0,
+        sway
+          ? Math.sin((0.62 - ui.swing) * 22) * Math.min(0.7, ui.swing) * smooth(0.62, 0.46, ui.swing) * 17
+          : windTilt,
       )
     }
     for (const d of deco) {
@@ -889,7 +911,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     player.root.isActive = !(wasPhoto && ui.camera?.lens === 'rear')
     player(renderAvatar, time, dt, renderUi, itemAt(a, round(renderAvatar.x), round(renderAvatar.z)), playerElev, playerGround, actPose)
     if (!shot && !ui.camera) markTool(game, time)
-    if (!actPose) steps(s, ui, player.strike, time, player.ahead)
+    if (!actPose) steps(s, ui, player.strike, time, player.ahead, s.inside ? 0 : weatherBlend.rain)
     effects(s.inside || build ? null : ui.impact, time, a)
     wet(game, time)
     const spots = s.inside || build ? [] : game.journal.spots()
