@@ -14,8 +14,8 @@ import { freshWorld, loadWorld, put, SAVE } from '../src/game/world.js'
 import { animalRoster, craftables, facilities, handmade, rooms, species } from '../src/game/catalog.js'
 import { CROP_IDS } from '../src/game/farm.js'
 import { BEST, recipes } from '../src/game/journal.js'
-import { FAVORITES, RECIPES, RECIPE_IDS } from '../src/game/tea.js'
-import { VISITOR_ROSTER } from '../src/game/visitors.js'
+import { ALL_FAVORITES, RECIPES, RECIPE_IDS } from '../src/game/tea.js'
+import { VISITOR_MAX_AFFINITY, VISITOR_ROSTER } from '../src/game/visitors.js'
 import { connectToy, effectiveLook, packSave, unpackSave } from '../src/game/toy.js'
 import { defaultLook } from '../src/game/look.js'
 
@@ -125,7 +125,7 @@ test('unlockAllContent unlocks house, loft, crafts, codex, animals, tea recipes,
     assert.equal(s.journal.tea.tastes[a.id]?.treat, true)
     assert.equal(s.journal.tea.tastes[a.id]?.topic, true)
   }
-  assert.equal(game.journal.tastesFound(), Object.keys(FAVORITES).length * 2)
+  assert.equal(game.journal.tastesFound(), Object.keys(ALL_FAVORITES).length * 2)
 
   // All 9 crops harvested & all 22 tea/treat recipes (including seasonal) unlocked & brewable in any season.
   for (const id of CROP_IDS) assert(s.journal.farm[id] >= 1, `crop ${id}`)
@@ -139,9 +139,15 @@ test('unlockAllContent unlocks house, loft, crafts, codex, animals, tea recipes,
   assert.equal(game.journal.brew('winter', '春'), true)
   assert.equal(s.bag['冬·暖阳麦茶'], winterBefore + 1)
 
-  // All 12 seaside town visitors marked as met.
+  // All 12 seaside town visitors marked as met with max affinity and discovered tea tastes.
   assert.equal(s.journal.visitors.met.length, VISITOR_ROSTER.length)
-  for (const v of VISITOR_ROSTER) assert(s.journal.visitors.met.includes(v.id), `visitor ${v.id}`)
+  for (const v of VISITOR_ROSTER) {
+    assert(s.journal.visitors.met.includes(v.id), `visitor ${v.id}`)
+    assert.equal(s.journal.visitors.affinity[v.id], VISITOR_MAX_AFFINITY, `visitor affinity ${v.id}`)
+    assert.equal(s.journal.tea.tastes[v.id]?.tea, true)
+    assert.equal(s.journal.tea.tastes[v.id]?.treat, true)
+    assert.equal(s.journal.tea.tastes[v.id]?.topic, true)
+  }
 
   // Coins & bag stock preserved/topped up cleanly.
   assert(s.journal.coins >= BACKDOOR_COINS)

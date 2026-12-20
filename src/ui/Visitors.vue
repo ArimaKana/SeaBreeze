@@ -48,10 +48,10 @@ const pct = computed(() =>
 
     <p class="visitor-tip">
       <template v-if="summary.count >= summary.maxVisitors">
-        海岛人气爆棚！小城的 {{ summary.maxVisitors }} 位访客已全员齐聚，快去和大家打招呼聊天、互送礼物或一起玩设施吧！
+        海岛人气爆棚！小城的 {{ summary.maxVisitors }} 位访客已全员齐聚，快去和大家打招呼聊天、互送礼物，或邀请他们一起参加茶话会吧！
       </template>
       <template v-else>
-        在室外多摆放游乐场设施与庭院景观可吸引更多访客；每日首次招呼得 +{{ VISITOR_TIP }} 柚币，访客心情 ≥ {{ VISITOR_MOOD_GIFT }} 时还会主动送你礼物，也可以送背包里的物品讨他们欢心！
+        在室外多摆放游乐场设施与庭院景观可吸引更多访客；每日首次招呼得 +{{ VISITOR_TIP }} 柚币，访客心情 ≥ {{ VISITOR_MOOD_GIFT }} 时还会主动送你礼物，也能直接邀请他们参加茶话会增进好感！
       </template>
     </p>
 

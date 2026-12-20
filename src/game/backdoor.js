@@ -2,7 +2,7 @@ import { animalRoster, craftables, fauna, fruit, plants, species, trees } from '
 import { COMPOST, CROP_IDS } from './farm.js'
 import { BEST, recipes } from './journal.js'
 import { INITIAL_LEARNED, RECIPES, RECIPE_IDS } from './tea.js'
-import { VISITOR_ROSTER } from './visitors.js'
+import { VISITOR_MAX_AFFINITY, VISITOR_ROSTER } from './visitors.js'
 import { extend } from './world.js'
 
 export const CHEAT_QUERY = 'cheat=1'
@@ -125,8 +125,13 @@ export function unlockAllContent(s) {
     addUnique(t.made, id)
   }
 
-  // Mark every seaside town visitor as met in the visitor log.
-  for (const visitor of VISITOR_ROSTER) addUnique(j.visitors.met, visitor.id)
+  // Mark every seaside town visitor as met, max affinity and reveal tea tastes.
+  if (!j.visitors.affinity || typeof j.visitors.affinity !== 'object') j.visitors.affinity = {}
+  for (const visitor of VISITOR_ROSTER) {
+    addUnique(j.visitors.met, visitor.id)
+    j.visitors.affinity[visitor.id] = Math.max(Number(j.visitors.affinity[visitor.id]) || 0, VISITOR_MAX_AFFINITY)
+    t.tastes[visitor.id] = { ...(t.tastes[visitor.id] || {}), tea: true, treat: true, topic: true }
+  }
 
   // Stock materials, fruits, flowers, crops, fish/insects and brewed teas/treats.
   for (const name of BACKDOOR_MATERIALS) ensureStock(s.bag, name, BACKDOOR_MATERIAL_STOCK)

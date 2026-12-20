@@ -2,6 +2,7 @@
 // file touches the DOM or mutates saved state; play.js and Party.vue drive it.
 import { animalKinds, animalRoster, center, isFish, isPlant, isTree, plants, tiles } from './catalog.js'
 import { areaKey, areaOf, walkable } from './world.js'
+import { VISITOR_ROSTER } from './visitors.js'
 
 export const TEAS = {
   daisy: { name: '雏菊清茶', cost: { 白雏菊: 2 }, note: '清淡花香' },
@@ -124,6 +125,163 @@ export const CHATS = {
   alpaca: ['我一直在找好喝的茶呢。', '慢慢喝，不着急。', '你的茶会真热闹呀。'],
   peacock: ['今天我的羽毛好看吗？', '花茶和我的尾巴最配啦。', '走起路来我会把尾巴收好。'],
   squirrel: ['我藏的坚果可多了！', '茶点留一块给我好吗？', '树上的风景最好啦。'],
+}
+
+// Curated tea party tastes, topics, return gifts and chat lines for seaside town visitors.
+export const VISITOR_FAVORITES = {
+  momo: { tea: 'peach', treat: 'strawberryCake' },
+  ayu: { tea: 'daisy', treat: 'tomatoTart' },
+  haruko: { tea: 'citrus', treat: 'cornCake' },
+  linfeng: { tea: 'wheat', treat: 'applePie' },
+  dango: { tea: 'apple', treat: 'carrotCake' },
+  soda: { tea: 'citrus', treat: 'melonBowl' },
+  qinglan: { tea: 'daisy', treat: 'sunflowerCrisp' },
+  kuri: { tea: 'apple', treat: 'pumpkinPie' },
+  hoshimi: { tea: 'blueberry', treat: 'peachTart' },
+  namika: { tea: 'wheat', treat: 'fishCookie' },
+  cocoa: { tea: 'strawberry', treat: 'applePie' },
+  yuzuha: { tea: 'grape', treat: 'peachTart' },
+}
+export const ALL_FAVORITES = { ...FAVORITES, ...VISITOR_FAVORITES }
+export const VISITOR_TOPICS = {
+  momo: 'snack',
+  ayu: 'weather',
+  haruko: 'story',
+  linfeng: 'weather',
+  dango: 'story',
+  soda: 'snack',
+  qinglan: 'flower',
+  kuri: 'story',
+  hoshimi: 'weather',
+  namika: 'weather',
+  cocoa: 'snack',
+  yuzuha: 'flower',
+}
+export const VISITOR_RETURN_GIFTS = {
+  momo: '草莓',
+  ayu: '星砂',
+  haruko: '向日葵',
+  linfeng: '松果',
+  dango: '胡萝卜',
+  soda: '柑橘',
+  qinglan: '白雏菊',
+  kuri: '苹果',
+  hoshimi: '蓝莓',
+  namika: '海鲈鱼',
+  cocoa: '小麦',
+  yuzuha: '葡萄',
+}
+export const VISITOR_CHATS = {
+  momo: [
+    '这份茶点的火候太棒啦，我要偷偷记进甜点笔记里！',
+    '和小动物们围在一起喝茶，感觉像童话茶会一样～',
+    '茶香配甜点真是绝配，下次还要来你家做客！',
+  ],
+  ayu: [
+    '茶雾在光影里飘起来的样子，真想用相机定格下来。',
+    '海风、茶香，还有大家放松的笑脸，是最棒的构图。',
+    '忙里偷闲喝上一口热茶，镜头都跟着温柔起来了。',
+  ],
+  haruko: [
+    '玩完游乐设施再来喝杯茶，浑身又充满活力啦！',
+    '今天的茶会好热闹，大家看起来都玩得超开心！',
+    '吹着海风吃点心，感觉比荡秋千还要惬意呢！',
+  ],
+  linfeng: [
+    '这壶茶暖暖的，像在森林营地围着篝火一样安心。',
+    '慢悠悠品茶聊天，时间好像都跟着放慢了脚步。',
+    '谢谢你留出这么舒服的角落，让人完全不想离开。',
+  ],
+  dango: [
+    '哇，这茶点又香又软，比堆出大沙堡还让人开心！',
+    '坐在这里喝茶看风景，灵感一下子冒出好多！',
+    '茶会太有趣了，下次我带更多海边趣事来分享！',
+  ],
+  soda: [
+    '这茶的果香好清爽，我都想在汽水店里研发同款啦！',
+    '一边喝茶一边听大家聊天，心情像冒泡一样轻快～',
+    '能受邀参加海风茶话会，真是今天最棒的惊喜！',
+  ],
+  qinglan: [
+    '一壶清茶，几碟雅点，今日之景足以入画。',
+    '茶寮雅韵配上海岛清风，坐在此处心境格外宁静。',
+    '待会儿我想把这场茶会画进游园长卷里呢。',
+  ],
+  kuri: [
+    '如果配上一本喜欢的书，我能在这张茶桌前坐一下午。',
+    '原来小动物和访客一起喝茶的氛围这么温馨呀。',
+    '这茶的余韵真舒服，感谢你的盛情款待！',
+  ],
+  hoshimi: [
+    '茶汤里映着微光，像把一小片星空盛进了杯子里。',
+    '和大家静静品茶聊天，连海风都变得软绵绵的。',
+    '真希望这样温柔的茶会时光可以一直延续下去。',
+  ],
+  namika: [
+    '哈哈，在海边吹完风喝一口热茶，舒坦极了！',
+    '今天认识了好多新朋友，海风茶话会名不虚传！',
+    '点心配茶越吃越香，我还能再多聊好一会儿呢！',
+  ],
+  cocoa: [
+    '刚出炉的烘焙点心配现煮好茶，这香味谁能拒绝呀！',
+    '你选的茶叶和点心搭配得真用心，我都想向你取经啦！',
+    '能坐下来慢慢享受别人准备的茶席，真是太幸福了。',
+  ],
+  yuzuha: [
+    '假日里最棒的安排，就是来你的小岛喝一场下午茶！',
+    '茶香和花香混在一起，整个人都被治愈啦～',
+    '这一场茶话会，肯定会是我这趟旅行最美的回忆！',
+  ],
+}
+
+const ANIMAL_MAP = Object.fromEntries(animalRoster.map((a) => [a.id, a]))
+const VISITOR_MAP = Object.fromEntries(VISITOR_ROSTER.map((v) => [v.id, v]))
+
+export const isAnimalId = (id) => Object.hasOwn(ANIMAL_MAP, id)
+export const isVisitorId = (id) => Object.hasOwn(VISITOR_MAP, id)
+export function guestProfile(id) {
+  if (ANIMAL_MAP[id]) return { ...ANIMAL_MAP[id], type: 'animal' }
+  if (VISITOR_MAP[id]) return { ...VISITOR_MAP[id], type: 'visitor', kind: 'visitor' }
+  return null
+}
+export const favoriteOf = (id) => FAVORITES[id] || VISITOR_FAVORITES[id] || null
+export function favoriteTopicOf(guestOrId) {
+  if (!guestOrId) return ''
+  if (typeof guestOrId === 'string') {
+    if (VISITOR_TOPICS[guestOrId]) return VISITOR_TOPICS[guestOrId]
+    const a = ANIMAL_MAP[guestOrId]
+    return a ? FAVORITE_TOPIC[a.kind] || '' : FAVORITE_TOPIC[guestOrId] || ''
+  }
+  if (VISITOR_TOPICS[guestOrId.id]) return VISITOR_TOPICS[guestOrId.id]
+  return FAVORITE_TOPIC[guestOrId.kind] || ''
+}
+export function returnGiftOf(guest) {
+  if (!guest) return ''
+  if (VISITOR_RETURN_GIFTS[guest.id]) return VISITOR_RETURN_GIFTS[guest.id]
+  return RETURN_GIFTS[guest.kind] || ''
+}
+export function chatsOf(guest) {
+  if (!guest) return CHATS.rabbit
+  if (VISITOR_CHATS[guest.id]) return VISITOR_CHATS[guest.id]
+  return CHATS[guest.kind] || CHATS.rabbit
+}
+export function isVisitorInvitable(s, id, liveVisitors = null) {
+  if (!isVisitorId(id)) return false
+  if (
+    Array.isArray(liveVisitors) &&
+    liveVisitors.some((v) => (typeof v === 'string' ? v === id : v?.id === id && v.state !== 'leaving'))
+  ) {
+    return true
+  }
+  const v = s?.journal?.visitors
+  return !!v?.met?.includes(id) || (v?.affinity?.[id] || 0) > 0
+}
+export function guestInviteError(s, id, liveVisitors = null) {
+  const a = ANIMAL_MAP[id]
+  if (a) return (s?.journal?.friends?.[id] || 0) < 1 ? a.name + '还不够熟悉（至少 1 颗心）' : ''
+  const v = VISITOR_MAP[id]
+  if (v) return isVisitorInvitable(s, id, liveVisitors) ? '' : v.name + '还没来岛上做客呢（摆放游乐设施可吸引访客）'
+  return '找不到这位朋友'
 }
 
 export const TEA_TABLES = ['teaTable', 'tea']
@@ -262,7 +420,7 @@ export function startHeat(score, teaId, hour, season) {
   return { base, afternoon, seasonal, total: base + afternoon + seasonal }
 }
 
-export function canStartParty(s, table, guestIds = []) {
+export function canStartParty(s, table, guestIds = [], opts = {}) {
   if (!table || !isTeaTable(table.id)) return '先摆一张矮茶桌或茶具桌'
   if (!TEAS[table.tea]) return '先煮一壶茶放上桌'
   const treats = (table.treats || []).filter((id) => TREATS[id])
@@ -271,9 +429,8 @@ export function canStartParty(s, table, guestIds = []) {
   if (guestIds.length > 4) return '最多邀请 4 位朋友'
   if (new Set(guestIds).size !== guestIds.length) return '有重复的客人'
   for (const id of guestIds) {
-    const r = animalRoster.find((x) => x.id === id)
-    if (!r) return '找不到这位朋友'
-    if ((s.journal.friends?.[id] || 0) < 1) return r.name + '还不够熟悉（至少 1 颗心）'
+    const err = guestInviteError(s, id, opts.visitors)
+    if (err) return err
   }
   const seats = findSeats(s, table)
   if (seats.length < guestIds.length) return '座位不够：邀请 ' + guestIds.length + ' 位需要 ' + guestIds.length + ' 个座位'
@@ -288,20 +445,25 @@ export function createParty(s, table, guestIds, env = {}) {
   const c = comfort(s, table)
   const h = startHeat(c.total, table.tea, hour, season)
   const tc = center(table)
-  // Outgoing animals get the seats nearest the table, shy ones sit farther.
+  // Outgoing animals and visitors get the seats nearest the table, shy ones sit farther.
   const ordered = [...guestIds].sort((a, b) => {
-    const ra = animalRoster.find((x) => x.id === a),
-      rb = animalRoster.find((x) => x.id === b)
-    return Number(!!animalKinds[ra.kind]?.shy) - Number(!!animalKinds[rb.kind]?.shy)
+    const pa = guestProfile(a),
+      pb = guestProfile(b)
+    const shyA = pa?.type === 'animal' ? !!animalKinds[pa.kind]?.shy : false
+    const shyB = pb?.type === 'animal' ? !!animalKinds[pb.kind]?.shy : false
+    return Number(shyA) - Number(shyB)
   })
   const guests = ordered.map((id, i) => {
-    const r = animalRoster.find((x) => x.id === id)
+    const p = guestProfile(id)
     const seat = seats[i]
+    const isVisitor = p.type === 'visitor'
     return {
       id,
-      kind: r.kind,
-      look: r.look,
-      name: r.name,
+      type: p.type,
+      kind: p.kind,
+      look: isVisitor ? { ...p.look } : p.look,
+      name: p.name,
+      title: isVisitor ? p.title : '',
       seat: { x: seat.x, z: seat.z, id: seat.seat },
       lift: seatHeight(seat.seat),
       angle: Math.atan2(tc.x - seat.x, tc.z - seat.z),
@@ -371,7 +533,7 @@ export const CHEER_HEAT = 10
 // A guest asking for a treat has one in mind: their favourite if it is on the
 // table and they have not had it yet, otherwise any of them.
 function wantOf(party, g, random) {
-  const fav = FAVORITES[g.id]?.treat
+  const fav = favoriteOf(g.id)?.treat
   if (fav && party.treats.includes(fav) && !g.favored.treat) return fav
   return party.treats[Math.floor(random() * party.treats.length)] || ''
 }
@@ -446,13 +608,14 @@ export function serveWish(party, guestId, kind, choice, now) {
     slip = false
   let recipe = ''
   const treatId = kind === 'treat' ? choice : ''
+  const favEntry = favoriteOf(g.id)
   if (kind === 'tea') {
     recipe = party.tea
     const grade = pourGrade(choice)
     skill = grade === 'perfect'
     slip = grade === 'spill'
     if (skill) party.stats.pour++
-    if (FAVORITES[g.id]?.tea === party.tea && !g.favored.tea) {
+    if (favEntry?.tea === party.tea && !g.favored.tea) {
       fav = true
       g.favored.tea = true
     }
@@ -462,12 +625,12 @@ export function serveWish(party, guestId, kind, choice, now) {
     skill = !!g.want && g.want === treatId
     slip = !!g.want && !skill
     if (skill) party.stats.guess++
-    if (FAVORITES[g.id]?.treat === treatId && !g.favored.treat) {
+    if (favEntry?.treat === treatId && !g.favored.treat) {
       fav = true
       g.favored.treat = true
     }
   } else if (TOPICS[choice]) {
-    skill = FAVORITE_TOPIC[g.kind] === choice
+    skill = favoriteTopicOf(g) === choice
     if (skill) {
       g.favored.topic = true
       party.stats.topic++
@@ -513,6 +676,7 @@ const ORDERS = {
   cheer: ['和大家一起举杯', (b) => b.stats.cheer >= 1],
   noon: ['在 14–17 点开一场下午茶', (b) => b.hour >= 14 && b.hour < 17],
   happy: ['让每位客人都尽兴', (b) => b.guests.every((g) => g.done)],
+  visitor: ['邀请 1 位海岛客人来喝茶', (b) => b.guests.some((g) => g.type === 'visitor' || isVisitorId(g.id))],
 }
 export function dailyOrders(day, learned = INITIAL_LEARNED) {
   day = Math.trunc(Number(day)) || 0
@@ -550,7 +714,9 @@ export function settleParty(party) {
     season: party.season,
     guests: party.guests.map((g) => ({
       id: g.id,
+      type: g.type || (isVisitorId(g.id) ? 'visitor' : 'animal'),
       name: g.name,
+      title: g.title || '',
       kind: g.kind,
       mood: g.mood,
       done: g.done,

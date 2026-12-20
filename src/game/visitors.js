@@ -483,7 +483,7 @@ function openTile(s, x, z) {
   return ground(a, x, z) === 'water' ? o?.id === 'bridge' : passable(o)
 }
 
-function nearestOpenTile(s, p, maxR = 12) {
+export function nearestOpenTile(s, p, maxR = 12) {
   const sx = clamp(round(p.x), 0, s.island.w - 1)
   const sz = clamp(round(p.z), 0, s.island.h - 1)
   if (openTile(s, sx, sz)) return { x: sx, z: sz }
@@ -618,11 +618,12 @@ function outdoorAttractions(s) {
   return list
 }
 
-function pickAttraction(v, list, s, playerActivity, random = Math.random) {
+function pickAttraction(v, list, s, playerActivity, random = Math.random, blockedItems = null) {
   const pool = outdoorAttractions(s)
   if (!pool.length) return null
   const scored = []
   for (const o of pool) {
+    if (blockedItems?.has(key(o.x, o.z))) continue
     const cap = seatCapacity(o.id)
     const isRide = !!RIDE_META[o.id]
     const isPlayable = isFacility(o) || cap > 0
@@ -804,7 +805,7 @@ export function syncVisitors(list, s, { initial = false } = {}) {
   }
 
   // Politely send excess visitors back toward a town gate if facilities were removed
-  const active = list.filter((v) => v.state !== 'leaving')
+  const active = list.filter((v) => v.state !== 'leaving' && v.state !== 'party')
   while (active.length > target) {
     const v = active.pop()
     if (!v) break
@@ -838,6 +839,11 @@ export function evictVisitorsForPlayer(list, s, o, seatIndex = 0) {
 
 // ── Per-Frame Visitor Simulation ──────────────────────────────────────────────
 function boardAttraction(v, o, list, s, ctx) {
+  if (ctx.blockedItems?.has(key(o.x, o.z))) {
+    v.state = 'idle'
+    v.timer = 0.6
+    return
+  }
   const freeSeat = findFreeSeat(list, o, ctx.playerActivity, v)
   if (freeSeat >= 0) {
     const rKey = 'island:' + o.x + ',' + o.z
@@ -898,7 +904,7 @@ function boardAttraction(v, o, list, s, ctx) {
 function chooseNextAction(v, list, s, ctx) {
   const random = ctx.random || Math.random
   const wantsAttraction = random() < 0.78
-  const attr = wantsAttraction ? pickAttraction(v, list, s, ctx.playerActivity, random) : null
+  const attr = wantsAttraction ? pickAttraction(v, list, s, ctx.playerActivity, random, ctx.blockedItems) : null
   if (attr) {
     const edge = edgeTileForItem(s, attr, v)
     if (edge) {
@@ -918,11 +924,11 @@ function chooseNextAction(v, list, s, ctx) {
   v.timer = 2.5 + random() * 2.5
 }
 
-const VISITOR_SPEED = 2.15
+export const VISITOR_SPEED = 2.15
 const SEP_GAP = 0.78
 
 function separateWalkingVisitors(list, s, player) {
-  const walkers = list.filter((v) => !v.activity)
+  const walkers = list.filter((v) => !v.activity && v.state !== 'party')
   for (let i = 0; i < walkers.length; i++) {
     for (let j = i + 1; j < walkers.length; j++) {
       const a = walkers[i],
@@ -973,6 +979,7 @@ export function stepVisitors(list, s, dt, ctx = {}) {
 
   for (let i = list.length - 1; i >= 0; i--) {
     const v = list[i]
+    if (v.state === 'party') continue
     v.joy = Math.max(0, v.joy - dt)
     v.wave = Math.max(0, v.wave - dt)
     v.cheer = Math.max(0, v.cheer - dt)
@@ -1159,7 +1166,7 @@ export function nearestVisitor(list, player, range = 2.15) {
   let best = null,
     d = range
   for (const v of list) {
-    if (v.state === 'leaving') continue
+    if (v.state === 'leaving' || v.state === 'party') continue
     const n = dist(v, player)
     if (n <= d) {
       best = v
@@ -1171,6 +1178,7 @@ export function nearestVisitor(list, player, range = 2.15) {
 
 export function visitorStatusText(v) {
   if (!v) return ''
+  if (v.state === 'party') return '正在参加茶话会'
   if (v.state === 'leaving') return '准备回城啦'
   if (v.state === 'greet') return '正在和你打招呼'
   if (v.state === 'play' && v.activity) {

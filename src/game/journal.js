@@ -8,11 +8,13 @@ import {
   INITIAL_LEARNED,
   LEARN_RULES,
   FAVORITES,
-  RETURN_GIFTS,
-  FAVORITE_TOPIC,
   TOPICS,
   anyFishCount,
   isTeaName,
+  isVisitorId,
+  favoriteOf,
+  favoriteTopicOf,
+  returnGiftOf,
   recipeName,
   ruleMet,
   dailyOrders,
@@ -20,6 +22,7 @@ import {
   orderMet,
   ORDER_COINS,
 } from './tea.js'
+import { VISITOR_MAX_AFFINITY } from './visitors.js'
 
 export const FRIEND = 3
 export const BEST = 5
@@ -397,7 +400,9 @@ export function createJournal(s, commit) {
     const discovered = []
     const hearts = []
     for (const g of summary.guests) {
-      const fav = FAVORITES[g.id]
+      const isVisitor = g.type === 'visitor' || isVisitorId(g.id)
+      const fav = favoriteOf(g.id)
+      const topic = favoriteTopicOf(g)
       t.tastes[g.id] ||= {}
       for (const kind of ['tea', 'treat']) {
         if (!g.favored?.[kind] || t.tastes[g.id][kind]) continue
@@ -406,25 +411,49 @@ export function createJournal(s, commit) {
         t.tastes[g.id][kind] = true
         discovered.push({ animal: g.id, name: g.name, kind, recipe: rid, recipeName: recipeName(rid) })
       }
-      if (g.favored?.topic && !t.tastes[g.id].topic) {
+      if (g.favored?.topic && !t.tastes[g.id].topic && topic) {
         t.tastes[g.id].topic = true
-        discovered.push({ animal: g.id, name: g.name, kind: 'topic', recipe: FAVORITE_TOPIC[g.kind], recipeName: TOPICS[FAVORITE_TOPIC[g.kind]] })
+        discovered.push({ animal: g.id, name: g.name, kind: 'topic', recipe: topic, recipeName: TOPICS[topic] })
       }
-      if (g.mood >= 2) {
+      if (isVisitor) {
+        if (!j.visitors.met.includes(g.id)) j.visitors.met.push(g.id)
+        if (g.mood >= 2) {
+          const beforePts = j.visitors.affinity[g.id] || 0
+          const beforeHearts = Math.floor(beforePts / 2)
+          if (beforePts < VISITOR_MAX_AFFINITY && t.heartDay[g.id] !== stamp) {
+            const afterPts = Math.min(VISITOR_MAX_AFFINITY, beforePts + 2)
+            j.visitors.affinity[g.id] = afterPts
+            const afterHearts = Math.floor(afterPts / 2)
+            t.heartDay[g.id] = stamp
+            const became = beforeHearts < FRIEND && afterHearts >= FRIEND
+            const gift = became ? returnGiftOf(g) : ''
+            if (gift) s.bag[gift] = (s.bag[gift] || 0) + 1
+            hearts.push({
+              id: g.id,
+              type: 'visitor',
+              name: g.name,
+              hearts: afterHearts,
+              gain: afterHearts - beforeHearts,
+              became,
+              gift,
+            })
+          }
+        }
+      } else if (g.mood >= 2) {
         const before = j.friends[g.id] || 0
         if (before < BEST && t.heartDay[g.id] !== stamp) {
           const res = befriend(g.id, 1, BEST)
           t.heartDay[g.id] = stamp
           const gift = res.became ? animalKinds[g.kind]?.gift : ''
           if (gift) s.bag[gift] = (s.bag[gift] || 0) + 1
-          hearts.push({ id: g.id, name: g.name, hearts: res.hearts, gain: res.hearts - before, became: res.became, gift })
+          hearts.push({ id: g.id, type: 'animal', name: g.name, hearts: res.hearts, gain: res.hearts - before, became: res.became, gift })
         }
       }
     }
     const gifts = []
     for (const g of summary.guests) {
       if (g.mood < 3) continue
-      const name = RETURN_GIFTS[g.kind]
+      const name = returnGiftOf(g)
       if (!name) continue
       s.bag[name] = (s.bag[name] || 0) + 1
       const found = gifts.find((x) => x.name === name)

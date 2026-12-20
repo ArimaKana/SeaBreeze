@@ -90,7 +90,7 @@ try {
     assert.match(homeText, /已达最大面积/)
     await btn('关闭').click()
 
-    // Journal: coins, 29/29 codex, 15x5 hearts, 30/30 tastes, 22/22 recipes, 22 crafts placeable.
+    // Journal: coins, 29/29 codex, 15x5 hearts, 54/54 tastes, 22/22 recipes, 22 crafts placeable.
     await btn('手账').click()
     const journalDialog = page.getByRole('dialog', { name: '小岛手账' })
     await journalDialog.waitFor()
@@ -105,7 +105,7 @@ try {
 
     await jBtn('茶会').click()
     const teaText = await journalDialog.innerText()
-    assert.match(teaText, /发现 30 \/ 30 个口味/)
+    assert.match(teaText, /发现 54 \/ 54 个口味/)
     assert.match(teaText, /掌握 22 \/ 22 个配方/)
 
     await jBtn('手作').click()

@@ -8,13 +8,16 @@ import {
   TREATS,
   RECIPES,
   RECIPE_IDS,
-  FAVORITES,
-  FAVORITE_TOPIC,
+  ALL_FAVORITES,
+  favoriteOf,
+  favoriteTopicOf,
+  guestProfile,
   TOPICS,
   TIERS,
   learnText,
   isTeaName,
 } from '../game/tea.js'
+import { VISITOR_ROSTER } from '../game/visitors.js'
 import { stickers } from './stickers.js'
 import { lookImage } from './lookImages.js'
 import Icon from './Icon.vue'
@@ -47,8 +50,9 @@ const costText = (id) => {
   return list.join(' + ')
 }
 const guess = (id, kind) =>
-  j.tea.tastes?.[id]?.[kind] ? RECIPES[FAVORITES[id]?.[kind]]?.name : '？？？'
-const guestName = (id) => game.animals.find((a) => a.id === id)?.name || id
+  j.tea.tastes?.[id]?.[kind] ? RECIPES[favoriteOf(id)?.[kind]]?.name : '？？？'
+const guestName = (id) => guestProfile(id)?.name || id
+const totalTastes = Object.keys(ALL_FAVORITES).length * 2
 const handmadeIds = Object.keys(recipes).filter((id) => Object.hasOwn(handmade, id))
 const facilityIds = Object.keys(recipes).filter((id) => Object.hasOwn(facilities, id))
 const craftTabs = computed(() => {
@@ -214,11 +218,11 @@ function ship(name, n) {
       </template>
       <template v-else-if="ui.journalTab === '茶会'">
         <p class="tip">
-          已举办 {{ j.tea.parties }} 次茶会 · 发现 {{ journal.tastesFound() }} / {{ Object.keys(FAVORITES).length * 2 }} 个口味
+          已举办 {{ j.tea.parties }} 次茶会 · 发现 {{ journal.tastesFound() }} / {{ totalTastes }} 个口味
           · 掌握 {{ j.tea.learned.length }} / {{ RECIPE_IDS.length }} 个配方
         </p>
         <h3>茶会记忆卡</h3>
-        <p v-if="!memories.length" class="muted">还没有茶会记录。摆好矮茶桌和座位，煮一壶茶，邀请朋友来喝茶吧。</p>
+        <p v-if="!memories.length" class="muted">还没有茶会记录。摆好矮茶桌和座位，煮一壶茶，邀请小动物或海岛客人来喝茶吧。</p>
         <div class="memories">
           <div class="memory" v-for="(m, i) in memories" :key="j.tea.memories.length - i">
             <div class="mem-head">
@@ -234,7 +238,22 @@ function ship(name, n) {
           </div>
         </div>
         <h3>口味笔记</h3>
-        <p class="muted">在茶会上端上合口味的茶和点心、聊对话题，就能记下它的喜好。</p>
+        <p class="muted">在茶会上端上合口味的茶和点心、聊对话题，就能记下小动物和海岛客人的喜好。</p>
+        <h4 class="sub-head">海岛客人</h4>
+        <div class="tastes">
+          <div class="taste" v-for="v in VISITOR_ROSTER" :key="v.id">
+            <img class="taste-avatar" :src="lookImage('hair-' + v.look.hair)" :alt="v.name" />
+            <div>
+              <b>{{ v.name }}<em class="role">{{ v.title }}</em></b>
+              <small :class="{ off: !j.tea.tastes?.[v.id]?.tea }">爱喝 {{ guess(v.id, 'tea') }}</small>
+              <small :class="{ off: !j.tea.tastes?.[v.id]?.treat }">爱吃 {{ guess(v.id, 'treat') }}</small>
+              <small :class="{ off: !j.tea.tastes?.[v.id]?.topic }"
+                >爱聊 {{ j.tea.tastes?.[v.id]?.topic ? TOPICS[favoriteTopicOf(v.id)] : '？？？' }}</small
+              >
+            </div>
+          </div>
+        </div>
+        <h4 class="sub-head">小动物伙伴</h4>
         <div class="tastes">
           <div class="taste" v-for="a in game.animals" :key="a.id">
             <svg viewBox="0 0 80 60" role="img" :aria-label="a.name">
@@ -245,7 +264,7 @@ function ship(name, n) {
               <small :class="{ off: !j.tea.tastes?.[a.id]?.tea }">爱喝 {{ guess(a.id, 'tea') }}</small>
               <small :class="{ off: !j.tea.tastes?.[a.id]?.treat }">爱吃 {{ guess(a.id, 'treat') }}</small>
               <small :class="{ off: !j.tea.tastes?.[a.id]?.topic }"
-                >爱聊 {{ j.tea.tastes?.[a.id]?.topic ? TOPICS[FAVORITE_TOPIC[a.kind]] : '？？？' }}</small
+                >爱聊 {{ j.tea.tastes?.[a.id]?.topic ? TOPICS[favoriteTopicOf(a)] : '？？？' }}</small
               >
             </div>
           </div>
@@ -698,6 +717,12 @@ function ship(name, n) {
   color: #2f7f60;
   font-weight: 800;
 }
+.sub-head {
+  margin: 0.5em 0 0.35em;
+  font-size: 0.86em;
+  font-weight: 800;
+  color: #8f6a48;
+}
 .tastes {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -719,12 +744,32 @@ function ship(name, n) {
   flex: none;
   overflow: visible;
 }
+.taste .taste-avatar {
+  width: 2.8em;
+  height: 2.8em;
+  margin: 0 0.4em;
+  border-radius: 50%;
+  background: #f5ebd1;
+  border: 0.12em solid #fff;
+  box-shadow: 0 0.1em 0 #d8c69b;
+  object-fit: cover;
+  flex: none;
+}
 .taste div {
   display: grid;
   gap: 0.06em;
 }
 .taste b {
+  display: flex;
+  align-items: baseline;
+  gap: 0.3em;
   font-size: 0.88em;
+}
+.taste .role {
+  font-style: normal;
+  font-size: 0.78em;
+  font-weight: 700;
+  color: #937455;
 }
 .taste small {
   font-size: 0.74em;

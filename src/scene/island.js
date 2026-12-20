@@ -35,7 +35,7 @@ import { craftModel, movingPart, digMark, gleam } from './crafts.js'
 import { furnitureModel } from './furniture.js'
 import { playgroundModel, playgroundAnim } from './playground.js'
 import { propAnim } from './propsAnim.js'
-import { activityPose, transitionPose, isClickInteractive } from '../game/interactions.js'
+import { SEAT_SPECS, activityPose, transitionPose, isClickInteractive } from '../game/interactions.js'
 import { wallMask, wallPath } from '../game/walls.js'
 import { landscape } from './ground.js'
 import { STEP, elevation, brushBounds } from '../game/landform.js'
@@ -929,39 +929,104 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       )
     })
     const liveVisitors = game.visitors || []
-    const activeVisitorIds = new Set(liveVisitors.map((v) => v.id))
+    const partyVisitors = party
+      ? party.guests
+          .filter((g) => g.type === 'visitor')
+          .map((g) => ({
+            guest: g,
+            actor: liveVisitors.find((v) => v.id === g.id) || g.actor,
+          }))
+          .filter((entry) => entry.actor)
+      : []
+    const partyVisitorById = new Map(partyVisitors.map((entry) => [entry.guest.id, entry]))
+    const allVisitorActors = [...liveVisitors]
+    for (const { actor } of partyVisitors) {
+      if (!allVisitorActors.some((v) => v.id === actor.id)) allVisitorActors.push(actor)
+    }
+    const activeVisitorIds = new Set(allVisitorActors.map((v) => v.id))
     for (const [vid, entry] of visitorRigs) {
       if (!activeVisitorIds.has(vid)) {
         entry.rig.dispose()
         visitorRigs.delete(vid)
       }
     }
-    if (!s.inside && !build && !party && liveVisitors.length) {
-      const missing = liveVisitors.filter((v) => !visitorRigs.has(v.id))
-      if (missing.length) {
-        missing.sort((a, b) => {
-          const av = visible(a.x, a.z) ? 0 : 100
-          const bv = visible(b.x, b.z) ? 0 : 100
-          return av + dist(a, follow) - (bv + dist(b, follow))
+    if (!build && allVisitorActors.length) {
+      // Ensure invited tea party visitors are rigged right away (outdoors or indoors).
+      for (const { actor } of partyVisitors) {
+        if (visitorRigs.has(actor.id)) continue
+        visitorRigs.set(actor.id, {
+          rig: playerModel(world, lib, actor.look, false, actor.angle, 'vis-' + actor.id + '-'),
+          ui: { moving: false, velocity: 0, tool: 'hand', wave: false, cheer: false, air: null, landing: 0, swing: 0, fishing: null, camera: null },
         })
-        const buildAll = !!(capture && !capture.live)
-        const deadline = performance.now() + 8
-        let built = 0
-        for (const v of missing) {
-          if (!buildAll && built > 0 && performance.now() > deadline) break
-          if (!buildAll && !visible(v.x, v.z) && built > 0) break
-          visitorRigs.set(v.id, {
-            rig: playerModel(world, lib, v.look, false, v.angle, 'vis-' + v.id + '-'),
-            ui: { moving: false, velocity: 0, tool: 'hand', wave: false, cheer: false, air: null, landing: 0, swing: 0, fishing: null, camera: null },
+      }
+      if (!s.inside) {
+        const missing = liveVisitors.filter((v) => !visitorRigs.has(v.id))
+        if (missing.length) {
+          missing.sort((a, b) => {
+            const av = visible(a.x, a.z) ? 0 : 100
+            const bv = visible(b.x, b.z) ? 0 : 100
+            return av + dist(a, follow) - (bv + dist(b, follow))
           })
-          built++
+          const buildAll = !!(capture && !capture.live)
+          const deadline = performance.now() + 8
+          let built = 0
+          for (const v of missing) {
+            if (!buildAll && built > 0 && performance.now() > deadline) break
+            if (!buildAll && !visible(v.x, v.z) && built > 0) break
+            visitorRigs.set(v.id, {
+              rig: playerModel(world, lib, v.look, false, v.angle, 'vis-' + v.id + '-'),
+              ui: { moving: false, velocity: 0, tool: 'hand', wave: false, cheer: false, air: null, landing: 0, swing: 0, fishing: null, camera: null },
+            })
+            built++
+          }
         }
       }
     }
-    for (const v of liveVisitors) {
+    for (const v of allVisitorActors) {
       const entry = visitorRigs.get(v.id)
       if (!entry) continue
-      const show = !s.inside && !build && !party && visible(v.x, v.z, 1.5)
+      const pEntry = partyVisitorById.get(v.id)
+      if (pEntry) {
+        const g = pEntry.guest
+        const seated = !!g.arrived && !!v.seated
+        const walkingIn = !seated && !s.inside && !!g.route
+        const show = !build && (seated || walkingIn) && visible(v.x, v.z, 1.5)
+        entry.rig.root.isActive = show
+        if (!show) continue
+        if (seated) {
+          const seatY = SEAT_SPECS[g.seat.id]?.y ?? g.lift ?? 0.52
+          const vGround = curve.surface(g.seat.x, g.seat.z)
+          const vElev = vGround + seatY
+          const vPose = {
+            x: g.seat.x,
+            z: g.seat.z,
+            angle: g.angle,
+            pose: 'sit',
+            pitch: 0,
+            roll: 0,
+          }
+          entry.ui.moving = false
+          entry.ui.velocity = 0
+          entry.ui.wave = (v.wave || 0) > 0
+          entry.ui.cheer = (v.cheer || 0) > 0
+          entry.ui.camera = null
+          entry.rig(v, time, dt, entry.ui, itemAt(a, round(g.seat.x), round(g.seat.z)), vElev, vGround, vPose)
+        } else {
+          const vFloor = inside(s.island, round(v.x), round(v.z))
+            ? STEP * terraceLevel(s.island, v.x, v.z)
+            : outerElevation(v.x, v.z)
+          const vElev = curve.height(v.x, v.z) + vFloor
+          const vGround = curve.surface(v.x, v.z)
+          entry.ui.moving = !!v.moving
+          entry.ui.velocity = v.speed || 0
+          entry.ui.wave = (v.wave || 0) > 0
+          entry.ui.cheer = (v.cheer || 0) > 0
+          entry.ui.camera = null
+          entry.rig(v, time, dt, entry.ui, itemAt(s.island, round(v.x), round(v.z)), vElev, vGround, null)
+        }
+        continue
+      }
+      const show = !s.inside && !build && visible(v.x, v.z, 1.5)
       entry.rig.root.isActive = show
       if (!show) continue
       const vActObj = v.activity ? s.island.items[key(v.activity.x, v.activity.z)] : null
@@ -1125,7 +1190,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       if (capture || nowMs - marksAt > 90) {
         marksAt = nowMs
         ui.partyMarks = party.guests.map((g) => {
-          const at = project(g.seat.x, g.seat.z, 1.05 + (g.lift || 0))
+          const at = project(g.seat.x, g.seat.z, (g.type === 'visitor' ? 1.55 : 1.05) + (g.lift || 0))
           return {
             id: g.id,
             left: (at.x / width) * 100,
@@ -1178,12 +1243,11 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     }
     if (ui.party) {
       if (ui.party.phase === 'result') return
-      for (const a of game.animals) {
-        if (!a.seated) continue
-        const g = ui.party.guests.find((x) => x.id === a.id)
-        const y = 0.55 + Math.max(0, (g?.lift || 0) - 0.03)
-        if (dist(project(a.x, a.z, y), screen) < height * 0.076 * s.zoom * hitScale) {
-          game.click(a, 'animal')
+      for (const g of ui.party.guests) {
+        if (!g.arrived) continue
+        const y = g.type === 'visitor' ? 0.78 + (g.lift || 0) : 0.55 + Math.max(0, (g.lift || 0) - 0.03)
+        if (dist(project(g.seat.x, g.seat.z, y), screen) < height * 0.076 * s.zoom * hitScale) {
+          game.click(g, g.type === 'visitor' ? 'visitor' : 'animal')
           return
         }
       }

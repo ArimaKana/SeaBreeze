@@ -16,8 +16,9 @@ import {
   ClipboardList,
   Hand,
 } from 'lucide-vue-next'
-import { TEAS, TREATS, RECIPES, FAVORITES, FAVORITE_TOPIC, TOPICS, POUR, tierHeat } from '../game/tea.js'
+import { TEAS, TREATS, RECIPES, favoriteOf, favoriteTopicOf, guestProfile, TOPICS, POUR, tierHeat } from '../game/tea.js'
 import { stickers } from './stickers.js'
+import { lookImage } from './lookImages.js'
 const { game } = defineProps({ game: Object })
 const { ui } = game
 const p = computed(() => ui.party)
@@ -34,8 +35,12 @@ const phaseText = computed(() => {
   if (p.value.phase === 'ending') return '大家都心满意足啦！'
   return '点点客人，回应心愿'
 })
-const favTea = (id) => TEAS[FAVORITES[id]?.tea]?.name || ''
-const favTreat = (id) => TREATS[FAVORITES[id]?.treat]?.name || ''
+const favTea = (id) => TEAS[favoriteOf(id)?.tea]?.name || ''
+const favTreat = (id) => TREATS[favoriteOf(id)?.treat]?.name || ''
+const visitorAvatar = (id) => {
+  const p = guestProfile(id)
+  return p?.look?.hair ? lookImage('hair-' + p.look.hair) : ''
+}
 const kindLabel = (id) => (TEAS[id] ? '茶' : '点心')
 // What the guest in front of you seems to want, in the words of the recipe notes.
 const ask = computed(() => {
@@ -50,8 +55,8 @@ const options = computed(() =>
     const g = pickGuest.value,
       chat = g.wish === 'chat'
     const loved = chat
-      ? tastes(g.id).topic && FAVORITE_TOPIC[g.kind] === id
-      : tastes(g.id).treat && FAVORITES[g.id]?.treat === id
+      ? tastes(g.id).topic && favoriteTopicOf(g) === id
+      : tastes(g.id).treat && favoriteOf(g.id)?.treat === id
     return { id, loved, label: chat ? TOPICS[id] : TREATS[id]?.name }
   }),
 )
@@ -159,20 +164,21 @@ function bubble(m) {
           </div>
           <div class="guests">
             <figure v-for="g in result.guests" :key="g.id">
-              <span class="face">
-                <svg viewBox="0 0 80 60" role="img" :aria-label="g.name">
+              <span class="face" :class="{ visitor: g.type === 'visitor' }">
+                <img v-if="g.type === 'visitor'" class="visitor-avatar" :src="visitorAvatar(g.id)" :alt="g.name" />
+                <svg v-else viewBox="0 0 80 60" role="img" :aria-label="g.name">
                   <g v-html="stickers[g.name]"></g>
                 </svg>
               </span>
               <figcaption>
-                <b>{{ g.name }}</b>
+                <b>{{ g.name }}<em v-if="g.title" class="role">{{ g.title }}</em></b>
                 <span class="hearts" :aria-label="g.mood + ' 颗尽兴心'">
                   <Heart v-for="n in 3" :key="n" :class="{ on: n <= g.mood }" />
                 </span>
                 <small v-if="g.favored.tea || g.favored.treat || g.favored.topic">
                   <span v-if="g.favored.tea">爱喝 {{ favTea(g.id) }}</span>
                   <span v-if="g.favored.treat">爱吃 {{ favTreat(g.id) }}</span>
-                  <span v-if="g.favored.topic">爱聊 {{ TOPICS[FAVORITE_TOPIC[g.kind]] }}</span>
+                  <span v-if="g.favored.topic">爱聊 {{ TOPICS[favoriteTopicOf(g)] }}</span>
                 </small>
                 <small v-else-if="g.mood >= 3">尽兴回礼</small>
               </figcaption>
@@ -600,17 +606,37 @@ function bubble(m) {
 .guests .face {
   width: 4.3em;
   flex: none;
+  display: grid;
+  place-items: center;
 }
 .guests .face svg {
   width: 100%;
   overflow: visible;
+}
+.guests .visitor-avatar {
+  width: 3.1em;
+  height: 3.1em;
+  border-radius: 50%;
+  background: #f5ebd1;
+  border: 0.12em solid #fff;
+  box-shadow: 0 0.1em 0 #d8c69b;
+  object-fit: cover;
 }
 .guests figcaption {
   display: grid;
   gap: 0.1em;
 }
 .guests b {
+  display: flex;
+  align-items: baseline;
+  gap: 0.3em;
   font-size: 0.92em;
+}
+.guests .role {
+  font-style: normal;
+  font-size: 0.78em;
+  font-weight: 700;
+  color: #937455;
 }
 .guests .hearts {
   display: flex;

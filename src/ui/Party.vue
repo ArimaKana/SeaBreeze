@@ -13,6 +13,7 @@ import {
   Construction,
   Armchair,
   ClipboardList,
+  Sparkles,
 } from 'lucide-vue-next'
 import {
   TEAS,
@@ -20,8 +21,8 @@ import {
   RECIPES,
   TEA_IDS,
   TREAT_IDS,
-  FAVORITES,
-  FAVORITE_TOPIC,
+  favoriteOf,
+  favoriteTopicOf,
   TOPICS,
   learnText,
   tierHeat,
@@ -29,15 +30,21 @@ import {
 } from '../game/tea.js'
 import { FRIEND, BEST } from '../game/journal.js'
 import { stickers } from './stickers.js'
+import { lookImage } from './lookImages.js'
 const { game } = defineProps({ game: Object })
 const { s, ui, journal } = game
 const j = s.journal
 const report = ref('')
+const guestFilter = ref('全部')
 const tabs = ['茶席', '煮茶', '烘焙', '邀请']
 const setup = computed(() => {
   void ui.revision
+  void ui.visitorRevision
   return game.partySetup()
 })
+const visitors = computed(() => game.partyVisitors())
+const invitableVisitors = computed(() => visitors.value.filter((v) => v.invitable).length)
+const invitableAnimals = computed(() => game.animals.filter((a) => hearts(a.id) >= 1).length)
 const orders = computed(() => journal.orders())
 const hearts = (id) => j.friends[id] || 0
 const bagOf = (id) => s.bag[RECIPES[id]?.name] || 0
@@ -48,6 +55,10 @@ const fish = computed(() => anyFishCount(s.bag))
 function show(tab) {
   report.value = ''
   ui.partyTab = tab
+  game.sound()
+}
+function filterGuests(kind) {
+  guestFilter.value = kind
   game.sound()
 }
 function lockText(id) {
@@ -147,7 +158,7 @@ function start() {
           <small>招待客人 +8，给到最爱再 +4；茶倒七分满、猜中点心、聊对话题各 +4，连着招待还有默契加成</small>
         </div>
         <div class="hints">
-          <p>茶会需要 1 壶茶、2–3 款点心和 2–4 位至少 1 颗心的朋友。</p>
+          <p>茶会需要 1 壶茶、2–3 款点心和 2–4 位朋友（至少 1 颗心的小动物，或来访/已结识的海岛客人）。</p>
           <p>请 {{ crowd }} 位客人时，热度到 {{ tierHeat(crowd)[2] }} 是两星，到 {{ tierHeat(crowd)[3] }} 是三星。客人越多，门槛越高。</p>
           <p>客人尽兴后会送上回礼；每位朋友每天最多通过茶会增加 1 颗心，最多 5 颗心成为知己。</p>
         </div>
@@ -254,43 +265,98 @@ function start() {
       </template>
       <template v-else>
         <p class="tip">
-          选择 2–4 位至少 1 颗心的朋友。每位朋友每天的第一次茶会最多增加 1 颗心，尽兴还会送你回礼。
+          选择 2–4 位朋友一起喝茶：小动物需至少 1 颗心，来岛游玩或已结识的海岛客人也可直接邀请。每位朋友每天首次茶会最多增加 1 颗心，尽兴还会送你回礼。
         </p>
-        <div class="guests">
-          <button
-            v-for="a in game.animals"
-            :key="a.id"
-            class="guest"
-            :class="{ on: picked(a.id), off: hearts(a.id) < 1 }"
-            :disabled="hearts(a.id) < 1"
-            :aria-pressed="picked(a.id)"
-            @click="invite(a)"
-          >
-            <span class="face">
-              <svg viewBox="0 0 80 60" role="img" :aria-label="a.name">
-                <g filter="url(#party-die)" v-html="stickers[a.name]"></g>
-              </svg>
-            </span>
-            <b>{{ a.name }}</b>
-            <span class="hearts" :aria-label="hearts(a.id) + ' 颗心'">
-              <Heart
-                v-for="n in BEST"
-                :key="n"
-                :class="{ on: n <= hearts(a.id), best: n > FRIEND && n <= hearts(a.id) }"
-              />
-            </span>
-            <small v-if="hearts(a.id) < 1">还不够熟悉（至少 1 颗心）</small>
-            <small v-else>
-              <span v-if="tastes(a.id).tea">爱喝 {{ TEAS[FAVORITES[a.id]?.tea]?.name }}</span>
-              <span v-else>茶口味待发现</span>
-              ·
-              <span v-if="tastes(a.id).treat">爱吃 {{ TREATS[FAVORITES[a.id]?.treat]?.name }}</span>
-              <span v-else>点心口味待发现</span>
-              <template v-if="tastes(a.id).topic"> · 爱聊 {{ TOPICS[FAVORITE_TOPIC[a.kind]] }}</template>
-            </small>
-            <span class="pick" v-if="picked(a.id)">已邀请</span>
+        <div class="line groups guest-filter">
+          <button :class="{ on: guestFilter === '全部' }" @click="filterGuests('全部')">
+            全部<small>{{ invitableVisitors + invitableAnimals }} 可邀</small>
+          </button>
+          <button :class="{ on: guestFilter === '海岛客人' }" @click="filterGuests('海岛客人')">
+            海岛客人<small>{{ invitableVisitors }}/{{ visitors.length }}</small>
+          </button>
+          <button :class="{ on: guestFilter === '小动物' }" @click="filterGuests('小动物')">
+            小动物<small>{{ invitableAnimals }}/{{ game.animals.length }}</small>
           </button>
         </div>
+        <template v-if="guestFilter === '全部' || guestFilter === '海岛客人'">
+          <h4 class="section"><Sparkles />海岛客人</h4>
+          <div class="guests">
+            <button
+              v-for="v in visitors"
+              :key="v.id"
+              class="guest visitor-guest"
+              :class="{ on: picked(v.id), off: !v.invitable }"
+              :disabled="!v.invitable"
+              :aria-pressed="picked(v.id)"
+              @click="invite(v)"
+            >
+              <span class="face visitor-face">
+                <img class="visitor-avatar" :src="lookImage('hair-' + v.look.hair)" :alt="v.name" />
+              </span>
+              <b class="name-row">
+                {{ v.name }}
+                <em class="role">{{ v.title }}</em>
+                <span v-if="v.onIsland" class="status-pill live">岛上游玩中</span>
+                <span v-else-if="v.met" class="status-pill met">已结识</span>
+              </b>
+              <span class="hearts" :aria-label="v.hearts + ' 颗心'">
+                <Heart
+                  v-for="n in BEST"
+                  :key="n"
+                  :class="{ on: n <= v.hearts, best: n > FRIEND && n <= v.hearts }"
+                />
+              </span>
+              <small v-if="!v.invitable">还没来岛上做客（摆放游乐设施可吸引）</small>
+              <small v-else>
+                <span v-if="tastes(v.id).tea">爱喝 {{ TEAS[favoriteOf(v.id)?.tea]?.name }}</span>
+                <span v-else>茶口味待发现</span>
+                ·
+                <span v-if="tastes(v.id).treat">爱吃 {{ TREATS[favoriteOf(v.id)?.treat]?.name }}</span>
+                <span v-else>点心口味待发现</span>
+                <template v-if="tastes(v.id).topic"> · 爱聊 {{ TOPICS[favoriteTopicOf(v.id)] }}</template>
+              </small>
+              <span class="pick" v-if="picked(v.id)">已邀请</span>
+            </button>
+          </div>
+        </template>
+        <template v-if="guestFilter === '全部' || guestFilter === '小动物'">
+          <h4 class="section"><Heart />小动物伙伴</h4>
+          <div class="guests">
+            <button
+              v-for="a in game.animals"
+              :key="a.id"
+              class="guest"
+              :class="{ on: picked(a.id), off: hearts(a.id) < 1 }"
+              :disabled="hearts(a.id) < 1"
+              :aria-pressed="picked(a.id)"
+              @click="invite(a)"
+            >
+              <span class="face">
+                <svg viewBox="0 0 80 60" role="img" :aria-label="a.name">
+                  <g filter="url(#party-die)" v-html="stickers[a.name]"></g>
+                </svg>
+              </span>
+              <b>{{ a.name }}</b>
+              <span class="hearts" :aria-label="hearts(a.id) + ' 颗心'">
+                <Heart
+                  v-for="n in BEST"
+                  :key="n"
+                  :class="{ on: n <= hearts(a.id), best: n > FRIEND && n <= hearts(a.id) }"
+                />
+              </span>
+              <small v-if="hearts(a.id) < 1">还不够熟悉（至少 1 颗心）</small>
+              <small v-else>
+                <span v-if="tastes(a.id).tea">爱喝 {{ TEAS[favoriteOf(a.id)?.tea]?.name }}</span>
+                <span v-else>茶口味待发现</span>
+                ·
+                <span v-if="tastes(a.id).treat">爱吃 {{ TREATS[favoriteOf(a.id)?.treat]?.name }}</span>
+                <span v-else>点心口味待发现</span>
+                <template v-if="tastes(a.id).topic"> · 爱聊 {{ TOPICS[favoriteTopicOf(a)] }}</template>
+              </small>
+              <span class="pick" v-if="picked(a.id)">已邀请</span>
+            </button>
+          </div>
+        </template>
       </template>
     </div>
     <footer class="foot">
@@ -710,6 +776,20 @@ function start() {
   font-weight: 600;
   color: #a08b6a;
 }
+.guest-filter {
+  gap: 0.42em;
+  margin-bottom: 0.25em;
+  flex-wrap: wrap;
+}
+.guest-filter button {
+  padding: 0.42em 0.85em;
+  font-size: 0.86em;
+}
+.guest-filter small {
+  font-size: 0.8em;
+  margin-left: 0.25em;
+  opacity: 0.78;
+}
 .guests {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -731,13 +811,53 @@ function start() {
 .guest .face {
   grid-row: span 4;
   width: 4.6em;
+  display: grid;
+  place-items: center;
 }
 .guest .face svg {
   width: 100%;
   overflow: visible;
 }
+.guest .visitor-avatar {
+  width: 3.4em;
+  height: 3.4em;
+  border-radius: 50%;
+  background: #f5ebd1;
+  border: 0.14em solid #fff;
+  box-shadow: 0 0.12em 0 #d8c69b;
+  object-fit: cover;
+}
 .guest b {
   font-size: 0.95em;
+}
+.guest .name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.28em;
+}
+.guest.on .name-row {
+  padding-right: 3.1em;
+}
+.guest .role {
+  font-style: normal;
+  font-size: 0.76em;
+  font-weight: 700;
+  color: #937455;
+}
+.guest .status-pill {
+  font-size: 0.68em;
+  font-weight: 800;
+  padding: 0.1em 0.46em;
+  border-radius: 1em;
+}
+.guest .status-pill.live {
+  background: #d3f4e6;
+  color: #1f7a64;
+}
+.guest .status-pill.met {
+  background: #ffefc4;
+  color: #945d17;
 }
 .guest .hearts {
   display: flex;

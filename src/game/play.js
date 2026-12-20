@@ -17,9 +17,13 @@ import {
   MAX_VISITORS,
   VISITOR_TIP,
   VISITOR_MOOD_GIFT,
+  VISITOR_ROSTER,
+  VISITOR_SPEED,
   islandAttraction,
   syncVisitors,
   stepVisitors,
+  dismountVisitor,
+  nearestOpenTile,
   evictVisitorsForPlayer,
   nearestVisitor,
   visitorStatusText,
@@ -35,7 +39,9 @@ import {
   TEAS,
   TREATS,
   RECIPES,
-  CHATS,
+  chatsOf,
+  guestInviteError,
+  isVisitorInvitable,
   isTeaTable,
   isStove,
   findSeats,
@@ -2020,6 +2026,7 @@ export function createGame(s, storage) {
     if (ui.party) {
       if (ui.party.phase === 'result') return
       if (point?.kind === 'animal' && point.animal) return tapGuest(point.animal.id)
+      if (point?.kind === 'visitor' && point.visitor) return tapGuest(point.visitor.id)
       return partyAction()
     }
     if (ui.fishing) {
@@ -2353,7 +2360,7 @@ export function createGame(s, storage) {
     if (ui.panel || ui.crossing || ui.air) return
     if (ui.party) {
       if (ui.party.phase === 'result') return
-      if (kind === 'animal' || ui.partyPour) return tapGuest(p.id)
+      if (kind === 'animal' || kind === 'visitor' || ui.partyPour) return tapGuest(p.id)
       if (kind === 'bug' || kind === 'door' || kind === 'stairs') return
       const path = goNear(s, cell(p), walkable(s, round(p.x), round(p.z)) ? 0 : 1)
       if (path) {
@@ -2473,8 +2480,30 @@ export function createGame(s, storage) {
       season: ui.season,
       hour: ui.hour,
       heat: startHeat(c.total, table.tea, ui.hour, ui.season),
-      error: canStartParty(s, table, ui.partyGuests),
+      error: canStartParty(s, table, ui.partyGuests, { visitors }),
     }
+  }
+  function partyVisitors() {
+    void ui.visitorRevision
+    const activeIds = new Set(visitors.filter((v) => v.state !== 'leaving').map((v) => v.id))
+    const met = s.journal.visitors?.met || []
+    return VISITOR_ROSTER.map((p) => {
+      const aff = journal.visitorAffinity(p.id)
+      const onIsland = activeIds.has(p.id)
+      const known = met.includes(p.id)
+      const invitable = isVisitorInvitable(s, p.id, visitors)
+      return {
+        id: p.id,
+        name: p.name,
+        title: p.title,
+        look: p.look,
+        hearts: aff.hearts,
+        affinity: aff.points,
+        onIsland,
+        met: known,
+        invitable,
+      }
+    }).sort((a, b) => Number(b.onIsland) - Number(a.onIsland) || Number(b.invitable) - Number(a.invitable))
   }
   // The tea entry opens the nearest tea table in the current area, so it works
   // without hunting for the table in the scene first.
@@ -2578,9 +2607,9 @@ export function createGame(s, storage) {
   }
   function toggleGuest(id) {
     if (ui.party) return false
-    const a = animals.find((x) => x.id === id)
-    if (!a || (s.journal.friends?.[id] || 0) < 1) {
-      note((a?.name || '这位朋友') + '还不够熟悉（至少 1 颗心）')
+    const err = guestInviteError(s, id, visitors)
+    if (err) {
+      note(err)
       return false
     }
     const at = ui.partyGuests.indexOf(id)
@@ -2592,20 +2621,29 @@ export function createGame(s, storage) {
     sound()
     return true
   }
+  function partyGuestActor(g) {
+    if (!g) return null
+    if (g.type === 'visitor') return visitors.find((x) => x.id === g.id) || g.actor || null
+    return animals.find((x) => x.id === g.id) || null
+  }
+  function guestWalkSpeed(g, actor) {
+    if (g.type === 'visitor') return VISITOR_SPEED * 1.35
+    return (animalKinds[actor?.kind]?.speed || 2) * 1.8
+  }
   // Guests close enough to stroll over walk to their seat during the gather
   // moment. Anyone farther away follows the scent of tea and settles in
   // without a long cross-island trek.
   const WALK_BUDGET = 2800
-  function routeTime(a, route) {
+  function routeTime(g, actor, route) {
     let len = 0,
-      x = a.x,
-      z = a.z
+      x = actor.x,
+      z = actor.z
     for (const wp of route) {
       len += Math.hypot(wp.x - x, wp.z - z)
       x = wp.x
       z = wp.z
     }
-    return (len / Math.max(0.1, (animalKinds[a.kind]?.speed || 2) * 1.8)) * 1000
+    return (len / Math.max(0.1, guestWalkSpeed(g, actor))) * 1000
   }
   // Grid route for a guest to reach the cells beside a seat. Returns null
   // when the seat is not reachable on foot, so the guest can pop in instead.
@@ -2647,19 +2685,30 @@ export function createGame(s, storage) {
     }
     return null
   }
-  function arriveGuest(g, a) {
+  function arriveGuest(g, actor) {
     g.arrived = true
     g.route = null
-    if (!a) return
-    a.x = g.seat.x
-    a.z = g.seat.z
-    a.angle = g.angle
-    a.goal = null
-    a.moving = false
-    a.run = 0
-    a.follow = 0
-    a.seated = true
-    a.joy = 0.7
+    if (!actor) return
+    actor.x = g.seat.x
+    actor.z = g.seat.z
+    actor.angle = g.angle
+    actor.moving = false
+    actor.seated = true
+    if (g.type === 'visitor') {
+      actor.speed = 0
+      actor.route = []
+      actor.targetItem = null
+      actor.activity = null
+      actor.transition = null
+      actor.state = 'party'
+      actor.joy = 1.2
+      actor.wave = 1.4
+    } else {
+      actor.goal = null
+      actor.run = 0
+      actor.follow = 0
+      actor.joy = 0.7
+    }
   }
   // Starting from across the island brings the host to the table, so every
   // guest is in view. A host who is already there stays put.
@@ -2690,7 +2739,7 @@ export function createGame(s, storage) {
     if (ui.activity) leaveActivity(true, null, true)
     const table = partyTable()
     const guestIds = [...ui.partyGuests]
-    const err = canStartParty(s, table, guestIds)
+    const err = canStartParty(s, table, guestIds, { visitors })
     if (err) {
       note(err)
       sound(3)
@@ -2699,8 +2748,73 @@ export function createGame(s, storage) {
     const now = performance.now()
     const party = createParty(s, table, guestIds, { now, hour: ui.hour, season: ui.season })
     joinTable(party, table)
+    const invitedIds = new Set(party.guests.map((g) => g.id))
+    const seatKeys = new Set()
+    if (!s.inside) {
+      for (const g of party.guests) {
+        const seatObj = itemAt(s.island, g.seat.x, g.seat.z)
+        if (seatObj) seatKeys.add(key(seatObj.x, seatObj.z))
+      }
+      for (const v of visitors) {
+        if (invitedIds.has(v.id)) continue
+        if (v.activity && seatKeys.has(key(v.activity.x, v.activity.z))) {
+          dismountVisitor(v, s, true)
+        }
+      }
+    }
+    party.seatKeys = seatKeys
     let byScent = false
     party.guests.forEach((g, i) => {
+      if (g.type === 'visitor') {
+        const v = visitors.find((x) => x.id === g.id)
+        if (v) {
+          if (v.activity) dismountVisitor(v, s, true)
+          g.wasLeaving = v.state === 'leaving'
+          g.returnPos = { x: v.x, z: v.z, angle: v.angle }
+          v.route = []
+          v.targetItem = null
+          v.moving = false
+          v.speed = 0
+          v.transition = null
+          v.state = 'party'
+          v.seated = false
+          if (!s.inside) {
+            const route = seatRoute({ x: v.x, z: v.z }, g.seat)
+            if (route && route.length && routeTime(g, v, route) <= WALK_BUDGET) {
+              g.route = route
+              g.routeIndex = 0
+            } else if (route && !route.length) g.arriveAt = now
+            else {
+              g.scent = true
+              byScent = true
+              g.arriveAt = now + 350 + i * 220
+            }
+          }
+        } else {
+          // Previously met visitor invited from town: arrives by tea scent.
+          g.actor = {
+            id: g.id,
+            name: g.name,
+            title: g.title,
+            look: { ...g.look },
+            x: g.seat.x,
+            z: g.seat.z,
+            angle: g.angle,
+            state: 'party',
+            seated: false,
+            moving: false,
+            speed: 0,
+            joy: 0,
+            wave: 0,
+            cheer: 0,
+          }
+          g.scent = true
+          byScent = true
+          g.arriveAt = now + 350 + i * 220
+        }
+        if (!g.route && !g.arrived && !g.arriveAt) g.arriveAt = now + 350 + i * 220
+        return
+      }
       const a = animals.find((x) => x.id === g.id)
       if (!a) {
         g.arrived = true
@@ -2712,7 +2826,7 @@ export function createGame(s, storage) {
       a.run = 0
       if (!s.inside) {
         const route = seatRoute({ x: a.x, z: a.z }, g.seat)
-        if (route && route.length && routeTime(a, route) <= WALK_BUDGET) {
+        if (route && route.length && routeTime(g, a, route) <= WALK_BUDGET) {
           g.route = route
           g.routeIndex = 0
         } else if (route && !route.length) g.arriveAt = now
@@ -2732,6 +2846,7 @@ export function createGame(s, storage) {
     ui.partyPops = []
     ui.partyMarks = []
     ui.partyGuests = []
+    if (party.guests.some((g) => g.type === 'visitor')) ui.visitorRevision++
     panel()
     note(byScent ? '茶话会开始啦，远处的朋友循着茶香入座啦' : '茶话会开始啦，点点客人回应心愿吧', 3)
     sound(2)
@@ -2744,6 +2859,14 @@ export function createGame(s, storage) {
     // Nobody steps the guests, nor anyone while the bill is shown, but their
     // delight still passes.
     for (const a of animals) if (ids.has(a.id) || p.phase === 'result') a.joy = Math.max(0, a.joy - dt)
+    for (const g of p.guests) {
+      if (g.type !== 'visitor') continue
+      const v = partyGuestActor(g)
+      if (!v) continue
+      v.joy = Math.max(0, (v.joy || 0) - dt)
+      v.wave = Math.max(0, (v.wave || 0) - dt)
+      v.cheer = Math.max(0, (v.cheer || 0) - dt)
+    }
     if (p.phase === 'result') return
     stepAnimals(
       animals.filter((a) => !ids.has(a.id)),
@@ -2752,30 +2875,45 @@ export function createGame(s, storage) {
       s.player,
       ui.velocity > 3.4,
     )
+    const removed = stepVisitors(visitors, s, dt, {
+      player: s.player,
+      playerActivity: null,
+      chattingId: null,
+      rides,
+      elapsed,
+      blockedItems: p.area === 'island' ? p.seatKeys : null,
+    })
+    if (removed) {
+      ui.visitorCount = visitors.filter((v) => v.state !== 'leaving').length
+      ui.visitorRevision++
+    }
     if (p.phase === 'gather') {
       let all = true
       for (const g of p.guests) {
-        const a = animals.find((x) => x.id === g.id)
-        if (!g.arrived && g.route && g.routeIndex < g.route.length && a) {
-          let step = (animalKinds[a.kind]?.speed || 2) * 1.8 * dt
+        const actor = partyGuestActor(g)
+        if (!g.arrived && g.route && g.routeIndex < g.route.length && actor) {
+          const walkSpeed = guestWalkSpeed(g, actor)
+          let step = walkSpeed * dt
           while (step > 0 && g.routeIndex < g.route.length) {
             const wp = g.route[g.routeIndex]
-            const dx = wp.x - a.x,
-              dz = wp.z - a.z,
+            const dx = wp.x - actor.x,
+              dz = wp.z - actor.z,
               len = Math.hypot(dx, dz)
             if (len <= step) {
-              a.x = wp.x
-              a.z = wp.z
+              actor.x = wp.x
+              actor.z = wp.z
               g.routeIndex++
               step -= len
-              a.moving = true
-              a.run = 1
+              actor.moving = true
+              if (g.type === 'visitor') actor.speed = walkSpeed
+              else actor.run = 1
             } else {
-              a.x += (dx / Math.max(len, 1e-4)) * step
-              a.z += (dz / Math.max(len, 1e-4)) * step
-              a.angle = Math.atan2(dx, dz)
-              a.moving = true
-              a.run = 1
+              actor.x += (dx / Math.max(len, 1e-4)) * step
+              actor.z += (dz / Math.max(len, 1e-4)) * step
+              actor.angle = Math.atan2(dx, dz)
+              actor.moving = true
+              if (g.type === 'visitor') actor.speed = walkSpeed
+              else actor.run = 1
               step = 0
             }
           }
@@ -2784,11 +2922,11 @@ export function createGame(s, storage) {
             g.arriveAt = now
           }
         }
-        if (!g.arrived && g.arriveAt && now >= g.arriveAt) arriveGuest(g, a)
+        if (!g.arrived && g.arriveAt && now >= g.arriveAt) arriveGuest(g, actor)
         if (!g.arrived) all = false
       }
       if (all || now >= p.gatherUntil) {
-        for (const g of p.guests) if (!g.arrived) arriveGuest(g, animals.find((x) => x.id === g.id))
+        for (const g of p.guests) if (!g.arrived) arriveGuest(g, partyGuestActor(g))
         p.phase = 'hosting'
         p.hostingAt = now
         p.guests.forEach((g, i) => {
@@ -2873,8 +3011,11 @@ export function createGame(s, storage) {
     const p = ui.party
     if (!raiseCups(p, performance.now())) return false
     for (const g of p.guests) {
-      const a = animals.find((x) => x.id === g.id)
-      if (a) a.joy = 1.2
+      const actor = partyGuestActor(g)
+      if (actor) {
+        actor.joy = g.type === 'visitor' ? 1.8 : 1.2
+        if (g.type === 'visitor') actor.cheer = 2.0
+      }
       pop(g.id, '干杯！', 'cheer')
     }
     note('干杯！茶会热度 +' + CHEER_HEAT, 2.6)
@@ -2897,9 +3038,15 @@ export function createGame(s, storage) {
     else if (res.fav || res.skill || res.done) sound(2)
     else sound(1)
     pop(id, '+' + res.gain + (res.combo > 1 ? ' 默契 ×' + res.combo : ''), res.slip ? 'slip' : res.skill || res.fav ? 'great' : '')
-    ui.heart = { x: g.seat.x, z: g.seat.z, lift: g.lift || 0, at: Date.now() }
-    const a = animals.find((x) => x.id === id)
-    if (a && !res.slip) a.joy = 0.9
+    ui.heart = { x: g.seat.x, z: g.seat.z, lift: (g.lift || 0) + (g.type === 'visitor' ? 0.5 : 0), at: Date.now() }
+    const actor = partyGuestActor(g)
+    if (actor && !res.slip) {
+      actor.joy = g.type === 'visitor' ? 1.4 : 0.9
+      if (g.type === 'visitor') {
+        if (res.fav || res.skill || res.done) actor.cheer = 1.6
+        else actor.wave = 1.4
+      }
+    }
     let line
     if (res.fav) {
       const name = res.kind === 'tea' ? TEAS[res.recipe]?.name : TREATS[res.recipe]?.name
@@ -2910,7 +3057,7 @@ export function createGame(s, storage) {
     else if (res.skill && res.kind === 'treat') line = '猜中啦！' + g.name + '想吃的就是' + TREATS[res.recipe]?.name
     else if (res.skill) line = g.name + '最爱聊' + TOPICS[choice] + '，说个不停'
     else if (res.kind === 'chat') {
-      line = choose(CHATS[g.kind] || CHATS.rabbit)
+      line = choose(chatsOf(g))
     } else if (res.kind === 'tea') {
       line = g.name + '喝了一口茶，露出满足的表情'
     } else {
@@ -2949,7 +3096,43 @@ export function createGame(s, storage) {
       delete table.tea
       delete table.treats
     }
+    let hadVisitor = false
+    let syncNeeded = false
     for (const g of p.guests) {
+      if (g.type === 'visitor') {
+        hadVisitor = true
+        const v = visitors.find((x) => x.id === g.id)
+        if (v) {
+          v.seated = false
+          v.moving = false
+          v.speed = 0
+          v.route = []
+          v.targetItem = null
+          v.activity = null
+          v.transition = null
+          v.state = 'idle'
+          v.timer = 1.2
+          v.joy = 2.0
+          v.cheer = 1.8
+          adjustVisitorMood(v, g.mood >= 3 ? 25 : g.mood >= 2 ? 15 : 8)
+          if (p.area === 'island') {
+            const spot = nearestOpenTile(s, g.seat, 4) || g.returnPos
+            if (spot) {
+              v.x = spot.x
+              v.z = spot.z
+            }
+          } else if (g.returnPos) {
+            v.x = g.returnPos.x
+            v.z = g.returnPos.z
+            v.angle = g.returnPos.angle ?? v.angle
+          }
+          if (g.wasLeaving) syncNeeded = true
+        } else if (g.actor) {
+          g.actor.seated = false
+          g.actor.joy = 0.9
+        }
+        continue
+      }
       const a = animals.find((x) => x.id === g.id)
       if (!a) continue
       a.seated = false
@@ -2967,6 +3150,8 @@ export function createGame(s, storage) {
     tuneStop = null
     tuneTimer = 0
     const outcome = journal.finishTea(summary)
+    if (hadVisitor) ui.visitorRevision++
+    if (syncNeeded) refreshVisitors(false, false)
     p.phase = 'result'
     p.result = { ...summary, ...outcome }
     ui.partyPick = null
@@ -3803,6 +3988,7 @@ export function createGame(s, storage) {
     freeHousing,
     partyTable,
     partySetup,
+    partyVisitors,
     openTea,
     buildTea,
     openParty,

@@ -14,6 +14,11 @@ import {
   RECIPE_IDS,
   INITIAL_LEARNED,
   FAVORITES,
+  VISITOR_FAVORITES,
+  ALL_FAVORITES,
+  VISITOR_TOPICS,
+  VISITOR_RETURN_GIFTS,
+  VISITOR_CHATS,
   RETURN_GIFTS,
   CHATS,
   SEATS,
@@ -23,6 +28,12 @@ import {
   isTeaTable,
   isStove,
   isTeaName,
+  isVisitorId,
+  guestProfile,
+  favoriteOf,
+  favoriteTopicOf,
+  returnGiftOf,
+  chatsOf,
   recipeIdByName,
   recipeName,
   anyFishCount,
@@ -49,7 +60,9 @@ import {
   raiseCups,
   dailyOrders,
   orderText,
+  orderMet,
 } from '../src/game/tea.js'
+import { VISITOR_ROSTER, VISITOR_MAX_AFFINITY } from '../src/game/visitors.js'
 
 function setup(state = freshWorld()) {
   let saved
@@ -979,4 +992,262 @@ test('old saves gain tea fields and prepared tea and treats cannot be sold', () 
   const tasks = g.journal.tasks()
   assert(tasks.some((t) => t.id === 'teaFirst' && t.icon === 'tea'))
   assert.equal(g.journal.tastesFound(), 0)
+})
+
+test('seaside town visitors have complete tea tastes, topics, chats and return gifts', () => {
+  assert.equal(Object.keys(VISITOR_FAVORITES).length, VISITOR_ROSTER.length)
+  assert.equal(Object.keys(ALL_FAVORITES).length, animalRoster.length + VISITOR_ROSTER.length)
+  for (const v of VISITOR_ROSTER) {
+    assert.equal(isVisitorId(v.id), true)
+    const prof = guestProfile(v.id)
+    assert.equal(prof?.type, 'visitor')
+    assert.equal(prof?.name, v.name)
+    const fav = favoriteOf(v.id)
+    assert(fav && TEAS[fav.tea] && !TEAS[fav.tea].season && TREATS[fav.treat], v.id + ' has non-seasonal favorite tea & treat')
+    assert(TOPICS[VISITOR_TOPICS[v.id]], v.id + ' has a favorite topic')
+    assert.equal(favoriteTopicOf(v.id), VISITOR_TOPICS[v.id])
+    assert(VISITOR_RETURN_GIFTS[v.id] && price(VISITOR_RETURN_GIFTS[v.id]) > 0, v.id + ' has valid return gift')
+    assert.equal(returnGiftOf({ id: v.id, type: 'visitor', kind: 'visitor' }), VISITOR_RETURN_GIFTS[v.id])
+    assert(VISITOR_CHATS[v.id]?.length >= 3, v.id + ' has tea chat lines')
+    assert.deepEqual(chatsOf({ id: v.id, type: 'visitor', kind: 'visitor' }), VISITOR_CHATS[v.id])
+  }
+})
+
+test('visitors can be invited alone or alongside animals, walk or arrive by scent, and gain tastes, affinity, mood and return gifts', () => {
+  const g = setup()
+  const { s, journal } = g
+  const table = garden(g)
+  // Attract multiple live visitors by placing playground facilities nearby.
+  put(s.island, 'carousel', 10, 10)
+  put(s.island, 'swing', 18, 10)
+  g.change(true)
+  assert(g.visitors.length >= 2, 'live visitors are present on the island')
+
+  const liveV = g.visitors.find((v) => v.id === 'momo') || g.visitors[0]
+  const otherLiveV = g.visitors.find((v) => v.id !== liveV.id && v.state !== 'leaving')
+  assert(liveV && otherLiveV)
+  const unvisited = VISITOR_ROSTER.find(
+    (p) => !g.visitors.some((v) => v.id === p.id) && !s.journal.visitors.met.includes(p.id),
+  )
+  assert(unvisited, 'at least one visitor has not visited yet')
+
+  // Prepare tea & treats matching liveV's favorite tea & treat.
+  const fav = favoriteOf(liveV.id)
+  table.tea = fav.tea
+  table.treats = [fav.treat, fav.treat === 'applePie' ? 'carrotCake' : 'applePie']
+  s.journal.friends['rabbit-white'] = 1
+
+  // Unvisited & unmet visitor cannot be invited yet; live visitor or met visitor can.
+  assert.match(canStartParty(s, table, [unvisited.id, 'rabbit-white'], { visitors: g.visitors }), /还没来岛上做客/)
+  assert.equal(canStartParty(s, table, [liveV.id, otherLiveV.id], { visitors: g.visitors }), '')
+  assert.equal(canStartParty(s, table, [liveV.id, 'rabbit-white'], { visitors: g.visitors }), '')
+
+  // Mark a non-island visitor as met -> invitable too!
+  s.journal.visitors.met.push(unvisited.id)
+  assert.equal(canStartParty(s, table, [liveV.id, unvisited.id], { visitors: g.visitors }), '')
+
+  // Verify partyVisitors() exposes status & ordering cleanly.
+  const pVisitors = g.partyVisitors()
+  assert.equal(pVisitors.length, VISITOR_ROSTER.length)
+  assert.equal(pVisitors.find((x) => x.id === liveV.id)?.onIsland, true)
+  assert.equal(pVisitors.find((x) => x.id === liveV.id)?.invitable, true)
+  assert.equal(pVisitors.find((x) => x.id === unvisited.id)?.met, true)
+  assert.equal(pVisitors.find((x) => x.id === unvisited.id)?.invitable, true)
+
+  // Place liveV near the tea table (3 tiles away) so they walk in; place otherLiveV sitting on a party stool so they get evicted!
+  liveV.x = 13
+  liveV.z = 18
+  liveV.state = 'idle'
+  liveV.activity = null
+  const moodBefore = (liveV.mood = 55)
+  otherLiveV.state = 'play'
+  otherLiveV.activity = {
+    kind: 'sit',
+    area: 'island',
+    x: 14,
+    z: 15,
+    id: 'stool',
+    rot: 0,
+    seatIndex: 0,
+    age: 1,
+    phase: 0,
+    boost: 0,
+    exit: { x: 14, z: 16 },
+  }
+
+  // Enable the 'visitor' daily tea order to verify it completes.
+  s.journal.tea.orders = { day: s.journal.day, list: ['visitor'], done: [] }
+  assert(orderText('visitor').length > 0)
+
+  g.openParty(table)
+  assert(g.toggleGuest(liveV.id))
+  assert(g.toggleGuest(unvisited.id))
+  assert(g.toggleGuest('rabbit-white'))
+  assert.equal(g.ui.partyGuests.length, 3)
+  assert.equal(g.partySetup().error, '')
+  assert(g.startParty())
+
+  const p = g.ui.party
+  assert.equal(p.guests.length, 3)
+  // Non-invited visitor on the party stool was evicted immediately.
+  assert.equal(otherLiveV.activity, null)
+  assert.equal(liveV.state, 'party')
+
+  const gLive = p.guests.find((x) => x.id === liveV.id)
+  const gMet = p.guests.find((x) => x.id === unvisited.id)
+  const gAnimal = p.guests.find((x) => x.id === 'rabbit-white')
+  assert.equal(gLive.type, 'visitor')
+  assert.equal(gMet.type, 'visitor')
+  assert.equal(gAnimal.type, 'animal')
+  // Live near visitor walks over; met non-island visitor arrives by scent with temporary actor.
+  assert(gLive.route && gLive.route.length > 0 && !gLive.scent)
+  assert(gMet.scent && gMet.actor && !gMet.route)
+
+  // Complete gather phase.
+  p.gatherUntil = performance.now() - 1
+  g.step()
+  assert.equal(p.phase, 'hosting')
+  assert.equal(gLive.arrived, true)
+  assert.equal(liveV.seated, true)
+  assert.equal(gMet.arrived, true)
+  assert.equal(gMet.actor.seated, true)
+
+  // Serve liveV favorite tea (perfect pour), favorite treat, and favorite topic.
+  gLive.wish = 'tea'
+  gLive.wishUntil = performance.now() + 18000
+  assert(g.tapGuest(liveV.id))
+  g.ui.partyPour.at = performance.now() - g.ui.partyPour.ms * 0.7
+  assert(g.stopPour())
+  assert.equal(gLive.favored.tea, true)
+  assert.equal(gLive.mood, 2)
+  assert(liveV.cheer > 0, 'delighted visitor cheers while seated')
+
+  // Clicking a visitor guest directly opens the treat/topic picker.
+  gLive.wish = 'chat'
+  gLive.wishUntil = performance.now() + 18000
+  g.click(gLive, 'visitor')
+  assert.equal(g.ui.partyPick, liveV.id)
+  assert(g.partyChoose(favoriteTopicOf(gLive)))
+  assert.equal(gLive.favored.topic, true)
+  assert.equal(gLive.done, true)
+  assert.equal(gLive.mood, 3)
+
+  // Serve met visitor favorite treat via serveParty.
+  const metFav = favoriteOf(unvisited.id)
+  gMet.wish = 'treat'
+  gMet.wishUntil = performance.now() + 18000
+  assert(g.serveParty(unvisited.id, 'treat', table.treats[0]))
+  gMet.wish = 'chat'
+  gMet.wishUntil = performance.now() + 18000
+  assert(g.serveParty(unvisited.id, 'chat', 'weather'))
+  assert(g.ui.toast.length > 0)
+
+  // Serve rabbit so everyone has mood >= 1, then test cheer()!
+  gAnimal.mood = 1
+  g.step()
+  assert(p.cheer && !p.cheer.done)
+  assert(g.cheer())
+  assert(liveV.cheer > 0 && gMet.actor.cheer > 0)
+
+  // Finish the party and inspect rewards & persistence.
+  assert(g.endParty())
+  assert.equal(p.phase, 'result')
+  const res = p.result
+  assert(res.orders.some((o) => o.id === 'visitor'), 'visitor daily tea order completed')
+  assert(orderMet('visitor', res))
+  assert(res.newTastes.some((t) => t.animal === liveV.id && t.kind === 'tea'))
+  assert(res.newTastes.some((t) => t.animal === liveV.id && t.kind === 'topic'))
+  assert.equal(s.journal.tea.tastes[liveV.id].tea, true)
+  assert.equal(s.journal.tea.tastes[liveV.id].topic, true)
+
+  // Visitor affinity increased (+2 = 1 heart) in j.visitors.affinity, NOT in animal j.friends!
+  assert.equal(s.journal.friends[liveV.id], undefined)
+  assert.equal(s.journal.visitors.affinity[liveV.id], 2)
+  assert.equal(journal.visitorAffinity(liveV.id).hearts, 1)
+  assert(s.journal.visitors.met.includes(liveV.id))
+  assert(res.hearts.some((h) => h.id === liveV.id && h.type === 'visitor' && h.gain === 1 && h.hearts === 1))
+
+  // Visitor mood 3 awards return gift into bag.
+  const expectedGift = VISITOR_RETURN_GIFTS[liveV.id]
+  assert(res.gifts.some((x) => x.name === expectedGift), 'mood-3 visitor gave return gift')
+  assert((s.bag[expectedGift] || 0) >= 1)
+
+  // Live visitor is restored to idle outdoor state with boosted mood.
+  assert.equal(liveV.state, 'idle')
+  assert.equal(liveV.seated, false)
+  assert(liveV.mood > moodBefore, 'attending a tea party lifts live visitor mood')
+  assert.equal(gMet.actor.seated, false)
+
+  // Memory card records both visitor and animal IDs and survives save/reload.
+  const mem = s.journal.tea.memories.at(-1)
+  assert(mem.guests.includes(liveV.id) && mem.guests.includes(unvisited.id) && mem.guests.includes('rabbit-white'))
+  g.save(true)
+  const reloaded = g.restore()
+  assert.equal(reloaded.journal.visitors.affinity[liveV.id], 2)
+  assert.equal(reloaded.journal.tea.tastes[liveV.id].tea, true)
+  assert(reloaded.journal.tea.memories.at(-1).guests.includes(liveV.id))
+
+  // Reaching 3 hearts with a visitor via tea party awards friendship gift and caps at VISITOR_MAX_AFFINITY.
+  s.journal.visitors.affinity[liveV.id] = 4 // 2 hearts
+  s.journal.day = 20261221
+  const friendRes = journal.finishTea(
+    summary([{ id: liveV.id, type: 'visitor', name: liveV.name, kind: 'visitor', mood: 2, done: false, favored: {} }]),
+  )
+  assert.equal(s.journal.visitors.affinity[liveV.id], 6)
+  assert.equal(friendRes.hearts[0]?.became, true)
+  assert.equal(friendRes.hearts[0]?.gift, VISITOR_RETURN_GIFTS[liveV.id])
+  s.journal.visitors.affinity[liveV.id] = VISITOR_MAX_AFFINITY
+  s.journal.day = 20261222
+  const cappedRes = journal.finishTea(
+    summary([{ id: liveV.id, type: 'visitor', name: liveV.name, kind: 'visitor', mood: 3, done: true, favored: {} }]),
+  )
+  assert.deepEqual(cappedRes.hearts, [])
+  assert.equal(s.journal.visitors.affinity[liveV.id], VISITOR_MAX_AFFINITY)
+})
+
+test('visitors can attend indoor tea parties and live outdoor visitors restore their outdoor coordinates afterward', () => {
+  const g = setup()
+  const { s } = g
+  put(s.island, 'carousel', 14, 28)
+  g.change(true)
+  const liveV = g.visitors.find((v) => v.state !== 'leaving')
+  assert(liveV)
+  liveV.x = 16
+  liveV.z = 30
+  liveV.angle = 1.2
+  liveV.state = 'idle'
+  liveV.activity = null
+
+  const metOnly = VISITOR_ROSTER.find((p) => !g.visitors.some((v) => v.id === p.id))
+  s.journal.visitors.met.push(metOnly.id)
+
+  // Go indoors and set up a tea table + 2 cushions in the room.
+  g.door()
+  assert.equal(s.inside, true)
+  s.room.items = {}
+  const table = put(s.room, 'teaTable', 3, 2)
+  put(s.room, 'cushion', 2, 2)
+  put(s.room, 'cushion', 5, 2)
+  table.tea = 'daisy'
+  table.treats = ['applePie', 'carrotCake']
+
+  g.openParty(table)
+  assert(g.toggleGuest(liveV.id))
+  assert(g.toggleGuest(metOnly.id))
+  assert(g.startParty())
+  const p = g.ui.party
+  assert.equal(p.area, 'room')
+  p.gatherUntil = performance.now() - 1
+  g.step()
+  assert.equal(p.phase, 'hosting')
+  assert(p.guests.every((x) => x.arrived))
+  assert.equal(liveV.seated, true)
+
+  // Ending the indoor party restores liveV back to their saved outdoor island coordinates!
+  assert(g.endParty())
+  assert.equal(liveV.seated, false)
+  assert.equal(liveV.state, 'idle')
+  assert.equal(liveV.x, 16)
+  assert.equal(liveV.z, 30)
+  assert.equal(g.visitors.some((v) => v.id === metOnly.id), false, 'met-only guest does not leak into live outdoor visitors')
 })
