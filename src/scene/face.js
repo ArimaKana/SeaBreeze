@@ -174,16 +174,45 @@ function getHeadGeom() {
 }
 
 // ---------- 五官 ----------
-const EYES = {
+export const EYES = {
   round: { a: 0.115, b: 0.103, tilt: 0.016 },
   almond: { a: 0.113, b: 0.077, tilt: 0.113 },
   droopy: { a: 0.11, b: 0.08, tilt: -0.139 },
   sleepy: { a: 0.101, b: 0.065, tilt: 0.01, lid: 0.29 },
   cat: { a: 0.111, b: 0.081, tilt: 0.222 },
   smile: { a: 0.098, b: 0.048, closed: true },
+  starry: { a: 0.119, b: 0.109, tilt: 0.02, starry: true },
+  lash: { a: 0.116, b: 0.095, tilt: 0.055, lash: true },
+  wink: { a: 0.115, b: 0.103, tilt: 0.02, wink: true },
 }
 const EYE_X = 0.236,
   EYE_Y = -0.134
+function drawStar4(ctx, cx, cy, outer, inner) {
+  ctx.beginPath()
+  for (let i = 0; i < 8; i++) {
+    const r = i % 2 === 0 ? outer : inner
+    const a = (i * Math.PI) / 4
+    const x = cx + Math.cos(a) * r
+    const y = cy + Math.sin(a) * r
+    if (i === 0) ctx.moveTo(x, y)
+    else ctx.lineTo(x, y)
+  }
+  ctx.closePath()
+  ctx.fill()
+}
+function drawLashFlick(ctx, x0, y0, cx, cy, x1, y1, thick) {
+  const dx = x1 - x0,
+    dy = y1 - y0,
+    len = Math.hypot(dx, dy) || 1
+  const nx = (-dy / len) * thick,
+    ny = (dx / len) * thick
+  ctx.beginPath()
+  ctx.moveTo(x0 + nx, y0 + ny)
+  ctx.quadraticCurveTo(cx + nx * 0.45, cy + ny * 0.45, x1, y1)
+  ctx.quadraticCurveTo(cx - nx * 0.45, cy - ny * 0.45, x0 - nx, y0 - ny)
+  ctx.closePath()
+  ctx.fill()
+}
 function drawEye(ctx, side, eye, look, blink) {
   const { a, b } = eye
   ctx.save()
@@ -191,7 +220,20 @@ function drawEye(ctx, side, eye, look, blink) {
   ctx.scale(side, 1)
   ctx.rotate(eye.tilt || 0)
   ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
   const ink = '#623326'
+  if (!blink && eye.wink && side === 1) {
+    ctx.strokeStyle = ink
+    ctx.lineWidth = 0.023
+    ctx.beginPath()
+    ctx.moveTo(-a * 0.78, 0.004)
+    ctx.quadraticCurveTo(a * 0.08, 0.036, a * 0.84, 0.044)
+    ctx.moveTo(-a * 0.78, 0.004)
+    ctx.quadraticCurveTo(a * 0.06, -0.034, a * 0.74, -0.048)
+    ctx.stroke()
+    ctx.restore()
+    return
+  }
   if (blink || eye.closed) {
     ctx.strokeStyle = ink
     ctx.lineWidth = 0.022
@@ -217,28 +259,44 @@ function drawEye(ctx, side, eye, look, blink) {
   ctx.save()
   ctx.clip()
 
-  // One painted iris, a pale lower crescent and a single point of light.
+  // One painted iris, a pale lower crescent and luminous catchlights.
   const iris = ctx.createLinearGradient(0, 0.89, 0, -0.89)
-  iris.addColorStop(0, hex(tone(look.eyeColor, -0.177, 0.016)))
+  iris.addColorStop(0, hex(tone(look.eyeColor, eye.starry ? -0.22 : -0.177, eye.starry ? 0.04 : 0.016)))
   iris.addColorStop(0.55, hex(tone(look.eyeColor, -0.013)))
-  iris.addColorStop(1, hex(tone(look.eyeColor, 0.206, 0.073, 0.036)))
+  iris.addColorStop(1, hex(tone(look.eyeColor, eye.starry ? 0.26 : 0.206, 0.073, 0.036)))
   ctx.beginPath()
   ctx.ellipse(-0.026, 0.117, 0.9, 1.011, 0, 0, TAU)
   ctx.fillStyle = iris
   ctx.fill()
   ctx.clip()
   ctx.beginPath()
-  ctx.ellipse(-0.035, -0.868, 0.634, 0.396, 0, 0, TAU)
-  ctx.fillStyle = hex(tone(look.eyeColor, 0.318, 0.052, 0.047))
+  ctx.ellipse(-0.035, -0.868, eye.starry ? 0.7 : 0.634, eye.starry ? 0.45 : 0.396, 0, 0, TAU)
+  ctx.fillStyle = hex(tone(look.eyeColor, eye.starry ? 0.37 : 0.318, 0.06, 0.047))
   ctx.fill()
   ctx.beginPath()
-  ctx.ellipse(-0.03, 0.156, look.eyes === 'cat' ? 0.282 : 0.49, 0.586, 0, 0, TAU)
-  ctx.fillStyle = hex(tone(look.eyeColor, -0.158))
+  ctx.ellipse(-0.03, 0.156, look.eyes === 'cat' ? 0.282 : eye.starry ? 0.51 : 0.49, 0.586, 0, 0, TAU)
+  ctx.fillStyle = hex(tone(look.eyeColor, eye.starry ? -0.2 : -0.158))
   ctx.fill()
-  ctx.beginPath()
-  ctx.ellipse(side * 0.383, 0.354, 0.186, 0.205, 0, 0, TAU)
-  ctx.fillStyle = '#fffef7'
-  ctx.fill()
+  if (eye.starry) {
+    ctx.fillStyle = '#fffef7'
+    drawStar4(ctx, side * 0.33, 0.35, 0.38, 0.12)
+    ctx.beginPath()
+    ctx.ellipse(-side * 0.36, -0.34, 0.13, 0.135, 0, 0, TAU)
+    ctx.fill()
+    ctx.fillStyle = '#fff6c7'
+    drawStar4(ctx, side * 0.4, -0.35, 0.17, 0.055)
+  } else {
+    ctx.beginPath()
+    ctx.ellipse(side * 0.383, 0.354, 0.186, 0.205, 0, 0, TAU)
+    ctx.fillStyle = '#fffef7'
+    ctx.fill()
+    if (eye.lash || eye.wink) {
+      ctx.beginPath()
+      ctx.ellipse(-side * 0.3, -0.33, 0.092, 0.102, 0, 0, TAU)
+      ctx.fillStyle = '#fffef7'
+      ctx.fill()
+    }
+  }
   ctx.restore()
   ctx.beginPath()
   lid()
@@ -246,6 +304,24 @@ function drawEye(ctx, side, eye, look, blink) {
   ctx.bezierCurveTo(-0.616, top + 0.187, -0.964, 0.652 * top, -1, 0.06)
   ctx.fillStyle = ink
   ctx.fill()
+  if (eye.lash) {
+    ctx.fillStyle = ink
+    drawLashFlick(ctx, 0.88, 0.24, 1.18, 0.36, 1.38, 0.64, 0.095)
+    drawLashFlick(ctx, 0.76, 0.58, 1.04, 0.76, 1.24, 1.06, 0.09)
+    drawLashFlick(ctx, 0.52, 0.88, 0.74, 1.1, 0.9, 1.34, 0.075)
+    ctx.strokeStyle = rgba(ink, 0.52)
+    ctx.lineWidth = 0.085
+    ctx.beginPath()
+    ctx.moveTo(-0.78, 0.84)
+    ctx.bezierCurveTo(-0.34, 1.46, 0.36, 1.44, 0.78, 0.94)
+    ctx.stroke()
+    ctx.fillStyle = rgba(ink, 0.78)
+    drawLashFlick(ctx, 0.84, -0.58, 1.02, -0.7, 1.14, -0.86, 0.048)
+    drawLashFlick(ctx, 0.58, -0.84, 0.72, -1.0, 0.82, -1.14, 0.042)
+  } else if (eye.starry) {
+    ctx.fillStyle = ink
+    drawLashFlick(ctx, 0.9, 0.22, 1.1, 0.32, 1.24, 0.5, 0.065)
+  }
   ctx.restore()
 }
 
@@ -311,7 +387,7 @@ function paintFace(canvas, look, extra, blink) {
   ctx.setTransform(size / FACE.width, 0, 0, -size / FACE.height, size / 2, size / 2)
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
-  const eye = EYES[look.eyes]
+  const eye = EYES[look.eyes] || EYES.round
   const blush = hex(tone(look.skin, -0.069, 0.062, -0.067))
   for (const side of [-1, 1]) {
     ctx.save()
@@ -636,6 +712,77 @@ function hairCurtain(h, color, long) {
   }
 }
 
+function sculptedCurtain(h, color, rows, o = {}) {
+  const baseHex = typeof color === 'string' ? color : hex(color)
+  const capEdge = o.capEdge ?? 42
+  if (o.cap !== false) {
+    patch(
+      h,
+      baseHex,
+      'clay',
+      (u, v) => {
+        const az = (u - 0.5) * 204
+        const edge = capEdge * (1 - smooth(28, 79, Math.abs(az))) - 11 * smooth(68, 102, Math.abs(az))
+        return hp(az, edge + (90 - edge) * v, o.capK ?? 1.032)
+      },
+      40,
+      20,
+    )
+  }
+  const freq = o.freq ?? 12
+  const fluteAmp = o.flute ?? 0.016
+  const flowAmp = o.flow ?? 0.5
+  const hemAmp = o.hem ?? 0.025
+  const hemFreq = o.hemFreq ?? 5
+  const waveAmp = o.wave ?? 0
+  const waveFreq = o.waveFreq ?? 2.3
+  const sweepMax = o.sweep ?? 0.1
+  const sweepEnd = o.sweepEnd ?? -0.74
+  const thickness = o.thickness ?? 0.051
+  function point(u, v, inset = 0) {
+    const step = (1 - v) * (rows.length - 1),
+      k = Math.min(Math.floor(step), rows.length - 2),
+      mix = step - k
+    const [y, rx, rz, gap] = rows[k].map((b, i) => {
+      const a = rows[Math.max(0, k - 1)][i],
+        c = rows[k + 1][i],
+        d = rows[Math.min(rows.length - 1, k + 2)][i]
+      return b + mix * 0.5 * (c - a + mix * (2 * a - 5 * b + 4 * c - d + mix * (3 * (b - c) + d - a)))
+    })
+    const a = gap * RAD + u * (TAU - 2 * gap * RAD)
+    const flow = flowAmp * Math.sin(v * TAU + a)
+    const strand = Math.cos(a * freq + flow)
+    const flute = fluteAmp * smooth(0, 0.17, rx) * strand
+    const wave = waveAmp * Math.sin(v * TAU * waveFreq + 0.55 * Math.cos(a * 2)) * (1 - smooth(0.55, 0.94, v))
+    const hem = hemAmp * Math.cos(hemFreq * a) * (1 - smooth(0, 0.42, v))
+    const sweep = sweepMax * smooth(-0.2, sweepEnd, y)
+    return [
+      (rx + flute + wave - inset) * Math.sin(a),
+      y + hem,
+      (rz + flute + wave * 0.75 - inset) * Math.cos(a) - 0.027 - sweep,
+    ]
+  }
+  patch(h, baseHex, 'clay', (u, v) => point(u, v), 88, (rows.length - 1) * 2)
+  patch(h, tone(baseHex, -0.036), 'clay', (u, v) => point(1 - u, v, thickness), 64, rows.length - 1)
+  patch(h, baseHex, 'clay', (u, v) => point(u, 0, thickness * v), 88, 2)
+  for (const edge of [0, 1]) {
+    patch(h, tone(baseHex, -0.015), 'clay', (u, v) => point(edge, v, (edge ? 1 - u : u) * (thickness + 0.004)), 2, rows.length - 1)
+  }
+}
+
+function hairBow(parent, color, x, y, z, scale = 1) {
+  const bow = group(parent, x, y, z).setScale(scale)
+  const bright = tone(color, 0.08)
+  for (const s of [-1, 1]) {
+    const loop = ball(bow, color, s * 0.095, 0.012, 0, 0.108, 0.072, 0.056)
+    loop.setRotation(0.08, -s * 0.22, s * 0.24)
+    const ribbon = ball(bow, color, s * 0.068, -0.105, -0.012, 0.036, 0.095, 0.024)
+    ribbon.setRotation(0.18, 0, -s * 0.34)
+  }
+  ball(bow, bright, 0, 0, 0.026, 0.054, 0.052, 0.044)
+  return bow
+}
+
 function gatheredHair(h, color) {
   const crown = gridGeometry(88, 40, (u, v) => {
     const az = 360 * u - 180,
@@ -792,7 +939,7 @@ function hang(h, at, make) {
   ;(h.hanging ||= []).push(hinge)
 }
 
-const HAIR_STYLES = {
+export const HAIR_STYLES = {
   breeze(h, color) {
     shell(h, color, {
       k: 1.056,
@@ -1805,6 +1952,594 @@ const HAIR_STYLES = {
       )
     sweptBangs(h, color)
   },
+  doubleBun(h, color, tie, extra) {
+    const isHat = ['cap', 'hat', 'beret', 'beanie'].includes(extra)
+    gatheredHair(h, color)
+    for (const s of [-1, 1]) {
+      const bunGroup = group(h, s * (isHat ? 0.5 : 0.43), isHat ? -0.145 : 0.458, isHat ? -0.175 : -0.055)
+        .setRotation(isHat ? -0.18 : 0.16, 0, -s * (isHat ? 1.18 : 0.58))
+        .setScale(isHat ? 0.79 : 1)
+      const orbGeo = sphereGeom(1, 48, 22),
+        pos = orbGeo.positions
+      for (let i = 0; i < pos.length; i += 3) {
+        const x = pos[i],
+          y = pos[i + 1],
+          z = pos[i + 2]
+        const groove = 1 + 0.075 * Math.cos(7 * Math.atan2(x, z) + 2.6 * y) * (1 - y * y)
+        pos[i] = x * 0.205 * groove
+        pos[i + 1] = y * 0.172
+        pos[i + 2] = z * 0.192 * groove
+      }
+      computeVertexNormals(orbGeo)
+      smoothRingSeam(orbGeo, 48, 22)
+      part(bunGroup, orbGeo, color)
+      for (let i = 0; i < 5; i++) {
+        const pts = [-0.72, -0.22, 0.28, 0.72, 0.94].map((y) => {
+          const a = (i * TAU) / 5 + y * 0.62 * s,
+            r = Math.sqrt(1 - y * y)
+          return [0.206 * r * Math.sin(a), 0.172 * y, 0.193 * r * Math.cos(a)]
+        })
+        lock(bunGroup, tone(color, i % 2 ? 0.012 : -0.008), pts, 0.056, 0.028, 'swept')
+      }
+      const band = part(bunGroup, torusGeom(0.16, 0.036, 12, 32), tie, 'felt', 2)
+      band.setPosition(0, -0.112, 0)
+      band.setRotation(Math.PI / 2, 0, 0)
+      ball(bunGroup, tone(tie, 0.09), s * 0.055, -0.115, 0.175, 0.052, 0.038, 0.036)
+      ball(bunGroup, tie, -s * 0.03, -0.115, 0.178, 0.048, 0.034, 0.034)
+    }
+    // Soft full wispy arched bangs covering the hairline smoothly with gentle airy tips
+    for (const [az0, az1, az2, end, w, shade] of [
+      [-18, -40, -52, 6, 0.112, -0.006],
+      [-10, -24, -31, 10, 0.112, 0.006],
+      [0, -4, -9, 13, 0.106, 0.012],
+      [6, 14, 19, 12, 0.108, 0],
+      [16, 33, 42, 9, 0.112, 0.006],
+      [22, 46, 56, 4, 0.106, -0.008],
+    ]) {
+      lock(
+        h,
+        tone(color, shade),
+        [hp(az0, 79, 1.045), hp(az1 * 0.78, 54, 1.095), hp(az1, 30, 1.114), hp(az2, end, 1.092)],
+        w,
+        0.062,
+        'leaf',
+      )
+    }
+    for (const s of [-1, 1]) {
+      lock(
+        h,
+        color,
+        [
+          [s * 0.405, 0.19, 0.2],
+          [s * 0.462, 0.015, 0.21],
+          [s * 0.435, -0.135, 0.228],
+          [s * 0.468, -0.255, 0.222],
+          [s * 0.418, -0.355, 0.215],
+        ],
+        0.046,
+        0.04,
+        'plume',
+        HAIR_FRONT,
+      )
+    }
+  },
+  hime(h, color) {
+    sculptedCurtain(
+      h,
+      color,
+      [
+        [0.554, 0.012, 0.01, 13],
+        [0.532, 0.19, 0.17, 16],
+        [0.462, 0.36, 0.32, 24],
+        [0.326, 0.484, 0.416, 37],
+        [0.168, 0.542, 0.472, 54],
+        [-0.025, 0.562, 0.488, 60],
+        [-0.205, 0.552, 0.46, 63],
+        [-0.375, 0.525, 0.422, 72],
+        [-0.54, 0.502, 0.382, 86],
+        [-0.68, 0.486, 0.354, 98],
+        [-0.785, 0.468, 0.335, 108],
+        [-0.805, 0.448, 0.318, 114],
+      ],
+      { capEdge: 26, freq: 16, flute: 0.011, flow: 0.16, hem: 0.008, sweep: 0.075 },
+    )
+    // Full straight princess blunt bangs
+    for (const [az, end, w] of [
+      [-50, 9, 0.114],
+      [-30, 9.5, 0.114],
+      [-10, 10, 0.115],
+      [10, 10, 0.115],
+      [30, 9.5, 0.114],
+      [50, 9, 0.114],
+    ]) {
+      lock(
+        h,
+        color,
+        [hp(az * 0.3, 82, 1.04), hp(az * 0.7, 57, 1.084), hp(az, 32, 1.104), hp(az, end, 1.096)],
+        w,
+        0.068,
+        'blunt',
+      )
+    }
+    // Iconic square-cut cheek-length hime sidelocks
+    for (const s of [-1, 1]) {
+      lock(
+        h,
+        color,
+        [
+          hp(s * 46, 66, 1.055),
+          hp(s * 60, 34, 1.088),
+          [s * 0.476, 0.025, 0.25],
+          [s * 0.478, -0.155, 0.264],
+          [s * 0.466, -0.295, 0.26],
+          [s * 0.446, -0.352, 0.246],
+        ],
+        0.112,
+        0.066,
+        'blunt',
+        HAIR_FRONT,
+      )
+      lock(
+        h,
+        tone(color, -0.015),
+        [
+          hp(s * 64, 54, 1.055),
+          hp(s * 76, 20, 1.082),
+          [s * 0.535, -0.1, 0.09],
+          [s * 0.525, -0.35, 0.04],
+          [s * 0.485, -0.62, -0.02],
+        ],
+        0.095,
+        0.056,
+        'plume',
+      )
+    }
+  },
+  wolf(h, color, tie, extra) {
+    const isHat = ['cap', 'hat', 'beret', 'beanie'].includes(extra)
+    // Cohesive layered upper shell + sculpted back nape body (no spiky gaps under chin)
+    shell(h, tone(color, -0.014), {
+      k: 1.056,
+      hairline: (a) => 35 - 42 * smooth(24, 72, Math.abs(a)) - 39 * smooth(80, 145, Math.abs(a)),
+    })
+    sculptedCurtain(
+      h,
+      tone(color, -0.014),
+      [
+        [0.44, 0.37, 0.33, 62],
+        [0.24, 0.495, 0.435, 76],
+        [0.02, 0.535, 0.468, 88],
+        [-0.18, 0.528, 0.452, 98],
+        [-0.35, 0.515, 0.422, 108],
+        [-0.49, 0.525, 0.405, 118],
+        [-0.57, 0.545, 0.408, 126],
+      ],
+      { cap: false, freq: 11, flute: 0.02, flow: 0.35, hem: 0.028, hemFreq: 7, sweep: 0.1, sweepEnd: -0.56 },
+    )
+    // Soft overlapping crown layers hugging the skull cleanly for a wolf-cut top
+    for (let i = 0; i < 10; i++) {
+      const az = -162 + i * 36
+      if (Math.abs(az) < 56) continue
+      lock(
+        h,
+        tone(color, i % 2 ? 0.01 : -0.01),
+        [
+          hp(az * 0.72, 78, 1.042),
+          hp(az, 50, 1.088),
+          hp(az + Math.sign(az) * 4, 20, 1.092),
+          hp(az + Math.sign(az) * 7, -8, 1.062),
+        ],
+        0.122,
+        0.052,
+        'swept',
+      )
+    }
+    if (!isHat) {
+      lock(
+        h,
+        tone(color, 0.016),
+        [
+          [0.04, 0.515, 0.02],
+          [-0.06, 0.575, 0.01],
+          [-0.19, 0.595, -0.02],
+          [-0.28, 0.545, -0.04],
+        ],
+        0.066,
+        0.04,
+        'leaf',
+        FORWARD,
+      )
+    }
+    // Lush overlapping feathered wolf bangs (naturally parted, soft layered tips, no flat hairline)
+    for (const [az0, az1, az2, end, w, shade] of [
+      [-14, -44, -55, 2, 0.114, -0.01],
+      [-6, -28, -36, 7, 0.116, 0.008],
+      [6, -10, -17, 10, 0.114, 0.014],
+      [12, 8, 2, 6, 0.112, 0],
+      [16, 26, 33, 9, 0.116, 0.008],
+      [20, 44, 54, 2, 0.114, -0.01],
+    ]) {
+      lock(
+        h,
+        tone(color, shade),
+        [hp(az0, 80, 1.05), hp(az1 * 0.78, 53, 1.106), hp(az1, 28, 1.118), hp(az2, end, 1.088)],
+        w,
+        0.058,
+        'leaf',
+      )
+    }
+    // Tapered cheek-hugging wolf sideburns & iconic outward-kicking side-nape flicks
+    for (const s of [-1, 1]) {
+      // Face-framing tapered cheek strand curving gently inward toward the jaw
+      lock(
+        h,
+        color,
+        [
+          hp(s * 56, 44, 1.082),
+          [s * 0.486, 0.055, 0.236],
+          [s * 0.482, -0.125, 0.244],
+          [s * 0.45, -0.268, 0.254],
+          [s * 0.392, -0.352, 0.26],
+        ],
+        0.088,
+        0.054,
+        'leaf',
+        HAIR_FRONT,
+      )
+      // Mid-side layered feather hugging behind the cheek
+      lock(
+        h,
+        tone(color, -0.008),
+        [
+          hp(s * 74, 34, 1.095),
+          [s * 0.538, 0.0, 0.095],
+          [s * 0.542, -0.185, 0.055],
+          [s * 0.576, -0.345, 0.045],
+        ],
+        0.096,
+        0.056,
+        'swept',
+      )
+      // Signature outward-flipped wolf collar tails peeking cleanly on left & right of neck
+      lock(
+        h,
+        color,
+        [
+          hp(s * 94, 14, 1.08),
+          [s * 0.548, -0.13, -0.085],
+          [s * 0.525, -0.33, -0.11],
+          [s * 0.575, -0.475, -0.085],
+          [s * 0.65, -0.52, -0.045],
+        ],
+        0.104,
+        0.06,
+        'leaf',
+        HAIR_FRONT,
+      )
+      lock(
+        h,
+        tone(color, -0.018),
+        [
+          hp(s * 116, 12, 1.075),
+          [s * 0.495, -0.16, -0.25],
+          [s * 0.475, -0.37, -0.27],
+          [s * 0.535, -0.525, -0.255],
+          [s * 0.605, -0.57, -0.215],
+        ],
+        0.105,
+        0.06,
+        'leaf',
+      )
+    }
+    // Layered feathered back tips over the nape curtain (visible from side & back)
+    for (const [az, drop, shade] of [
+      [-146, -0.58, 0.006],
+      [-165, -0.61, -0.01],
+      [180, -0.62, 0.008],
+      [165, -0.61, -0.01],
+      [146, -0.58, 0.006],
+    ]) {
+      const a = az * RAD,
+        sa = Math.sin(a),
+        ca = Math.cos(a)
+      lock(
+        h,
+        tone(color, shade),
+        [
+          hp(az, 8, 1.075),
+          hp(az, -20, 1.092),
+          [0.48 * sa, -0.38, 0.43 * ca - 0.04],
+          [0.54 * sa, drop + 0.05, 0.49 * ca - 0.06],
+          [0.575 * sa, drop, 0.535 * ca - 0.08],
+        ],
+        0.112,
+        0.056,
+        'swept',
+        new Vector3(sa, 0.15, ca).normalize(),
+      )
+    }
+  },
+  halfUp(h, color, tie, extra) {
+    const isHat = ['cap', 'hat', 'beret', 'beanie'].includes(extra)
+    // Flowing shoulder-length lower hair curtain
+    sculptedCurtain(
+      h,
+      color,
+      [
+        [0.552, 0.012, 0.01, 13],
+        [0.532, 0.185, 0.165, 16],
+        [0.464, 0.352, 0.312, 24],
+        [0.33, 0.478, 0.412, 38],
+        [0.172, 0.536, 0.468, 56],
+        [-0.025, 0.554, 0.482, 62],
+        [-0.195, 0.546, 0.452, 66],
+        [-0.355, 0.534, 0.418, 74],
+        [-0.495, 0.538, 0.39, 82],
+        [-0.605, 0.515, 0.365, 92],
+        [-0.635, 0.478, 0.335, 100],
+      ],
+      { capEdge: 44, freq: 12, flute: 0.016, flow: 0.45, hem: 0.026, sweep: 0.095, sweepEnd: -0.62 },
+    )
+    // Upper swept side locks gathered smoothly backward toward the half-up tie
+    const tieY = isHat ? -0.02 : 0.35,
+      tieZ = isHat ? -0.47 : -0.38
+    for (const s of [-1, 1]) {
+      for (const [el0, el1] of [
+        [24, 35],
+        [6, 18],
+      ]) {
+        lock(
+          h,
+          tone(color, 0.008),
+          [
+            hp(s * 62, el0, 1.072),
+            hp(s * 96, el1, 1.092),
+            hp(s * 136, isHat ? 4 : el1 + 7, 1.092),
+            [s * 0.13, tieY + 0.03, tieZ + 0.06],
+          ],
+          0.095,
+          0.044,
+          'swept',
+        )
+      }
+    }
+    // Smooth sleek crown pouf + single unified ribbon bow peeking prettily over the crown
+    if (!isHat) {
+      const pouf = sphereGeom(1, 44, 20),
+        pos = pouf.positions
+      for (let i = 0; i < pos.length; i += 3) {
+        const x = pos[i],
+          y = pos[i + 1],
+          z = pos[i + 2]
+        const groove = 1 + 0.055 * Math.cos(8 * Math.atan2(x, z)) * (1 - y * y)
+        pos[i] = x * 0.215 * groove
+        pos[i + 1] = 0.495 + y * 0.132
+        pos[i + 2] = -0.225 + z * 0.185 * groove
+      }
+      computeVertexNormals(pouf)
+      smoothRingSeam(pouf, 44, 20)
+      part(h, pouf, color)
+      const bow = group(h, 0, 0.465, -0.34).setRotation(0.24, Math.PI, 0)
+      for (const s of [-1, 1]) {
+        ball(bow, tie, s * 0.145, 0.045, 0.02, 0.135, 0.09, 0.062).setRotation(0.12, -s * 0.26, s * 0.28)
+        ball(bow, tie, s * 0.088, -0.105, -0.008, 0.042, 0.115, 0.028).setRotation(0.18, 0, -s * 0.34)
+      }
+      ball(bow, tone(tie, 0.08), 0, 0.025, 0.036, 0.064, 0.06, 0.052)
+    } else {
+      hairBow(h, tie, 0, tieY + 0.01, tieZ - 0.04, 0.85).setRotation(0.15, Math.PI, 0)
+    }
+    const len = isHat ? 0.48 : 0.74
+    hang(h, [0, tieY, tieZ], (p) => {
+      for (const [ox, w, d, shade, zOff] of [
+        [0, 0.155, 0.105, 0.008, 0],
+        [-0.1, 0.112, 0.082, -0.008, 0.025],
+        [0.1, 0.112, 0.082, -0.008, 0.025],
+      ]) {
+        const s = Math.sign(ox)
+        lock(
+          p,
+          tone(color, shade),
+          [
+            [ox * 0.28, tieY + 0.01, tieZ - 0.01],
+            [ox * 0.85, tieY - len * 0.14, tieZ - 0.14 + zOff],
+            [ox * 1.22, tieY - len * 0.45, tieZ - 0.19 + zOff],
+            [ox * 1.15, tieY - len * 0.78, tieZ - 0.15 + zOff],
+            [ox * 0.92 + s * 0.03, tieY - len, tieZ - 0.1 + zOff],
+          ],
+          w,
+          d,
+          'plume',
+          new Vector3(0, 0.12, -1).normalize(),
+        )
+      }
+    })
+    // Soft princess side-swept bangs seamlessly curving from the side part across both brows
+    for (const [az0, az1, az2, endEl, w, shade] of [
+      [18, -6, -34, 11, 0.118, 0.012],
+      [18, -24, -50, 6, 0.114, 0],
+      [17, 4, -12, 14, 0.104, 0.008],
+      [15, 22, 42, 10, 0.122, 0.004],
+      [17, 38, 57, 3, 0.106, -0.006],
+    ]) {
+      lock(
+        h,
+        tone(color, shade),
+        [hp(az0, 80, 1.045), hp(az1, 52, 1.104), hp((az1 + az2) * 0.5, 29, 1.116), hp(az2, endEl, 1.094)],
+        w,
+        0.062,
+        'swept',
+      )
+    }
+    for (const s of [-1, 1]) {
+      lock(
+        h,
+        color,
+        [
+          [s * 0.405, 0.19, 0.21],
+          [s * 0.468, 0.01, 0.215],
+          [s * 0.445, -0.15, 0.232],
+          [s * 0.478, -0.285, 0.228],
+          [s * 0.425, -0.395, 0.215],
+        ],
+        0.056,
+        0.046,
+        'plume',
+        HAIR_FRONT,
+      )
+    }
+  },
+  wavy(h, color) {
+    // Lush big-wave long curtain with pronounced horizontal ripples & flared lower volume
+    sculptedCurtain(
+      h,
+      color,
+      [
+        [0.554, 0.012, 0.01, 13],
+        [0.532, 0.194, 0.174, 16],
+        [0.46, 0.368, 0.328, 24],
+        [0.322, 0.494, 0.426, 37],
+        [0.162, 0.556, 0.484, 54],
+        [-0.032, 0.584, 0.502, 60],
+        [-0.21, 0.578, 0.474, 62],
+        [-0.37, 0.608, 0.456, 70],
+        [-0.53, 0.618, 0.442, 78],
+        [-0.665, 0.628, 0.424, 86],
+        [-0.77, 0.602, 0.4, 94],
+        [-0.815, 0.552, 0.368, 102],
+      ],
+      { capEdge: 48, freq: 10, flute: 0.024, flow: 0.9, wave: 0.044, waveFreq: 2.35, hem: 0.034, hemFreq: 7, sweep: 0.115 },
+    )
+    // Glamorous S-curved side-parted curtain bangs meeting cleanly at the parting crest
+    for (const [pts, w, d, shade] of [
+      [
+        [hp(22, 78, 1.052), hp(4, 54, 1.124), hp(-24, 34, 1.14), hp(-46, 15, 1.12), hp(-58, -4, 1.085)],
+        0.122,
+        0.074,
+        0.014,
+      ],
+      [
+        [hp(20, 76, 1.048), hp(-6, 48, 1.108), hp(-30, 22, 1.115), hp(-42, 4, 1.088)],
+        0.095,
+        0.058,
+        0,
+      ],
+      [
+        [hp(18, 78, 1.052), hp(36, 54, 1.122), hp(51, 25, 1.128), hp(58, -4, 1.09)],
+        0.118,
+        0.072,
+        0.008,
+      ],
+    ]) {
+      lock(h, tone(color, shade), pts, w, d, 'swept')
+    }
+    // Chunky bouncy S-wave side locks cascading past the shoulders
+    for (const s of [-1, 1]) {
+      lock(
+        h,
+        color,
+        [
+          [s * 0.415, 0.23, 0.22],
+          [s * 0.515, 0.06, 0.22],
+          [s * 0.458, -0.11, 0.25],
+          [s * 0.548, -0.27, 0.24],
+          [s * 0.482, -0.44, 0.245],
+          [s * 0.562, -0.59, 0.215],
+          [s * 0.478, -0.71, 0.17],
+        ],
+        0.116,
+        0.086,
+        'plume',
+        HAIR_FRONT,
+      )
+      lock(
+        h,
+        tone(color, -0.016),
+        [
+          [s * 0.47, 0.16, 0.07],
+          [s * 0.585, -0.03, 0.06],
+          [s * 0.535, -0.22, 0.085],
+          [s * 0.638, -0.4, 0.045],
+          [s * 0.578, -0.58, 0.02],
+          [s * 0.625, -0.72, -0.03],
+        ],
+        0.112,
+        0.082,
+        'plume',
+      )
+    }
+  },
+  parted(h, color) {
+    // Clean center-parted comma / curtain short hair with natural V-part hairline
+    shell(h, tone(color, -0.012), {
+      k: 1.064,
+      hairline: (a) => {
+        const s = Math.abs(a)
+        return 46 - 26 * smooth(0, 38, s) - 28 * smooth(36, 86, s) - 32 * smooth(88, 148, s)
+      },
+    })
+    // Voluminous center-parted comma bangs swooping out then curling gently inward
+    for (const s of [-1, 1]) {
+      lock(
+        h,
+        tone(color, 0.012),
+        [
+          hp(s * 1.5, 80, 1.065),
+          hp(s * 14, 58, 1.132),
+          hp(s * 30, 33, 1.142),
+          hp(s * 34, 14, 1.116),
+          hp(s * 24, 4, 1.08),
+        ],
+        0.112,
+        0.07,
+        'swept',
+      )
+      lock(
+        h,
+        color,
+        [
+          hp(s * 7, 78, 1.065),
+          hp(s * 29, 51, 1.124),
+          hp(s * 48, 22, 1.128),
+          hp(s * 55, -2, 1.105),
+          hp(s * 49, -17, 1.068),
+        ],
+        0.112,
+        0.068,
+        'swept',
+      )
+      // Neat tapered sideburn tucking in front of the ear
+      lock(
+        h,
+        tone(color, -0.008),
+        [hp(s * 62, 34, 1.08), hp(s * 69, 8, 1.095), hp(s * 69, -12, 1.08), hp(s * 64, -24, 1.048)],
+        0.074,
+        0.048,
+        'leaf',
+      )
+    }
+    // Smooth layered rounded sides and back hugging the nape
+    for (const az of [-152, -124, -96, -72, 72, 96, 124, 152, 180]) {
+      const s = az === 180 ? 0 : Math.sign(az)
+      lock(
+        h,
+        color,
+        [hp(az * 0.72, 78, 1.058), hp(az - s * 4, 48, 1.108), hp(az, 18, 1.108), hp(az + s * 4, -12, 1.064)],
+        0.114,
+        0.054,
+        'swept',
+      )
+      if (Math.abs(az) >= 96) {
+        lock(
+          h,
+          tone(color, -0.014),
+          [hp(az - s * 4, 24, 1.065), hp(az, -4, 1.095), hp(az, -28, 1.078), hp(az, -44, 1.038)],
+          0.118,
+          0.052,
+          'swept',
+        )
+      }
+    }
+  },
 }
 
 function addSunglasses(g) {
@@ -1989,10 +2724,10 @@ function pointedNose(g, skin) {
 // Shared by the lining and the brim so the curve is identical at the temples.
 const capRise = (a) => 0.089 * Math.cos(a) - 0.089 * Math.sin(a) ** 2
 
-function coiffure(g, look, tie, extra) {
+export function coiffure(g, look, tie, extra) {
   const hair = new GeomNode()
   const color = hex(tone(look.hairColor, -0.013, -0.045, -0.006))
-  HAIR_STYLES[look.hair](hair, color, tie, extra)
+  ;(HAIR_STYLES[look.hair] || HAIR_STYLES.breeze)(hair, color, tie, extra)
   if (!['cap', 'hat', 'beret', 'beanie'].includes(extra)) {
     g.add(hair)
     return { under: hair, hinges: hair.hanging || [] }
@@ -2028,7 +2763,7 @@ function coiffure(g, look, tie, extra) {
 
 function buildHead(g, look, palette, extra) {
   const skin = look.skin
-  const covered = look.hair === 'long' || look.hair === 'bob'
+  const covered = ['long', 'bob', 'hime', 'wavy'].includes(look.hair)
   for (const side of [-1, 1]) {
     const ear = group(g, side * (covered ? 0.423 : 0.462), -0.223, 0.099)
     ear.setRotation(0, side * 0.51, -side * 0.41)

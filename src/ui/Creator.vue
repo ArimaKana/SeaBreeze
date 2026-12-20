@@ -364,6 +364,7 @@ function confirm() {
           :class="{
             clothes: dressing,
             wide: Object.keys(visibleChoices).length > 8,
+            many: !dressing && Object.keys(visibleChoices).length > 10,
             large: group.id === 'shoes',
           }"
         >
@@ -938,6 +939,10 @@ nav .active {
   grid-template-columns: repeat(5, minmax(0, 1fr));
   column-gap: 0.47em;
 }
+.styles.many {
+  grid-auto-rows: 4.55em;
+  row-gap: 0.48em;
+}
 .styles button {
   border-radius: 1.15em;
   background: #f4ecd7;
@@ -1190,6 +1195,11 @@ nav .active {
   .styles {
     margin-top: 0.84em;
     grid-auto-rows: 5.12em;
+  }
+  .styles.many {
+    margin-top: 0.68em;
+    grid-auto-rows: 4.18em;
+    row-gap: 0.42em;
   }
   .paint-title {
     margin-top: 0.64em;

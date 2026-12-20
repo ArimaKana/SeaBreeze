@@ -108,27 +108,36 @@ export async function render(selection) {
       for (const choice of Object.keys(g.choices)) {
         const look = { ...defaultLook(), extra: 'none', [g.id]: choice }
         const hair = g.id === 'hair' || g.id === 'extra'
-        const braid = g.id === 'hair' && look.hair === 'breeze'
-        const tails = look.hair === 'twintails' || look.hair === 'ponytail'
-        camera.orthographicSize = braid
-          ? 0.873
-          : tails
-            ? 0.846
-            : choice === 'beanie'
-              ? 0.92
-              : choice === 'hat' || choice === 'beret'
-                ? 0.79
-                : hair
-                  ? 0.703
-                  : 0.514
+        const hairFrame =
+          g.id === 'hair'
+            ? {
+                breeze: { size: 0.873, y: 0.293 },
+                twintails: { size: 0.846 },
+                ponytail: { size: 0.846 },
+                doubleBun: { size: 0.81, y: -0.04 },
+                hime: { size: 0.8, y: 0.14 },
+                wolf: { size: 0.77, y: 0.08 },
+                halfUp: { size: 0.8, y: 0.07, rot: 14 },
+                wavy: { size: 0.84, y: 0.14 },
+              }[choice]
+            : null
+        camera.orthographicSize = hairFrame?.size
+          ? hairFrame.size
+          : choice === 'beanie'
+            ? 0.92
+            : choice === 'hat' || choice === 'beret'
+              ? 0.79
+              : hair
+                ? 0.703
+                : 0.514
         let face
         const model = lib.spawn(root, 'option', (p) => {
           face = makeFace(engine, p, look)
           if (choice === 'hat') sunHat(p)
         })
-        if (braid) model.transform.setPosition(0, 0.293, 0)
+        if (hairFrame?.y) model.transform.setPosition(0, hairFrame.y, 0)
         else if (choice === 'beanie') model.transform.setPosition(0, -0.09, 0)
-        model.transform.setRotation(0, hair ? 9 : g.id === 'nose' ? 23 : 0, 0)
+        model.transform.setRotation(0, hairFrame?.rot ?? (hair ? 9 : g.id === 'nose' ? 23 : 0), 0)
         engine.update()
         images[g.id + '-' + choice] = canvas.toDataURL('image/webp', 0.94).split(',')[1]
         lib.release(model)

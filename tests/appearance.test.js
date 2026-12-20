@@ -38,6 +38,58 @@ test('every face and outfit option has a rendered thumbnail', () => {
   }
 })
 
+test('all 15 hairstyles and 9 eye styles are defined and build finite 3D hair geometry bare and under hats', async () => {
+  const hairGroup = groups.find((g) => g.id === 'hair')
+  const eyeGroup = groups.find((g) => g.id === 'eyes')
+  const hairIds = Object.keys(hairGroup.choices)
+  const eyeIds = Object.keys(eyeGroup.choices)
+  assert.equal(hairIds.length, 15)
+  assert.equal(eyeIds.length, 9)
+  for (const id of ['doubleBun', 'hime', 'wolf', 'halfUp', 'wavy', 'parted']) {
+    assert(Object.hasOwn(hairGroup.choices, id), `missing hairstyle ${id}`)
+  }
+  for (const id of ['starry', 'lash', 'wink']) {
+    assert(Object.hasOwn(eyeGroup.choices, id), `missing eye style ${id}`)
+  }
+
+  const prevWindow = globalThis.window
+  if (!globalThis.window) globalThis.window = {}
+  try {
+    const [{ EYES, HAIR_STYLES, coiffure }, { GeomNode }] = await Promise.all([
+      import('../src/scene/face.js'),
+      import('../src/scene/geometry.js'),
+    ])
+    for (const id of eyeIds) assert(Object.hasOwn(EYES, id), `missing eye renderer ${id}`)
+    for (const id of hairIds) {
+      assert.equal(typeof HAIR_STYLES[id], 'function', `missing hair builder ${id}`)
+      for (const extra of ['none', 'hat', 'cap', 'beret', 'beanie']) {
+        const root = new GeomNode()
+        const { hinges } = coiffure(root, { ...defaultLook(), hair: id, extra }, '#ea5b3d', extra)
+        const parts = []
+        root.collect(null, parts)
+        assert(parts.length > 0, `hair ${id} (${extra}) must produce geometry`)
+        for (const { geom } of parts) {
+          assert(geom.positions.length > 0)
+          for (let i = 0; i < geom.positions.length; i++) {
+            assert(Number.isFinite(geom.positions[i]), `non-finite position in ${id} (${extra})`)
+          }
+          if (geom.colors) {
+            for (let i = 0; i < geom.colors.length; i++) {
+              assert(Number.isFinite(geom.colors[i]), `non-finite color in ${id} (${extra})`)
+            }
+          }
+        }
+        if (['breeze', 'ponytail', 'twintails', 'halfUp'].includes(id)) {
+          assert(hinges.length > 0, `hair ${id} (${extra}) should provide swinging hinge(s)`)
+        }
+      }
+    }
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window
+    else globalThis.window = prevWindow
+  }
+})
+
 test('the shirt and sleeves share one continuous surface open only inside the cuffs', () => {
   const { positions, indices, weights } = shirtMesh()
   assert.equal(weights.length, positions.length / 3)
