@@ -595,3 +595,88 @@ test('nearbyVisitors filters visitors within overhead nametag range and sorts ne
   )
   assert(!near.some((entry) => entry.visitor.id === vFar.id), 'far visitor does not display overhead nametag')
 })
+
+test('visitors never get stuck at 60fps/120fps head-on or when gathering for a selfie near stumps and rocks', () => {
+  // 1. High-framerate (60fps & 120fps) head-on passing + stationary-player corridor
+  for (const fps of [60, 120]) {
+    const dt = 1 / fps
+    const g = setup()
+    clearMeadow(g.s, 10, 24, 22, 16)
+    put(g.s.island, 'carousel', 14, 26)
+    put(g.s.island, 'swing', 20, 26)
+    syncVisitors(g.visitors, g.s, { initial: false, gradual: false })
+    assert(g.visitors.length >= 2)
+    const [a, b] = g.visitors
+    g.s.player = { x: 11, z: 38, angle: 0 }
+    a.activity = b.activity = null
+    a.x = 14
+    a.z = 32
+    a.state = 'walk'
+    a.targetItem = null
+    a.route = [15, 16, 17, 18, 19].map((x) => ({ x, z: 32 }))
+    b.x = 19
+    b.z = 32
+    b.state = 'walk'
+    b.targetItem = null
+    b.route = [18, 17, 16, 15, 14].map((x) => ({ x, z: 32 }))
+    let reachedA = false
+    let reachedB = false
+    for (let i = 0; i < fps * 4; i++) {
+      stepVisitors([a, b], g.s, dt, { player: g.s.player, rides: g.rides, elapsed: i * dt })
+      if (a.x >= 18.6) reachedA = true
+      if (b.x <= 14.4) reachedB = true
+      if (reachedA && reachedB) break
+    }
+    assert(reachedA && reachedB, `head-on walkers must pass cleanly at ${fps}fps (a.x=${a.x}, b.x=${b.x})`)
+  }
+
+  // 2. Cluttered front-selfie gathering: 4 visitors + stumps & rocks packed behind player at 60fps
+  const g = setup()
+  clearMeadow(g.s, 10, 22, 24, 18)
+  put(g.s.island, 'carousel', 12, 23)
+  put(g.s.island, 'ferrisWheel', 16, 23)
+  put(g.s.island, 'teacupRide', 22, 23)
+  put(g.s.island, 'swing', 26, 23)
+  put(g.s.island, 'seesaw', 29, 23)
+  // Place stumps and rocks tightly around the player's selfie backdrop (replicating crowded park corner)
+  put(g.s.island, 'stump', 21, 30)
+  put(g.s.island, 'rocks', 22, 30)
+  put(g.s.island, 'stump', 19, 29)
+  put(g.s.island, 'rocks', 20, 29)
+  syncVisitors(g.visitors, g.s, { initial: false, gradual: false })
+  assert(g.visitors.length >= 4)
+
+  g.s.player = { x: 20, z: 31, angle: Math.PI }
+  const squad = g.visitors.slice(0, 4)
+  squad.forEach((v, idx) => {
+    v.activity = null
+    v.transition = null
+    v.state = 'idle'
+    v.route = []
+    v.timer = 99
+    v.x = 18.5 + idx * 1.1
+    v.z = 27.5 + (idx % 2) * 0.8
+  })
+
+  assert.equal(g.openCamera(), true)
+  assert.equal(g.setCameraLens('front'), true)
+  const dt = 1 / 60
+  for (let i = 0; i < 60 * 6; i++) {
+    g.tick(dt, Date.now())
+  }
+  const photoGuests = g.visitors.filter((v) => v.state === 'photo')
+  assert(photoGuests.length >= 3, `expected >= 3 selfie visitors, got ${photoGuests.length}`)
+  for (const v of photoGuests) {
+    assert.equal(v.photoReady, true, `${v.name} should finish settling instead of running in place`)
+    assert.equal(v.moving, false, `${v.name} should stop moving once posed`)
+    const itemUnder = g.s.island.items[key(Math.round(v.x), Math.round(v.z))]
+    assert(!itemUnder || itemUnder.id === 'bridge', `${v.name} should not clip inside obstacle ${itemUnder?.id}`)
+  }
+  for (let i = 0; i < photoGuests.length; i++) {
+    for (let j = i + 1; j < photoGuests.length; j++) {
+      const d = Math.hypot(photoGuests[i].x - photoGuests[j].x, photoGuests[i].z - photoGuests[j].z)
+      assert(d >= 0.65, `${photoGuests[i].name} and ${photoGuests[j].name} should not stack on same slot (d=${d})`)
+    }
+  }
+  g.closeCamera()
+})

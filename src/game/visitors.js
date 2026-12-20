@@ -526,7 +526,27 @@ function canWalkStep(s, fromX, fromZ, toX, toZ) {
   const fx = round(fromX),
     fz = round(fromZ)
   if (fx === tx && fz === tz) return true
+  if (!openTile(s, fx, fz)) return true
   return canStep(s.island, { x: fx, z: fz }, tx, tz)
+}
+
+function hasBodyClearance(s, x, z, r = 0.26) {
+  const cx = round(x),
+    cz = round(z)
+  if (!openTile(s, cx, cz)) return false
+  const baseLevel = levelAt(s.island, cx, cz)
+  for (const [ox, oz] of [
+    [r, 0],
+    [-r, 0],
+    [0, r],
+    [0, -r],
+  ]) {
+    const nx = round(x + ox),
+      nz = round(z + oz)
+    if (nx === cx && nz === cz) continue
+    if (!openTile(s, nx, nz) || Math.abs(levelAt(s.island, nx, nz) - baseLevel) > 1) return false
+  }
+  return true
 }
 
 function isNearItem(s, o, p, radius = 1.68) {
@@ -864,6 +884,13 @@ function createVisitor(profile, spot, index, s = null, initial = true) {
     photoGreeted: false,
     progressX: spot.x,
     progressZ: spot.z,
+    bestGoalDist: Infinity,
+    wpTime: 0,
+    walkTime: 0,
+    photoBestDist: Infinity,
+    photoWalkTime: 0,
+    steerSide: 1,
+    steerTimer: 0,
     stuckTime: 0,
     stuckCount: 0,
     yieldTimer: 0,
@@ -1092,6 +1119,9 @@ function chooseNextAction(v, list, s, ctx) {
       v.state = 'walk'
       v.progressX = v.x
       v.progressZ = v.z
+      v.bestGoalDist = v.route.length ? dist(v, v.route[v.route.length - 1]) : 0
+      v.wpTime = 0
+      v.walkTime = 0
       v.stuckTime = 0
       v.stuckCount = 0
       if (!v.route.length && (dist(v, edge) < 0.65 || isNearItem(s, attr, v))) {
@@ -1106,6 +1136,9 @@ function chooseNextAction(v, list, s, ctx) {
   v.state = v.route.length ? 'walk' : 'idle'
   v.progressX = v.x
   v.progressZ = v.z
+  v.bestGoalDist = v.route.length ? dist(v, v.route[v.route.length - 1]) : 0
+  v.wpTime = 0
+  v.walkTime = 0
   v.stuckTime = 0
   v.stuckCount = 0
   v.timer = 2.5 + random() * 2.5
@@ -1199,6 +1232,7 @@ function pickSelfieSlots(s, player, pose, count) {
   const a = s.island
   const pLevel = levelAt(a, round(player.x), round(player.z))
   const clearSlots = []
+  const tightClearSlots = []
   const fallbackSlots = []
   const seen = []
   const tryAdd = (sx, sz, side) => {
@@ -1206,11 +1240,16 @@ function pickSelfieSlots(s, player, pose, count) {
     const z = clamp(sz, 1.2, a.h - 2.2)
     if (!openTile(s, round(x), round(z))) return false
     if (Math.abs(levelAt(a, round(x), round(z)) - pLevel) > 1) return false
-    if (dist({ x, z }, player) < 0.78) return false
-    if (seen.some((o) => dist(o, { x, z }) < 0.74)) return false
+    // Keep selfie slots strictly farther than player pushback (0.68) and visitor separation (0.78).
+    if (dist({ x, z }, player) < 0.88) return false
+    if (seen.some((o) => dist(o, { x, z }) < 0.86)) return false
     const slot = { x, z, side }
     seen.push(slot)
-    if (hasClearCameraSight(s, pose, player, slot)) clearSlots.push(slot)
+    const sight = hasClearCameraSight(s, pose, player, slot)
+    const roomy = hasBodyClearance(s, x, z, 0.25)
+    if (sight && roomy) clearSlots.push(slot)
+    else if (sight) tightClearSlots.push(slot)
+    else if (roomy) fallbackSlots.push(slot)
     else fallbackSlots.push(slot)
     return true
   }
@@ -1219,8 +1258,8 @@ function pickSelfieSlots(s, player, pose, count) {
     tryAdd(player.x + pose.rx * c.side + pose.flatFx * c.back, player.z + pose.rz * c.side + pose.flatFz * c.back, c.side)
   }
   if (clearSlots.length < count) {
-    for (const r of [1.15, 1.75, 2.25]) {
-      for (const deg of [-70, 70, -40, 40, -105, 105, 0, -135, 135]) {
+    for (const r of [1.18, 1.78, 2.35, 2.95]) {
+      for (const deg of [-70, 70, -40, 40, -105, 105, 0, -135, 135, -160, 160]) {
         if (clearSlots.length >= count) break
         const rad = (deg * Math.PI) / 180
         const side = Math.sin(rad) * r
@@ -1229,7 +1268,7 @@ function pickSelfieSlots(s, player, pose, count) {
       }
     }
   }
-  return [...clearSlots, ...fallbackSlots].slice(0, count)
+  return [...clearSlots, ...tightClearSlots, ...fallbackSlots].slice(0, count)
 }
 
 export function releaseSelfieVisitors(list) {
@@ -1348,6 +1387,21 @@ function updateSelfieGathering(list, s, selfie, player) {
   // Greedily match unassigned visitors to their nearest open flanking slot so they never
   // cross in front of the player when an open slot is already right on their side.
   for (const v of needsSlot) {
+    if (!v.photoPose) v.photoPose = poseForVisitor(v)
+    if (!freeSlots.length) {
+      // Never stack two visitors onto the exact same selfie slot: pose gracefully in place instead.
+      const safe = openTile(s, round(v.x), round(v.z)) ? { x: v.x, z: v.z } : nearestOpenTile(s, v, 3)
+      v.photoSpot = safe
+      v.route = []
+      v.photoReady = false
+      v.photoUnreachable = true
+      v.photoBestDist = 0
+      v.photoWalkTime = 0
+      v.stuckTime = 0
+      v.stuckCount = 0
+      v.wpTime = 0
+      continue
+    }
     let bestIdx = 0
     let bestD = Infinity
     for (let i = 0; i < freeSlots.length; i++) {
@@ -1357,35 +1411,45 @@ function updateSelfieGathering(list, s, selfie, player) {
         bestIdx = i
       }
     }
-    const slot = freeSlots.length ? freeSlots.splice(bestIdx, 1)[0] : slots[0]
-    if (!v.photoPose) v.photoPose = poseForVisitor(v)
+    const slot = freeSlots.splice(bestIdx, 1)[0]
     v.photoSpot = { x: slot.x, z: slot.z }
     v.photoReady = false
     v.photoUnreachable = false
-    if (dist(v, slot) <= 2.8 && clearLine(s, v, slot)) {
+    v.photoWalkTime = 0
+    v.stuckTime = 0
+    v.stuckCount = 0
+    v.wpTime = 0
+    const avoid = occupiedBlockerTiles(list, v, player)
+    if (dist(v, slot) <= 2.6 && clearLine(s, v, slot) && !hasBlockerAt(slot, list, v, player, 0.72)) {
       v.route = []
     } else {
-      const path = findPath(s, v, slot, 950)
+      const path = findPath(s, v, slot, 950, avoid)
       const end = path.length ? path[path.length - 1] : v
-      if (dist(end, slot) <= 2.6) {
+      if (dist(end, slot) <= 0.85 && clearLine(s, end, slot)) {
+        v.route = path
+      } else if (path.length && dist(end, player) >= 0.82 && !hasBlockerAt(end, list, v, player, 0.75)) {
+        v.photoSpot = { x: end.x, z: end.z }
         v.route = path
       } else {
+        const safe = openTile(s, round(v.x), round(v.z)) ? { x: v.x, z: v.z } : nearestOpenTile(s, v, 3)
         v.route = []
-        v.photoSpot = { x: v.x, z: v.z }
+        v.photoSpot = safe
         v.photoUnreachable = true
       }
     }
+    v.photoBestDist = dist(v, v.photoSpot)
   }
 }
 
 // Steer smoothly around blockers (other visitors or the player) directly ahead
-// using a consistent right-hand rule so oncoming walkers curve past each other
-// instead of colliding head-on and freezing in place.
+// using a consistent right-hand rule with brief side commitment so oncoming
+// walkers curve past each other cleanly without left-right oscillation.
 function steerWalkingStep(v, dirX, dirZ, step, list, s, player) {
   let steerX = dirX
   let steerZ = dirZ
   let bestWeight = 0
-  let preferSide = 1 // +1 = right-hand perpendicular (-dirZ, dirX)
+  let preferSide = (v.steerTimer || 0) > 0 ? v.steerSide || 1 : 1
+  let sawBlocker = false
   const avoidRange = 1.25
 
   const consider = (bx, bz) => {
@@ -1398,10 +1462,13 @@ function steerWalkingStep(v, dirX, dirZ, step, list, s, player) {
     const w = ((avoidRange - pd) / avoidRange) * (0.45 + 0.55 * dot)
     if (w > bestWeight) {
       bestWeight = w
-      // cross > 0 means blocker is to our right; sidestep left (-1).
-      // Near head-on (|cross| <= 0.28), both walkers consistently use right-hand rule (+1).
-      const cross = dirZ * px - dirX * pz
-      preferSide = Math.abs(cross / pd) > 0.28 ? (cross > 0 ? -1 : 1) : 1
+      sawBlocker = true
+      if ((v.steerTimer || 0) <= 0) {
+        // cross > 0 means blocker is to our right; sidestep left (-1).
+        // Near head-on (|cross| <= 0.28), both walkers consistently use right-hand rule (+1).
+        const cross = dirZ * px - dirX * pz
+        preferSide = Math.abs(cross / pd) > 0.28 ? (cross > 0 ? -1 : 1) : 1
+      }
     }
   }
 
@@ -1411,20 +1478,22 @@ function steerWalkingStep(v, dirX, dirZ, step, list, s, player) {
   }
   if (player) consider(player.x, player.z)
 
-  if (bestWeight > 0) {
-    const strength = Math.min(1.45, bestWeight * 1.6)
+  if (sawBlocker && bestWeight > 0) {
+    const strength = Math.min(1.5, bestWeight * 1.65)
     for (const side of [preferSide, -preferSide]) {
       const rx = -dirZ * side
       const rz = dirX * side
       const cx = dirX + rx * strength
       const cz = dirZ + rz * strength
       const len = Math.hypot(cx, cz) || 1
-      const probe = Math.max(step, 0.42)
+      const probe = Math.max(step, 0.45)
       const nx = v.x + (cx / len) * probe
       const nz = v.z + (cz / len) * probe
       if (canWalkStep(s, v.x, v.z, nx, nz)) {
         steerX = cx / len
         steerZ = cz / len
+        v.steerSide = side
+        v.steerTimer = 0.65
         break
       }
     }
@@ -1432,17 +1501,56 @@ function steerWalkingStep(v, dirX, dirZ, step, list, s, player) {
   return { x: steerX, z: steerZ }
 }
 
+function settleSelfieVisitor(v, list, s, player) {
+  let sx = v.x,
+    sz = v.z
+  if (!openTile(s, round(sx), round(sz)) || (player && dist({ x: sx, z: sz }, player) < 0.72)) {
+    const safe = nearestOpenTile(s, { x: sx, z: sz }, 3)
+    sx = safe.x
+    sz = safe.z
+  }
+  v.x = sx
+  v.z = sz
+  v.photoSpot = { x: sx, z: sz }
+  v.route = []
+  v.moving = false
+  v.speed = 0
+  v.photoReady = true
+  v.photoUnreachable = true
+  v.stuckTime = 0
+  v.stuckCount = 0
+  v.wpTime = 0
+}
+
+function rescueFromObstacle(v, s, step) {
+  if (openTile(s, round(v.x), round(v.z))) return false
+  const safe = nearestOpenTile(s, v, 4)
+  const dx = safe.x - v.x,
+    dz = safe.z - v.z,
+    d = Math.hypot(dx, dz)
+  if (d <= step + 0.05) {
+    v.x = safe.x
+    v.z = safe.z
+  } else {
+    v.x += (dx / d) * step
+    v.z += (dz / d) * step
+  }
+  return true
+}
+
 function recoverBlockedWalker(v, list, s, ctx) {
   const avoid = occupiedBlockerTiles(list, v, ctx.player)
   v.stuckCount = (v.stuckCount || 0) + 1
   v.stuckTime = 0
+  v.wpTime = 0
   v.progressX = v.x
   v.progressZ = v.z
 
   if (v.state === 'leaving') {
     const gate = GATE_SPAWNS.reduce((best, g) => (dist(v, g) < dist(v, best) ? g : best), GATE_SPAWNS[0])
     v.route = findPath(s, v, gate, 1000, avoid)
-    v.yieldTimer = Math.max(v.yieldTimer || 0, 1.8)
+    v.bestGoalDist = v.route.length ? dist(v, v.route[v.route.length - 1]) : 0
+    v.yieldTimer = Math.max(v.yieldTimer || 0, 2.0)
     return
   }
 
@@ -1460,8 +1568,9 @@ function recoverBlockedWalker(v, list, s, ctx) {
         const newRoute = findPath(s, v, altEdge, 950, avoid)
         if (newRoute.length) {
           v.route = newRoute
-          // If the only corridor still passes through an occupied tile (e.g. 1-tile bridge), yield smoothly.
-          if (avoid.has(key(newRoute[0].x, newRoute[0].z))) v.yieldTimer = Math.max(v.yieldTimer || 0, 1.8)
+          v.bestGoalDist = dist(v, newRoute[newRoute.length - 1])
+          // Always grant brief yield on recovery so cramped spots clear smoothly.
+          v.yieldTimer = Math.max(v.yieldTimer || 0, 1.8)
           return
         }
       }
@@ -1471,14 +1580,14 @@ function recoverBlockedWalker(v, list, s, ctx) {
     v.avoidItemTimer = 6.5
     v.targetItem = null
     v.route = []
-    v.yieldTimer = Math.max(v.yieldTimer || 0, 2.0)
+    v.yieldTimer = Math.max(v.yieldTimer || 0, 2.2)
     chooseNextAction(v, list, s, ctx)
     return
   }
 
   // Strolling walker blocked: if already close to end of stroll, stop peacefully; else reroute or pick new stroll spot.
   const goal = v.route.length ? v.route[v.route.length - 1] : null
-  if (goal && dist(v, goal) <= 1.35) {
+  if (goal && dist(v, goal) <= 1.45) {
     v.route = []
     v.state = 'idle'
     v.moving = false
@@ -1490,58 +1599,88 @@ function recoverBlockedWalker(v, list, s, ctx) {
     const detoured = findPath(s, v, goal, 800, avoid)
     if (detoured.length) {
       v.route = detoured
-      if (avoid.has(key(detoured[0].x, detoured[0].z))) v.yieldTimer = Math.max(v.yieldTimer || 0, 1.8)
+      v.bestGoalDist = dist(v, detoured[detoured.length - 1])
+      v.yieldTimer = Math.max(v.yieldTimer || 0, 1.8)
       return
     }
   }
   const fresh = pickStrollSpot(s, v, ctx.random || Math.random, list, ctx.player)
   v.route = findPath(s, v, fresh, 800, avoid)
-  v.yieldTimer = Math.max(v.yieldTimer || 0, 1.8)
+  v.bestGoalDist = v.route.length ? dist(v, v.route[v.route.length - 1]) : 0
+  v.yieldTimer = Math.max(v.yieldTimer || 0, 2.0)
   if (!v.route.length) {
     v.state = 'idle'
     v.timer = 1.4
   }
 }
 
-function separateWalkingVisitors(list, s, player) {
-  const walkers = list.filter((v) => !v.activity && v.state !== 'party' && !(v.state === 'photo' && v.photoReady))
-  for (let i = 0; i < walkers.length; i++) {
-    for (let j = i + 1; j < walkers.length; j++) {
-      const a = walkers[i],
-        b = walkers[j]
+function separateWalkingVisitors(list, s, player, dt = 0.05) {
+  // Frame-rate independent separation so 60Hz/120Hz displays never overpower forward movement!
+  const rate = Math.min(0.42, Math.max(0.008, dt) * 6.5)
+  const isMovingState = (v) => v.state === 'walk' || v.state === 'leaving' || (v.state === 'photo' && !v.photoReady)
+  const actors = list.filter((v) => !v.activity && v.state !== 'party')
+  for (let i = 0; i < actors.length; i++) {
+    for (let j = i + 1; j < actors.length; j++) {
+      const a = actors[i],
+        b = actors[j]
       if ((a.yieldTimer || 0) > 0 || (b.yieldTimer || 0) > 0) continue
       const dx = b.x - a.x,
         dz = b.z - a.z,
         d = Math.hypot(dx, dz)
       if (d >= SEP_GAP) continue
+      const aReady = a.state === 'photo' && a.photoReady
+      const bReady = b.state === 'photo' && b.photoReady
+      if (aReady && bReady) continue
       const ang = d > 1e-4 ? Math.atan2(dz, dx) : (i * 2.3 + j) * 1.1
       const ux = Math.cos(ang),
         uz = Math.sin(ang)
-      // Add a small tangential slide alongside radial push so head-on walkers slip past instead of locking.
       const tx = -uz,
         tz = ux
-      const push = (SEP_GAP - d) * 0.42
-      const slide = (SEP_GAP - d) * 0.24
-      const aWalking = a.state === 'walk' || a.state === 'leaving' || a.state === 'photo'
-      const bWalking = b.state === 'walk' || b.state === 'leaving' || b.state === 'photo'
-      const aSlide = aWalking ? slide : 0
-      const bSlide = bWalking ? slide : 0
-      const ax = a.x - ux * push + tx * aSlide,
-        az = a.z - uz * push + tz * aSlide
-      const bx = b.x + ux * push - tx * bSlide,
-        bz = b.z + uz * push - tz * bSlide
-      if (canWalkStep(s, a.x, a.z, ax, az)) {
+      const gap = SEP_GAP - d
+      const aMoving = isMovingState(a)
+      const bMoving = isMovingState(b)
+      const pushTotal = gap * rate
+      const slideTotal = gap * rate * 0.65
+
+      // Stationary/posing visitors stay anchored while moving walkers slip around them.
+      const aShare = aReady ? 0 : bReady ? 1 : aMoving && !bMoving ? 0.85 : !aMoving && bMoving ? 0.15 : 0.5
+      const bShare = 1 - aShare
+
+      const ax = a.x - ux * pushTotal * aShare + tx * (aMoving ? slideTotal * aShare : 0)
+      const az = a.z - uz * pushTotal * aShare + tz * (aMoving ? slideTotal * aShare : 0)
+      const bx = b.x + ux * pushTotal * bShare - tx * (bMoving ? slideTotal * bShare : 0)
+      const bz = b.z + uz * pushTotal * bShare - tz * (bMoving ? slideTotal * bShare : 0)
+
+      const aOk = aShare > 0 && canWalkStep(s, a.x, a.z, ax, az)
+      const bOk = bShare > 0 && canWalkStep(s, b.x, b.z, bx, bz)
+      if (aOk) {
         a.x = ax
         a.z = az
       }
-      if (canWalkStep(s, b.x, b.z, bx, bz)) {
+      if (bOk) {
         b.x = bx
         b.z = bz
       }
+      // If one walker was pinned against an obstacle, give the open walker the remaining clearance.
+      if (!aOk && bOk && aShare > 0 && !bReady) {
+        const bx2 = b.x + ux * pushTotal * aShare
+        const bz2 = b.z + uz * pushTotal * aShare
+        if (canWalkStep(s, b.x, b.z, bx2, bz2)) {
+          b.x = bx2
+          b.z = bz2
+        }
+      } else if (!bOk && aOk && bShare > 0 && !aReady) {
+        const ax2 = a.x - ux * pushTotal * bShare
+        const az2 = a.z - uz * pushTotal * bShare
+        if (canWalkStep(s, a.x, a.z, ax2, az2)) {
+          a.x = ax2
+          a.z = az2
+        }
+      }
     }
     if (player) {
-      const a = walkers[i]
-      if ((a.yieldTimer || 0) > 0) continue
+      const a = actors[i]
+      if ((a.yieldTimer || 0) > 0 || (a.state === 'photo' && a.photoReady)) continue
       const dx = a.x - player.x,
         dz = a.z - player.z,
         d = Math.hypot(dx, dz)
@@ -1550,10 +1689,11 @@ function separateWalkingVisitors(list, s, player) {
         const ux = Math.cos(ang),
           uz = Math.sin(ang)
         const gap = 0.68 - d
-        const isMoving = a.state === 'walk' || a.state === 'leaving' || a.state === 'photo'
-        const slide = isMoving ? gap * 0.35 : 0
-        const nx = a.x + ux * gap * 0.55 - uz * slide
-        const nz = a.z + uz * gap * 0.55 + ux * slide
+        const isMoving = isMovingState(a)
+        const pRate = Math.min(0.5, Math.max(0.008, dt) * 7.5)
+        const slide = isMoving ? gap * pRate * 0.75 : 0
+        const nx = a.x + ux * gap * pRate - uz * slide
+        const nz = a.z + uz * gap * pRate + ux * slide
         if (canWalkStep(s, a.x, a.z, nx, nz)) {
           a.x = nx
           a.z = nz
@@ -1606,6 +1746,7 @@ export function stepVisitors(list, s, dt, ctx = {}) {
     v.wave = Math.max(0, v.wave - dt)
     v.cheer = Math.max(0, v.cheer - dt)
     v.yieldTimer = Math.max(0, (v.yieldTimer || 0) - dt)
+    v.steerTimer = Math.max(0, (v.steerTimer || 0) - dt)
     v.avoidItemTimer = Math.max(0, (v.avoidItemTimer || 0) - dt)
     if (v.transition) {
       v.transition.elapsed += dt
@@ -1623,41 +1764,94 @@ export function stepVisitors(list, s, dt, ctx = {}) {
       const spot = v.photoSpot
       const camPos = selfie.pose
       if (spot && !v.photoUnreachable) {
-        if (v.route.length && !openTile(s, v.route[0].x, v.route[0].z)) {
-          v.route = findPath(s, v, spot, 700)
-        }
-        const wp = v.route.length ? v.route[0] : spot
-        let dx = wp.x - v.x,
-          dz = wp.z - v.z
-        const d = Math.hypot(dx, dz)
-        if (v.route.length || d > 0.16) {
-          // Gently sidestep around the player if walking directly across them.
-          if (ctx.player && d > 0.2) {
-            const px = ctx.player.x - v.x,
-              pz = ctx.player.z - v.z,
-              pd = Math.hypot(px, pz)
-            if (pd > 0.01 && pd < 0.9 && (px * dx + pz * dz) / (pd * d) > 0.65) {
-              const sideSign = px * dz - pz * dx >= 0 ? 1 : -1
-              dx += (-pz / pd) * sideSign * 0.9
-              dz += (px / pd) * sideSign * 0.9
-            }
-          }
-          const mLen = Math.hypot(dx, dz) || 1
-          const step = Math.min(d, SELFIE_SPEED * dt)
-          if (d > 1e-4) {
-            v.x += (dx / mLen) * step
-            v.z += (dz / mLen) * step
-            const targetAng = Math.atan2(dx, dz)
-            const dAng = Math.atan2(Math.sin(targetAng - v.angle), Math.cos(targetAng - v.angle))
-            v.angle += dAng * Math.min(1, dt * 12)
-          }
+        const stepMax = SELFIE_SPEED * dt
+        if (rescueFromObstacle(v, s, stepMax)) {
           v.moving = true
           v.speed = SELFIE_SPEED
           v.photoReady = false
-          if (v.route.length && d <= step + 0.08) {
-            v.x = wp.x
-            v.z = wp.z
+          continue
+        }
+        // Waypoint lookahead so sidestepping past an occupied intermediate tile advances smoothly.
+        while (v.route.length > 1) {
+          const wp0 = v.route[0],
+            wp1 = v.route[1]
+          const d0 = dist(v, wp0)
+          if (d0 < 0.56 || (d0 < 1.15 && dist(v, wp1) <= dist(wp0, wp1) + 0.15 && clearLine(s, v, wp1))) {
             v.route.shift()
+            v.wpTime = 0
+          } else break
+        }
+        if (v.route.length && !openTile(s, v.route[0].x, v.route[0].z)) {
+          v.route = findPath(s, v, spot, 700, occupiedBlockerTiles(list, v, ctx.player))
+          v.wpTime = 0
+        }
+        if (!v.route.length && dist(v, spot) > 0.35 && !clearLine(s, v, spot)) {
+          const detour = findPath(s, v, spot, 700, occupiedBlockerTiles(list, v, ctx.player))
+          if (detour.length) v.route = detour
+          else {
+            settleSelfieVisitor(v, list, s, ctx.player)
+            continue
+          }
+        }
+        const wp = v.route.length ? v.route[0] : spot
+        const dx = wp.x - v.x,
+          dz = wp.z - v.z,
+          d = Math.hypot(dx, dz)
+        if (v.route.length || d > 0.18) {
+          const step = Math.min(d, stepMax)
+          let moved = false
+          if (d > 1e-4) {
+            const steered = steerWalkingStep(v, dx / d, dz / d, step, list, s, ctx.player)
+            const candX = v.x + steered.x * step
+            const candZ = v.z + steered.z * step
+            const straightX = v.x + (dx / d) * step
+            const straightZ = v.z + (dz / d) * step
+            if (canWalkStep(s, v.x, v.z, candX, candZ)) {
+              v.x = candX
+              v.z = candZ
+              moved = true
+            } else if (canWalkStep(s, v.x, v.z, straightX, straightZ)) {
+              v.x = straightX
+              v.z = straightZ
+              moved = true
+            }
+            const targetAng = Math.atan2(steered.x, steered.z)
+            const dAng = Math.atan2(Math.sin(targetAng - v.angle), Math.cos(targetAng - v.angle))
+            v.angle += dAng * Math.min(1, dt * 12)
+          }
+          v.moving = moved
+          v.speed = moved ? SELFIE_SPEED : 0
+          v.photoReady = false
+          v.photoWalkTime = (v.photoWalkTime || 0) + dt
+          v.wpTime = (v.wpTime || 0) + dt
+          if (v.route.length && d <= step + 0.1) {
+            if (!hasBlockerAt(wp, list, v, ctx.player, 0.55)) {
+              v.x = wp.x
+              v.z = wp.z
+            }
+            v.route.shift()
+            v.wpTime = 0
+          }
+          const spotDist = dist(v, spot)
+          if (spotDist < (v.photoBestDist ?? Infinity) - 0.2) {
+            v.photoBestDist = spotDist
+            v.stuckTime = 0
+          } else {
+            v.stuckTime = (v.stuckTime || 0) + (moved ? dt : dt * 2.5)
+          }
+          if (v.photoWalkTime >= 5.0) {
+            settleSelfieVisitor(v, list, s, ctx.player)
+          } else if (v.stuckTime >= 0.75 || v.wpTime >= 1.4) {
+            v.stuckCount = (v.stuckCount || 0) + 1
+            v.stuckTime = 0
+            v.wpTime = 0
+            if (v.stuckCount >= 2 || spotDist < 0.85) {
+              settleSelfieVisitor(v, list, s, ctx.player)
+            } else {
+              const avoid = occupiedBlockerTiles(list, v, ctx.player)
+              v.route = findPath(s, v, spot, 700, avoid)
+              v.yieldTimer = Math.max(v.yieldTimer || 0, 1.8)
+            }
           }
           continue
         }
@@ -1667,6 +1861,9 @@ export function stepVisitors(list, s, dt, ctx = {}) {
       v.moving = false
       v.speed = 0
       v.photoReady = true
+      v.stuckTime = 0
+      v.stuckCount = 0
+      v.wpTime = 0
       const faceAng = Math.atan2(camPos.cx - v.x, camPos.cz - v.z)
       const dAng = Math.atan2(Math.sin(faceAng - v.angle), Math.cos(faceAng - v.angle))
       v.angle += dAng * Math.min(1, dt * 11)
@@ -1781,11 +1978,18 @@ export function stepVisitors(list, s, dt, ctx = {}) {
           continue
         }
       }
+      if (rescueFromObstacle(v, s, VISITOR_SPEED * dt)) {
+        v.moving = true
+        v.speed = VISITOR_SPEED
+        continue
+      }
       if (!v.route.length) {
         v.moving = false
         v.speed = 0
         v.stuckTime = 0
         v.stuckCount = 0
+        v.wpTime = 0
+        v.walkTime = 0
         if (v.targetItem) {
           const o = s.island.items[key(v.targetItem.x, v.targetItem.z)]
           v.targetItem = null
@@ -1805,6 +2009,7 @@ export function stepVisitors(list, s, dt, ctx = {}) {
         const d0 = dist(v, wp0)
         if (d0 < 0.56 || (d0 < 1.15 && dist(v, wp1) <= dist(wp0, wp1) + 0.15 && clearLine(s, v, wp1))) {
           v.route.shift()
+          v.wpTime = 0
         } else break
       }
       const next = v.route[0]
@@ -1814,9 +2019,11 @@ export function stepVisitors(list, s, dt, ctx = {}) {
         v.moving = false
         v.speed = 0
         v.stuckTime = 0
+        v.wpTime = 0
         if (v.state === 'leaving') {
           const gate = GATE_SPAWNS.reduce((best, g) => (dist(v, g) < dist(v, best) ? g : best), GATE_SPAWNS[0])
           v.route = findPath(s, v, gate, 900)
+          v.bestGoalDist = v.route.length ? dist(v, v.route[v.route.length - 1]) : 0
         } else {
           v.state = 'idle'
           v.timer = 0.5
@@ -1833,7 +2040,7 @@ export function stepVisitors(list, s, dt, ctx = {}) {
             boardAttraction(v, o, list, s, ctx)
             continue
           }
-        } else if (v.state === 'walk' && dist(v, next) < 1.15) {
+        } else if (v.state === 'walk' && dist(v, next) < 1.25) {
           v.route = []
           v.moving = false
           v.speed = 0
@@ -1846,44 +2053,60 @@ export function stepVisitors(list, s, dt, ctx = {}) {
         dz = next.z - v.z,
         d = Math.hypot(dx, dz)
       const step = Math.min(d, VISITOR_SPEED * dt)
+      let moved = false
       if (d > 1e-4) {
         const steered = steerWalkingStep(v, dx / d, dz / d, step, list, s, ctx.player)
         const candX = v.x + steered.x * step
         const candZ = v.z + steered.z * step
+        const straightX = v.x + (dx / d) * step
+        const straightZ = v.z + (dz / d) * step
         if (canWalkStep(s, v.x, v.z, candX, candZ)) {
           v.x = candX
           v.z = candZ
-        } else {
-          v.x += (dx / d) * step
-          v.z += (dz / d) * step
+          moved = true
+        } else if (canWalkStep(s, v.x, v.z, straightX, straightZ)) {
+          v.x = straightX
+          v.z = straightZ
+          moved = true
         }
         const targetAng = Math.atan2(steered.x, steered.z)
         const dAng = Math.atan2(Math.sin(targetAng - v.angle), Math.cos(targetAng - v.angle))
         v.angle += dAng * Math.min(1, dt * 11)
       }
-      v.moving = true
-      v.speed = VISITOR_SPEED
+      v.moving = moved
+      v.speed = moved ? VISITOR_SPEED : 0
+      v.walkTime = (v.walkTime || 0) + dt
+      v.wpTime = (v.wpTime || 0) + dt
       if (d <= step + 0.08) {
         if (v.route.length > 1 || !hasBlockerAt(next, list, v, ctx.player, 0.55)) {
           v.x = next.x
           v.z = next.z
         }
         v.route.shift()
+        v.wpTime = 0
         v.stuckTime = 0
-        v.progressX = v.x
-        v.progressZ = v.z
       } else {
-        // Progress monitor: detect head-on / crowd / narrow-corridor blocks and recover automatically.
-        if (Math.hypot(v.x - (v.progressX ?? v.x), v.z - (v.progressZ ?? v.z)) >= 0.28) {
-          v.progressX = v.x
-          v.progressZ = v.z
+        // Oscillation-proof net-progress monitor: only genuine progress toward goal resets stuckTime.
+        const goal = v.route[v.route.length - 1]
+        const goalDist = dist(v, goal)
+        if (!Number.isFinite(v.bestGoalDist)) v.bestGoalDist = goalDist
+        if (goalDist < v.bestGoalDist - 0.25) {
+          v.bestGoalDist = goalDist
           v.stuckTime = 0
           v.stuckCount = 0
         } else {
-          v.stuckTime = (v.stuckTime || 0) + dt
-          if (v.stuckTime >= 0.85) {
-            recoverBlockedWalker(v, list, s, ctx)
-          }
+          v.stuckTime = (v.stuckTime || 0) + (moved ? dt : dt * 2.5)
+        }
+        if (v.state === 'walk' && v.walkTime >= 16) {
+          v.route = []
+          v.targetItem = null
+          v.state = 'idle'
+          v.moving = false
+          v.speed = 0
+          v.walkTime = 0
+          v.timer = 1.2
+        } else if (v.stuckTime >= 0.8 || v.wpTime >= 1.5) {
+          recoverBlockedWalker(v, list, s, ctx)
         }
       }
       continue
@@ -1893,6 +2116,8 @@ export function stepVisitors(list, s, dt, ctx = {}) {
     v.moving = false
     v.speed = 0
     v.stuckTime = 0
+    v.wpTime = 0
+    v.walkTime = 0
     if (!openTile(s, round(v.x), round(v.z))) {
       const safe = nearestOpenTile(s, v)
       v.x = safe.x
@@ -1902,7 +2127,7 @@ export function stepVisitors(list, s, dt, ctx = {}) {
     if (v.timer <= 0) chooseNextAction(v, list, s, ctx)
   }
 
-  separateWalkingVisitors(list, s, ctx.player)
+  separateWalkingVisitors(list, s, ctx.player, dt)
   return removed
 }
 
