@@ -35,10 +35,15 @@ import {
   transitionConfig,
 } from './interactions.js'
 
-export const MAX_VISITORS = 12
+export const MAX_VISITORS = 5
 export const VISITOR_TIP = 15
 export const VISITOR_MOOD_GIFT = 75
 export const VISITOR_MAX_AFFINITY = 10
+export const VISITOR_ARRIVAL_FIRST = 6
+export const VISITOR_ARRIVAL_INTERVAL = 14
+export const FACILITY_GRACE_SECONDS = 9
+export const RIDE_BOARD_COOLDOWN = 7
+export const VISITOR_NAMETAG_RANGE = 5.5
 
 // Paved seaside town road gates connecting the surrounding town to the 50x50 district.
 export const GATE_SPAWNS = [
@@ -417,11 +422,20 @@ const LANDMARK_DECOR = new Set(['pavilion', 'moonGate', 'fountain', 'bubble', 'm
 
 function popularityTier(count) {
   if (count <= 0) return '静谧海湾'
-  if (count <= 2) return '海风小径'
-  if (count <= 5) return '温馨街角'
-  if (count <= 8) return '人气乐园'
-  if (count <= 11) return '热闹嘉年华'
+  if (count <= 1) return '海风小径'
+  if (count <= 2) return '温馨街角'
+  if (count <= 3) return '人气乐园'
+  if (count <= 4) return '热闹嘉年华'
   return '梦幻海风游乐场'
+}
+
+function targetVisitorsForScore(score) {
+  if (score < 0.5) return 0
+  if (score < 2.2) return 1
+  if (score < 4.8) return 2
+  if (score < 7.8) return 3
+  if (score < 11.2) return 4
+  return MAX_VISITORS
 }
 
 // Measure how attractive the outdoor map is and how many visitors it draws.
@@ -462,7 +476,7 @@ export function islandAttraction(s) {
   const varietyBonus = facilityTypes.size * 0.35
   const cappedDecor = Math.min(2.5, decorScore)
   const score = Math.round((facilityScore + varietyBonus + cappedDecor) * 100) / 100
-  const targetCount = score < 0.5 ? 0 : clamp(Math.max(1, Math.floor(score)), 0, MAX_VISITORS)
+  const targetCount = clamp(targetVisitorsForScore(score), 0, MAX_VISITORS)
 
   return {
     facilityCount,
@@ -471,6 +485,7 @@ export function islandAttraction(s) {
     score,
     targetCount,
     maxVisitors: MAX_VISITORS,
+    rosterCount: VISITOR_ROSTER.length,
     tier: popularityTier(targetCount),
   }
 }
@@ -504,9 +519,53 @@ export function nearestOpenTile(s, p, maxR = 12) {
   return { x: s.house.x, z: Math.min(s.island.h - 2, s.house.z + 3) }
 }
 
-function edgeTileForItem(s, o, from) {
+function canWalkStep(s, fromX, fromZ, toX, toZ) {
+  const tx = round(toX),
+    tz = round(toZ)
+  if (!openTile(s, tx, tz)) return false
+  const fx = round(fromX),
+    fz = round(fromZ)
+  if (fx === tx && fz === tz) return true
+  return canStep(s.island, { x: fx, z: fz }, tx, tz)
+}
+
+function isNearItem(s, o, p, radius = 1.68) {
+  if (!o) return false
+  const a = s.island
+  const pLevel = levelAt(a, round(p.x), round(p.z))
+  for (const [tx, tz] of tiles(o)) {
+    if (dist(p, { x: tx, z: tz }) <= radius && Math.abs(levelAt(a, tx, tz) - pLevel) <= 1) return true
+  }
+  return false
+}
+
+function occupiedBlockerTiles(list, excludeVisitor = null, player = null) {
+  const blocked = new Set()
+  if (list) {
+    for (const other of list) {
+      if (!other || other === excludeVisitor || other.activity || other.state === 'party') continue
+      blocked.add(key(round(other.x), round(other.z)))
+    }
+  }
+  if (player) blocked.add(key(round(player.x), round(player.z)))
+  return blocked
+}
+
+function hasBlockerAt(p, list, excludeVisitor = null, player = null, radius = 0.72) {
+  if (player && dist(player, p) < radius) return true
+  if (list) {
+    for (const other of list) {
+      if (!other || other === excludeVisitor || other.activity || other.state === 'party') continue
+      if (dist(other, p) < radius) return true
+    }
+  }
+  return false
+}
+
+function edgeTileForItem(s, o, from, list = null, excludeVisitor = null, player = null) {
   const a = s.island
   const occupied = tiles(o)
+  const seen = new Set()
   let best = null,
     bestScore = Infinity
   for (const [tx, tz] of occupied) {
@@ -518,11 +577,23 @@ function edgeTileForItem(s, o, from) {
     ]) {
       const x = tx + dx,
         z = tz + dz
-      if (!openTile(s, x, z)) continue
+      const k = key(x, z)
+      if (seen.has(k) || !openTile(s, x, z)) continue
+      seen.add(k)
       if (Math.abs(levelAt(a, x, z) - levelAt(a, tx, tz)) > 1) continue
-      const d = from ? dist(from, { x, z }) : 0
-      if (d < bestScore) {
-        bestScore = d
+      let score = from ? dist(from, { x, z }) : 0
+      if (list || player) {
+        if (hasBlockerAt({ x, z }, list, excludeVisitor, player, 0.85)) score += 6.5
+        if (list) {
+          for (const other of list) {
+            if (!other || other === excludeVisitor || other.activity || other.state === 'party') continue
+            const goal = other.route?.length ? other.route[other.route.length - 1] : null
+            if (goal && goal.x === x && goal.z === z) score += 3.2
+          }
+        }
+      }
+      if (score < bestScore) {
+        bestScore = score
         best = { x, z }
       }
     }
@@ -530,29 +601,77 @@ function edgeTileForItem(s, o, from) {
   return best
 }
 
-// Fast bounded BFS on the outdoor island so visitors navigate smoothly around
-// rivers, bridges, fences, houses, and facilities without blocking the frame.
-function findPath(s, from, goal, maxExpansions = 950) {
+// Fast bounded pathfinding on the outdoor island so visitors navigate smoothly
+// around rivers, bridges, fences, houses, facilities, and optionally around
+// standing crowds without blocking the frame.
+function findPath(s, from, goal, maxExpansions = 950, avoid = null) {
   const a = s.island
   const start = nearestOpenTile(s, from, 4)
   const dest = nearestOpenTile(s, goal, 4)
   if (start.x === dest.x && start.z === dest.z) return []
-  const queue = [{ x: start.x, z: start.z, prev: null }]
-  const seen = new Set([key(start.x, start.z)])
-  let closest = queue[0]
-  let closestD = dist(start, dest)
   const dirs = [
-    [0, 1],
-    [1, 0],
-    [-1, 0],
-    [0, -1],
-    [1, 1],
-    [-1, 1],
-    [1, -1],
-    [-1, -1],
+    [0, 1, 1],
+    [1, 0, 1],
+    [-1, 0, 1],
+    [0, -1, 1],
+    [1, 1, 1.41],
+    [-1, 1, 1.41],
+    [1, -1, 1.41],
+    [-1, -1, 1.41],
   ]
-  for (let n = 0; n < queue.length && n < maxExpansions; n++) {
-    const cur = queue[n]
+  const startKey = key(start.x, start.z)
+  const destKey = key(dest.x, dest.z)
+
+  if (!avoid || !avoid.size) {
+    const queue = [{ x: start.x, z: start.z, prev: null }]
+    const seen = new Set([startKey])
+    let closest = queue[0]
+    let closestD = dist(start, dest)
+    for (let n = 0; n < queue.length && n < maxExpansions; n++) {
+      const cur = queue[n]
+      const d = dist(cur, dest)
+      if (d < closestD) {
+        closestD = d
+        closest = cur
+      }
+      if (cur.x === dest.x && cur.z === dest.z) {
+        closest = cur
+        break
+      }
+      for (const [dx, dz] of dirs) {
+        const nx = cur.x + dx,
+          nz = cur.z + dz
+        const k = key(nx, nz)
+        if (seen.has(k) || !openTile(s, nx, nz) || !canStep(a, cur, nx, nz)) continue
+        if (dx && dz && (!openTile(s, nx, cur.z) || !openTile(s, cur.x, nz))) continue
+        seen.add(k)
+        queue.push({ x: nx, z: nz, prev: cur })
+      }
+    }
+    const route = []
+    for (let t = closest; t && t.prev; t = t.prev) route.push({ x: t.x, z: t.z })
+    return route.reverse()
+  }
+
+  // Cost-aware Dijkstra when avoiding tiles currently occupied by other visitors or the player.
+  const open = [{ x: start.x, z: start.z, g: 0, f: dist(start, dest), prev: null }]
+  const bestG = new Map([[startKey, 0]])
+  const closed = new Set()
+  let closest = open[0]
+  let closestD = dist(start, dest)
+  let expanded = 0
+
+  while (open.length && expanded < maxExpansions) {
+    let bestIdx = 0
+    for (let i = 1; i < open.length; i++) {
+      if (open[i].f < open[bestIdx].f) bestIdx = i
+    }
+    const cur = open.splice(bestIdx, 1)[0]
+    const ck = key(cur.x, cur.z)
+    if (closed.has(ck)) continue
+    closed.add(ck)
+    expanded++
+
     const d = dist(cur, dest)
     if (d < closestD) {
       closestD = d
@@ -562,14 +681,18 @@ function findPath(s, from, goal, maxExpansions = 950) {
       closest = cur
       break
     }
-    for (const [dx, dz] of dirs) {
+    for (const [dx, dz, stepCost] of dirs) {
       const nx = cur.x + dx,
         nz = cur.z + dz
       const k = key(nx, nz)
-      if (seen.has(k) || !openTile(s, nx, nz) || !canStep(a, cur, nx, nz)) continue
+      if (closed.has(k) || !openTile(s, nx, nz) || !canStep(a, cur, nx, nz)) continue
       if (dx && dz && (!openTile(s, nx, cur.z) || !openTile(s, cur.x, nz))) continue
-      seen.add(k)
-      queue.push({ x: nx, z: nz, prev: cur })
+      const penalty = k !== destKey && avoid.has(k) ? 7.5 : 0
+      const ng = cur.g + stepCost + penalty
+      if (ng < (bestG.get(k) ?? Infinity)) {
+        bestG.set(k, ng)
+        open.push({ x: nx, z: nz, g: ng, f: ng + dist({ x: nx, z: nz }, dest), prev: cur })
+      }
     }
   }
   const route = []
@@ -625,15 +748,20 @@ function pickAttraction(v, list, s, playerActivity, random = Math.random, blocke
   if (!pool.length) return null
   const scored = []
   for (const o of pool) {
-    if (blockedItems?.has(key(o.x, o.z))) continue
+    const oKey = key(o.x, o.z)
+    if (blockedItems?.has(oKey)) continue
+    if (v.avoidItemTimer > 0 && v.avoidItemKey === oKey && pool.length > 1) continue
     const cap = seatCapacity(o.id)
     const isRide = !!RIDE_META[o.id]
     const isPlayable = isFacility(o) || cap > 0
-    if (cap > 0 && findFreeSeat(list, o, playerActivity, v) < 0 && !isFacility(o)) continue
+    const usedCount = cap > 0 ? occupiedSeats(list, o, playerActivity, v).size : 0
+    if (cap > 0 && usedCount >= cap && !isFacility(o)) continue
     let w = isFacility(o) ? (isRide ? 5.5 : 4.2) : cap > 0 ? 1.8 : 1.4
     if (v.favorites.includes(o.id)) w *= 2.4
+    // Spread visitors across attractions instead of crowding a single ride at once.
+    if (usedCount > 0) w /= 1 + usedCount * 1.5
     // Prefer items not just visited
-    if (v.lastSpot === key(o.x, o.z)) w *= 0.25
+    if (v.lastSpot === oKey) w *= 0.25
     // Slight preference for closer attractions so visitors don't cross the entire map unnecessarily
     const d = dist(v, center(o))
     w /= 1 + d * 0.04
@@ -650,37 +778,42 @@ function pickAttraction(v, list, s, playerActivity, random = Math.random, blocke
   return scored[scored.length - 1].o
 }
 
-function pickStrollSpot(s, v, random = Math.random) {
+function pickStrollSpot(s, v, random = Math.random, list = null, player = null) {
   const anchors = outdoorAttractions(s).map((o) => center(o))
   const anchor = anchors.length ? anchors[Math.floor(random() * anchors.length)] : { x: s.house.x, z: s.house.z + 4 }
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 14; i++) {
     const x = clamp(round(anchor.x + (random() * 2 - 1) * 6), 1, s.island.w - 2)
     const z = clamp(round(anchor.z + (random() * 2 - 1) * 6), 1, s.island.h - 4)
-    if (openTile(s, x, z) && dist({ x, z }, v) > 1.5) return { x, z }
+    if (openTile(s, x, z) && dist({ x, z }, v) > 1.5 && !hasBlockerAt({ x, z }, list, v, player, 0.85)) {
+      return { x, z }
+    }
   }
   return nearestOpenTile(s, { x: s.house.x, z: s.house.z + 4 })
 }
 
 // ── Spawning & Population Synchronization ─────────────────────────────────────
-function pickNextProfile(activeIds, s) {
+function pickNextProfile(activeIds, activeNames, s) {
   const placed = new Set(Object.values(s.island?.items || {}).map((o) => o?.id))
-  const available = VISITOR_ROSTER.filter((p) => !activeIds.has(p.id))
+  const available = VISITOR_ROSTER.filter((p) => !activeIds.has(p.id) && !activeNames.has(p.name))
   if (!available.length) return null
+  const dayOffset = Math.max(0, (s.journal?.day || 1) - 1)
+  const rankOf = (p) => (VISITOR_ROSTER.indexOf(p) + dayOffset) % VISITOR_ROSTER.length
   // Prioritize visitors whose favorite facility is currently built on the island!
   available.sort((a, b) => {
     const scoreA = a.favorites.reduce((acc, id, idx) => acc + (placed.has(id) ? 3 - idx : 0), 0)
     const scoreB = b.favorites.reduce((acc, id, idx) => acc + (placed.has(id) ? 3 - idx : 0), 0)
-    return scoreB - scoreA
+    if (scoreB !== scoreA) return scoreB - scoreA
+    return rankOf(a) - rankOf(b)
   })
   return available[0]
 }
 
-function pickSpawnSpot(s, index, initial) {
+function pickSpawnSpot(s, index, initial, list = null) {
   if (initial) {
     const attractions = outdoorAttractions(s)
     if (attractions.length) {
       const target = attractions[index % attractions.length]
-      const edge = edgeTileForItem(s, target)
+      const edge = edgeTileForItem(s, target, null, list)
       if (edge) return edge
     }
     const offsetX = ((index % 3) - 1) * 2
@@ -691,7 +824,7 @@ function pickSpawnSpot(s, index, initial) {
   return nearestOpenTile(s, gate, 6)
 }
 
-function createVisitor(profile, spot, index, s = null) {
+function createVisitor(profile, spot, index, s = null, initial = true) {
   const placed = new Set(Object.values(s?.island?.items || {}).map((o) => o?.id))
   const favHits = profile.favorites.filter((id) => placed.has(id)).length
   const baseMood = clamp(58 + favHits * 7 + (index % 5) * 2, 55, 80)
@@ -715,7 +848,8 @@ function createVisitor(profile, spot, index, s = null) {
     targetItem: null, // { x, z, id }
     activity: null, // ride/seat state identical in shape to ui.activity
     transition: null, // smooth dismount transition
-    timer: 0.4 + (index % 4) * 0.45,
+    timer: initial ? 1.5 + (index % 5) * 1.8 : 0.45,
+    justArrived: !initial,
     mood: baseMood,
     joy: 0,
     wave: 0,
@@ -728,7 +862,28 @@ function createVisitor(profile, spot, index, s = null) {
     photoPose: '',
     photoUnreachable: false,
     photoGreeted: false,
+    progressX: spot.x,
+    progressZ: spot.z,
+    stuckTime: 0,
+    stuckCount: 0,
+    yieldTimer: 0,
+    avoidItemKey: '',
+    avoidItemTimer: 0,
   }
+}
+
+export function spawnNextVisitor(list, s, { initial = false, gateIndex = null } = {}) {
+  const liveCount = list.filter((v) => v.state !== 'leaving').length
+  if (liveCount >= MAX_VISITORS) return null
+  const activeIds = new Set(list.map((v) => v.id))
+  const activeNames = new Set(list.map((v) => v.name))
+  const profile = pickNextProfile(activeIds, activeNames, s)
+  if (!profile) return null
+  const idx = gateIndex ?? list.length
+  const spot = pickSpawnSpot(s, idx, initial, list)
+  const v = createVisitor(profile, spot, idx, s, initial)
+  list.push(v)
+  return v
 }
 
 export function dismountVisitor(v, s, immediate = false) {
@@ -775,9 +930,9 @@ export function dismountVisitor(v, s, immediate = false) {
 }
 
 // Reconcile the live visitor list with the island's current facility attraction count.
-export function syncVisitors(list, s, { initial = false } = {}) {
+export function syncVisitors(list, s, { initial = false, gradual = !initial } = {}) {
   const attr = islandAttraction(s)
-  const target = attr.targetCount
+  const target = clamp(attr.targetCount, 0, MAX_VISITORS)
   const added = []
   const leaving = []
 
@@ -789,26 +944,21 @@ export function syncVisitors(list, s, { initial = false } = {}) {
       if (v.state === 'leaving') {
         v.state = 'idle'
         v.route = []
-        v.timer = 0.5
+        v.timer = 0.8
+        v.stuckTime = 0
+        v.stuckCount = 0
         staying.push(v)
       }
     }
   }
 
-  // Spawn new visitors when attraction grew
-  const activeIds = new Set(list.map((v) => v.id))
-  while (list.filter((v) => v.state !== 'leaving').length < target) {
-    const profile = pickNextProfile(activeIds, s)
-    if (!profile) break
-    activeIds.add(profile.id)
-    const spot = pickSpawnSpot(s, list.length, initial)
-    const v = createVisitor(profile, spot, list.length, s)
-    if (!initial) {
-      // Newly arriving visitors head straight toward a facility right away!
-      v.timer = 0.1
+  // Only populate immediately on initial load or when gradual arrival is explicitly disabled.
+  if (!gradual) {
+    while (list.filter((v) => v.state !== 'leaving').length < target) {
+      const v = spawnNextVisitor(list, s, { initial })
+      if (!v) break
+      added.push(v)
     }
-    list.push(v)
-    added.push(v)
   }
 
   // Politely send excess visitors back toward a town gate if facilities were removed
@@ -820,12 +970,20 @@ export function syncVisitors(list, s, { initial = false } = {}) {
     v.state = 'leaving'
     v.targetItem = null
     v.timer = 22 // safety cap so departing visitors always exit cleanly
+    v.stuckTime = 0
+    v.stuckCount = 0
     const gate = GATE_SPAWNS.reduce((best, g) => (dist(v, g) < dist(v, best) ? g : best), GATE_SPAWNS[0])
     v.route = findPath(s, v, gate, 1200)
     leaving.push(v)
   }
 
-  return { attraction: attr, added, leaving }
+  const liveCount = list.filter((v) => v.state !== 'leaving').length
+  return {
+    attraction: attr,
+    added,
+    leaving,
+    pending: Math.max(0, target - liveCount),
+  }
 }
 
 // Immediately yield a ride/seat slot when the player boards it.
@@ -846,18 +1004,24 @@ export function evictVisitorsForPlayer(list, s, o, seatIndex = 0) {
 
 // ── Per-Frame Visitor Simulation ──────────────────────────────────────────────
 function boardAttraction(v, o, list, s, ctx) {
-  if (ctx.blockedItems?.has(key(o.x, o.z))) {
+  const oKey = key(o.x, o.z)
+  if (ctx.blockedItems?.has(oKey)) {
     v.state = 'idle'
     v.timer = 0.6
     return
   }
-  const freeSeat = findFreeSeat(list, o, ctx.playerActivity, v)
+  const nowElapsed = ctx.elapsed ?? 0
+  const inGrace = (ctx.facilityGrace?.get(oKey) ?? -Infinity) > nowElapsed
+  const cap = seatCapacity(o.id)
+  const lastBoard = ctx.rideBoardedAt?.get(oKey)
+  const boardCooling = cap > 1 && lastBoard !== undefined && nowElapsed - lastBoard < RIDE_BOARD_COOLDOWN
+  const freeSeat = inGrace || boardCooling ? -1 : findFreeSeat(list, o, ctx.playerActivity, v)
   if (freeSeat >= 0) {
     const rKey = 'island:' + o.x + ',' + o.z
     const startPhase = o.id === 'trampoline' ? 0 : ctx.rides?.get(rKey) || 0
     const exit = openTile(s, round(v.x), round(v.z))
       ? { x: v.x, z: v.z }
-      : edgeTileForItem(s, o, v) || nearestOpenTile(s, v)
+      : edgeTileForItem(s, o, v, list, v, ctx.player) || nearestOpenTile(s, v)
     const cfg = transitionConfig(o.id)
     const fromY = elevation(s.island, v.x, v.z) - elevation(s.island, o.x, o.z)
     v.transition = null
@@ -884,6 +1048,7 @@ function boardAttraction(v, o, list, s, ctx) {
         arc: cfg.mountArc,
       },
     }
+    ctx.rideBoardedAt?.set(oKey, nowElapsed)
     const pose = activityPose(v.activity, o)
     if (pose) {
       v.x = pose.x
@@ -893,48 +1058,63 @@ function boardAttraction(v, o, list, s, ctx) {
     v.state = 'play'
     v.moving = false
     v.speed = 0
-    v.lastSpot = key(o.x, o.z)
+    v.stuckTime = 0
+    v.stuckCount = 0
+    v.lastSpot = oKey
     v.timer = o.id === 'slide' ? cfg.mountDuration + RIDE_SPEC.slide.duration + 0.2 : 9 + (ctx.random?.() ?? Math.random()) * 7
     return
   }
-  // Full ride or admire-only facility (sandbox, balloonCart, fountain, etc.): admire happily!
+  // Full ride, newly-built grace window, boarding cooldown, or admire-only facility: admire happily!
   const c = center(o)
   v.angle = Math.atan2(c.x - v.x, c.z - v.z)
   v.state = 'admire'
   v.moving = false
   v.speed = 0
+  v.stuckTime = 0
+  v.stuckCount = 0
   v.cheer = 2.4
-  v.lastSpot = key(o.x, o.z)
-  v.timer = 4.8 + (ctx.random?.() ?? Math.random()) * 3.8
+  v.lastSpot = oKey
+  v.timer = 4.5 + (ctx.random?.() ?? Math.random()) * 3.5
 }
 
 function chooseNextAction(v, list, s, ctx) {
   const random = ctx.random || Math.random
-  const wantsAttraction = random() < 0.78
+  const attractChance = v.justArrived ? 0.55 : 0.72
+  v.justArrived = false
+  const wantsAttraction = random() < attractChance
   const attr = wantsAttraction ? pickAttraction(v, list, s, ctx.playerActivity, random, ctx.blockedItems) : null
+  const avoid = occupiedBlockerTiles(list, v, ctx.player)
   if (attr) {
-    const edge = edgeTileForItem(s, attr, v)
+    const edge = edgeTileForItem(s, attr, v, list, v, ctx.player)
     if (edge) {
       v.targetItem = { x: attr.x, z: attr.z, id: attr.id }
-      v.route = findPath(s, v, edge)
+      v.route = findPath(s, v, edge, 950, avoid)
       v.state = 'walk'
-      if (!v.route.length && dist(v, edge) < 0.6) {
+      v.progressX = v.x
+      v.progressZ = v.z
+      v.stuckTime = 0
+      v.stuckCount = 0
+      if (!v.route.length && (dist(v, edge) < 0.65 || isNearItem(s, attr, v))) {
         boardAttraction(v, attr, list, s, ctx)
       }
       return
     }
   }
-  const stroll = pickStrollSpot(s, v, random)
+  const stroll = pickStrollSpot(s, v, random, list, ctx.player)
   v.targetItem = null
-  v.route = findPath(s, v, stroll)
+  v.route = findPath(s, v, stroll, 950, avoid)
   v.state = v.route.length ? 'walk' : 'idle'
+  v.progressX = v.x
+  v.progressZ = v.z
+  v.stuckTime = 0
+  v.stuckCount = 0
   v.timer = 2.5 + random() * 2.5
 }
 
 export const VISITOR_SPEED = 2.15
 const SELFIE_SPEED = 2.85
 const SEP_GAP = 0.78
-export const MAX_SELFIE_GUESTS = 6
+export const MAX_SELFIE_GUESTS = MAX_VISITORS
 
 const SELFIE_POSES = ['wave', 'cheer', 'hips', 'shy', 'wave', 'cheer']
 const SELFIE_SLOTS = [
@@ -1198,41 +1378,183 @@ function updateSelfieGathering(list, s, selfie, player) {
   }
 }
 
+// Steer smoothly around blockers (other visitors or the player) directly ahead
+// using a consistent right-hand rule so oncoming walkers curve past each other
+// instead of colliding head-on and freezing in place.
+function steerWalkingStep(v, dirX, dirZ, step, list, s, player) {
+  let steerX = dirX
+  let steerZ = dirZ
+  let bestWeight = 0
+  let preferSide = 1 // +1 = right-hand perpendicular (-dirZ, dirX)
+  const avoidRange = 1.25
+
+  const consider = (bx, bz) => {
+    const px = bx - v.x
+    const pz = bz - v.z
+    const pd = Math.hypot(px, pz)
+    if (pd < 1e-4 || pd >= avoidRange) return
+    const dot = (px * dirX + pz * dirZ) / pd
+    if (dot < 0.12) return
+    const w = ((avoidRange - pd) / avoidRange) * (0.45 + 0.55 * dot)
+    if (w > bestWeight) {
+      bestWeight = w
+      // cross > 0 means blocker is to our right; sidestep left (-1).
+      // Near head-on (|cross| <= 0.28), both walkers consistently use right-hand rule (+1).
+      const cross = dirZ * px - dirX * pz
+      preferSide = Math.abs(cross / pd) > 0.28 ? (cross > 0 ? -1 : 1) : 1
+    }
+  }
+
+  for (const other of list) {
+    if (!other || other === v || other.activity || other.state === 'party') continue
+    consider(other.x, other.z)
+  }
+  if (player) consider(player.x, player.z)
+
+  if (bestWeight > 0) {
+    const strength = Math.min(1.45, bestWeight * 1.6)
+    for (const side of [preferSide, -preferSide]) {
+      const rx = -dirZ * side
+      const rz = dirX * side
+      const cx = dirX + rx * strength
+      const cz = dirZ + rz * strength
+      const len = Math.hypot(cx, cz) || 1
+      const probe = Math.max(step, 0.42)
+      const nx = v.x + (cx / len) * probe
+      const nz = v.z + (cz / len) * probe
+      if (canWalkStep(s, v.x, v.z, nx, nz)) {
+        steerX = cx / len
+        steerZ = cz / len
+        break
+      }
+    }
+  }
+  return { x: steerX, z: steerZ }
+}
+
+function recoverBlockedWalker(v, list, s, ctx) {
+  const avoid = occupiedBlockerTiles(list, v, ctx.player)
+  v.stuckCount = (v.stuckCount || 0) + 1
+  v.stuckTime = 0
+  v.progressX = v.x
+  v.progressZ = v.z
+
+  if (v.state === 'leaving') {
+    const gate = GATE_SPAWNS.reduce((best, g) => (dist(v, g) < dist(v, best) ? g : best), GATE_SPAWNS[0])
+    v.route = findPath(s, v, gate, 1000, avoid)
+    v.yieldTimer = Math.max(v.yieldTimer || 0, 1.8)
+    return
+  }
+
+  if (v.targetItem) {
+    const o = s.island.items[key(v.targetItem.x, v.targetItem.z)]
+    if (o && isNearItem(s, o, v, 1.72)) {
+      v.route = []
+      v.targetItem = null
+      boardAttraction(v, o, list, s, ctx)
+      return
+    }
+    if (o && v.stuckCount < 2) {
+      const altEdge = edgeTileForItem(s, o, v, list, v, ctx.player)
+      if (altEdge) {
+        const newRoute = findPath(s, v, altEdge, 950, avoid)
+        if (newRoute.length) {
+          v.route = newRoute
+          // If the only corridor still passes through an occupied tile (e.g. 1-tile bridge), yield smoothly.
+          if (avoid.has(key(newRoute[0].x, newRoute[0].z))) v.yieldTimer = Math.max(v.yieldTimer || 0, 1.8)
+          return
+        }
+      }
+    }
+    // Persistent block toward this facility: yield and pick a different destination briefly.
+    v.avoidItemKey = key(v.targetItem.x, v.targetItem.z)
+    v.avoidItemTimer = 6.5
+    v.targetItem = null
+    v.route = []
+    v.yieldTimer = Math.max(v.yieldTimer || 0, 2.0)
+    chooseNextAction(v, list, s, ctx)
+    return
+  }
+
+  // Strolling walker blocked: if already close to end of stroll, stop peacefully; else reroute or pick new stroll spot.
+  const goal = v.route.length ? v.route[v.route.length - 1] : null
+  if (goal && dist(v, goal) <= 1.35) {
+    v.route = []
+    v.state = 'idle'
+    v.moving = false
+    v.speed = 0
+    v.timer = 1.6 + (ctx.random?.() ?? Math.random()) * 1.8
+    return
+  }
+  if (goal && v.stuckCount < 2) {
+    const detoured = findPath(s, v, goal, 800, avoid)
+    if (detoured.length) {
+      v.route = detoured
+      if (avoid.has(key(detoured[0].x, detoured[0].z))) v.yieldTimer = Math.max(v.yieldTimer || 0, 1.8)
+      return
+    }
+  }
+  const fresh = pickStrollSpot(s, v, ctx.random || Math.random, list, ctx.player)
+  v.route = findPath(s, v, fresh, 800, avoid)
+  v.yieldTimer = Math.max(v.yieldTimer || 0, 1.8)
+  if (!v.route.length) {
+    v.state = 'idle'
+    v.timer = 1.4
+  }
+}
+
 function separateWalkingVisitors(list, s, player) {
   const walkers = list.filter((v) => !v.activity && v.state !== 'party' && !(v.state === 'photo' && v.photoReady))
   for (let i = 0; i < walkers.length; i++) {
     for (let j = i + 1; j < walkers.length; j++) {
       const a = walkers[i],
         b = walkers[j]
+      if ((a.yieldTimer || 0) > 0 || (b.yieldTimer || 0) > 0) continue
       const dx = b.x - a.x,
         dz = b.z - a.z,
         d = Math.hypot(dx, dz)
       if (d >= SEP_GAP) continue
       const ang = d > 1e-4 ? Math.atan2(dz, dx) : (i * 2.3 + j) * 1.1
-      const push = (SEP_GAP - d) * 0.45
-      const ax = a.x - Math.cos(ang) * push,
-        az = a.z - Math.sin(ang) * push
-      const bx = b.x + Math.cos(ang) * push,
-        bz = b.z + Math.sin(ang) * push
-      if (openTile(s, round(ax), round(az))) {
+      const ux = Math.cos(ang),
+        uz = Math.sin(ang)
+      // Add a small tangential slide alongside radial push so head-on walkers slip past instead of locking.
+      const tx = -uz,
+        tz = ux
+      const push = (SEP_GAP - d) * 0.42
+      const slide = (SEP_GAP - d) * 0.24
+      const aWalking = a.state === 'walk' || a.state === 'leaving' || a.state === 'photo'
+      const bWalking = b.state === 'walk' || b.state === 'leaving' || b.state === 'photo'
+      const aSlide = aWalking ? slide : 0
+      const bSlide = bWalking ? slide : 0
+      const ax = a.x - ux * push + tx * aSlide,
+        az = a.z - uz * push + tz * aSlide
+      const bx = b.x + ux * push - tx * bSlide,
+        bz = b.z + uz * push - tz * bSlide
+      if (canWalkStep(s, a.x, a.z, ax, az)) {
         a.x = ax
         a.z = az
       }
-      if (openTile(s, round(bx), round(bz))) {
+      if (canWalkStep(s, b.x, b.z, bx, bz)) {
         b.x = bx
         b.z = bz
       }
     }
     if (player) {
       const a = walkers[i]
+      if ((a.yieldTimer || 0) > 0) continue
       const dx = a.x - player.x,
         dz = a.z - player.z,
         d = Math.hypot(dx, dz)
       if (d < 0.68) {
         const ang = d > 1e-4 ? Math.atan2(dz, dx) : 0
-        const nx = a.x + Math.cos(ang) * (0.68 - d) * 0.6
-        const nz = a.z + Math.sin(ang) * (0.68 - d) * 0.6
-        if (openTile(s, round(nx), round(nz))) {
+        const ux = Math.cos(ang),
+          uz = Math.sin(ang)
+        const gap = 0.68 - d
+        const isMoving = a.state === 'walk' || a.state === 'leaving' || a.state === 'photo'
+        const slide = isMoving ? gap * 0.35 : 0
+        const nx = a.x + ux * gap * 0.55 - uz * slide
+        const nz = a.z + uz * gap * 0.55 + ux * slide
+        if (canWalkStep(s, a.x, a.z, nx, nz)) {
           a.x = nx
           a.z = nz
         }
@@ -1242,12 +1564,38 @@ function separateWalkingVisitors(list, s, player) {
 }
 
 export function stepVisitors(list, s, dt, ctx = {}) {
-  if (!list.length) return false
   const rides = ctx.rides
   const playerAct = ctx.playerActivity
   const selfie = ctx.selfie || null
   const steppedRides = new Set()
   let removed = false
+
+  // Gradual visitor arrival from town gates when island attraction exceeds current live visitors.
+  if (ctx.arrival && !ctx.paused) {
+    const attr = islandAttraction(s)
+    const target = clamp(attr.targetCount, 0, MAX_VISITORS)
+    const liveCount = list.filter((v) => v.state !== 'leaving').length
+    if (liveCount < target) {
+      if (!Number.isFinite(ctx.arrival.cooldown) || ctx.arrival.cooldown < 0) {
+        ctx.arrival.cooldown = VISITOR_ARRIVAL_FIRST
+      }
+      ctx.arrival.cooldown -= dt
+      if (ctx.arrival.cooldown <= 0) {
+        const gateIndex = (ctx.arrival.gateCursor = ((ctx.arrival.gateCursor ?? -1) + 1) % GATE_SPAWNS.length)
+        const spawned = spawnNextVisitor(list, s, { initial: false, gateIndex })
+        if (spawned) {
+          ctx.arrived?.push(spawned)
+          ctx.arrival.cooldown = liveCount + 1 < target ? VISITOR_ARRIVAL_INTERVAL : Infinity
+        } else {
+          ctx.arrival.cooldown = Infinity
+        }
+      }
+    } else {
+      ctx.arrival.cooldown = Infinity
+    }
+  }
+
+  if (!list.length) return false
 
   updateSelfieGathering(list, s, selfie, ctx.player)
 
@@ -1257,6 +1605,8 @@ export function stepVisitors(list, s, dt, ctx = {}) {
     v.joy = Math.max(0, v.joy - dt)
     v.wave = Math.max(0, v.wave - dt)
     v.cheer = Math.max(0, v.cheer - dt)
+    v.yieldTimer = Math.max(0, (v.yieldTimer || 0) - dt)
+    v.avoidItemTimer = Math.max(0, (v.avoidItemTimer || 0) - dt)
     if (v.transition) {
       v.transition.elapsed += dt
       if (v.transition.elapsed >= v.transition.duration) v.transition = null
@@ -1329,6 +1679,7 @@ export function stepVisitors(list, s, dt, ctx = {}) {
       v.moving = false
       v.speed = 0
       v.route = []
+      v.stuckTime = 0
       if (ctx.player) {
         const targetAng = Math.atan2(ctx.player.x - v.x, ctx.player.z - v.z)
         const dAng = Math.atan2(Math.sin(targetAng - v.angle), Math.cos(targetAng - v.angle))
@@ -1409,6 +1760,7 @@ export function stepVisitors(list, s, dt, ctx = {}) {
     if (v.state === 'admire') {
       v.moving = false
       v.speed = 0
+      v.stuckTime = 0
       v.mood = clamp((v.mood ?? 60) + dt * 0.45, 20, 88)
       v.timer -= dt
       if (v.timer <= 0) {
@@ -1432,6 +1784,8 @@ export function stepVisitors(list, s, dt, ctx = {}) {
       if (!v.route.length) {
         v.moving = false
         v.speed = 0
+        v.stuckTime = 0
+        v.stuckCount = 0
         if (v.targetItem) {
           const o = s.island.items[key(v.targetItem.x, v.targetItem.z)]
           v.targetItem = null
@@ -1444,12 +1798,22 @@ export function stepVisitors(list, s, dt, ctx = {}) {
         v.timer = 2.0 + (ctx.random?.() ?? Math.random()) * 2.2
         continue
       }
+      // Waypoint lookahead: when sidestepping past an occupied intermediate tile, advance cleanly.
+      while (v.route.length > 1) {
+        const wp0 = v.route[0],
+          wp1 = v.route[1]
+        const d0 = dist(v, wp0)
+        if (d0 < 0.56 || (d0 < 1.15 && dist(v, wp1) <= dist(wp0, wp1) + 0.15 && clearLine(s, v, wp1))) {
+          v.route.shift()
+        } else break
+      }
       const next = v.route[0]
       if (!openTile(s, next.x, next.z)) {
         // Obstacle placed in visitor's path — re-route cleanly
         v.route = []
         v.moving = false
         v.speed = 0
+        v.stuckTime = 0
         if (v.state === 'leaving') {
           const gate = GATE_SPAWNS.reduce((best, g) => (dist(v, g) < dist(v, best) ? g : best), GATE_SPAWNS[0])
           v.route = findPath(s, v, gate, 900)
@@ -1459,23 +1823,68 @@ export function stepVisitors(list, s, dt, ctx = {}) {
         }
         continue
       }
+      // If approaching final waypoint and someone is standing on it, finish cleanly instead of shoving.
+      if (v.route.length === 1 && hasBlockerAt(next, list, v, ctx.player, 0.72)) {
+        if (v.targetItem) {
+          const o = s.island.items[key(v.targetItem.x, v.targetItem.z)]
+          if (o && isNearItem(s, o, v, 1.72)) {
+            v.route = []
+            v.targetItem = null
+            boardAttraction(v, o, list, s, ctx)
+            continue
+          }
+        } else if (v.state === 'walk' && dist(v, next) < 1.15) {
+          v.route = []
+          v.moving = false
+          v.speed = 0
+          v.state = 'idle'
+          v.timer = 1.8 + (ctx.random?.() ?? Math.random()) * 2.0
+          continue
+        }
+      }
       const dx = next.x - v.x,
         dz = next.z - v.z,
         d = Math.hypot(dx, dz)
       const step = Math.min(d, VISITOR_SPEED * dt)
       if (d > 1e-4) {
-        v.x += (dx / d) * step
-        v.z += (dz / d) * step
-        const targetAng = Math.atan2(dx, dz)
+        const steered = steerWalkingStep(v, dx / d, dz / d, step, list, s, ctx.player)
+        const candX = v.x + steered.x * step
+        const candZ = v.z + steered.z * step
+        if (canWalkStep(s, v.x, v.z, candX, candZ)) {
+          v.x = candX
+          v.z = candZ
+        } else {
+          v.x += (dx / d) * step
+          v.z += (dz / d) * step
+        }
+        const targetAng = Math.atan2(steered.x, steered.z)
         const dAng = Math.atan2(Math.sin(targetAng - v.angle), Math.cos(targetAng - v.angle))
         v.angle += dAng * Math.min(1, dt * 11)
       }
       v.moving = true
       v.speed = VISITOR_SPEED
-      if (d <= step + 0.05) {
-        v.x = next.x
-        v.z = next.z
+      if (d <= step + 0.08) {
+        if (v.route.length > 1 || !hasBlockerAt(next, list, v, ctx.player, 0.55)) {
+          v.x = next.x
+          v.z = next.z
+        }
         v.route.shift()
+        v.stuckTime = 0
+        v.progressX = v.x
+        v.progressZ = v.z
+      } else {
+        // Progress monitor: detect head-on / crowd / narrow-corridor blocks and recover automatically.
+        if (Math.hypot(v.x - (v.progressX ?? v.x), v.z - (v.progressZ ?? v.z)) >= 0.28) {
+          v.progressX = v.x
+          v.progressZ = v.z
+          v.stuckTime = 0
+          v.stuckCount = 0
+        } else {
+          v.stuckTime = (v.stuckTime || 0) + dt
+          if (v.stuckTime >= 0.85) {
+            recoverBlockedWalker(v, list, s, ctx)
+          }
+        }
       }
       continue
     }
@@ -1483,6 +1892,7 @@ export function stepVisitors(list, s, dt, ctx = {}) {
     // 5. Idle — pick next facility or stroll spot
     v.moving = false
     v.speed = 0
+    v.stuckTime = 0
     if (!openTile(s, round(v.x), round(v.z))) {
       const safe = nearestOpenTile(s, v)
       v.x = safe.x
@@ -1494,6 +1904,18 @@ export function stepVisitors(list, s, dt, ctx = {}) {
 
   separateWalkingVisitors(list, s, ctx.player)
   return removed
+}
+
+export function nearbyVisitors(list, player, range = VISITOR_NAMETAG_RANGE) {
+  if (!Array.isArray(list) || !player) return []
+  const near = []
+  for (const v of list) {
+    if (!v || v.state === 'leaving' || v.state === 'party') continue
+    const d = dist(v, player)
+    if (d <= range) near.push({ visitor: v, dist: d })
+  }
+  near.sort((a, b) => a.dist - b.dist)
+  return near
 }
 
 export function nearestVisitor(list, player, range = 2.15) {

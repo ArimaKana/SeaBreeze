@@ -21,6 +21,8 @@ import {
   VISITOR_MOOD_GIFT,
   VISITOR_ROSTER,
   VISITOR_SPEED,
+  VISITOR_ARRIVAL_FIRST,
+  FACILITY_GRACE_SECONDS,
   islandAttraction,
   syncVisitors,
   stepVisitors,
@@ -28,6 +30,7 @@ import {
   nearestOpenTile,
   evictVisitorsForPlayer,
   nearestVisitor,
+  nearbyVisitors,
   visitorStatusText,
   visitorGreeting,
   moodTier,
@@ -80,6 +83,7 @@ import {
   showcase,
   accepts,
   isDisplay,
+  isFacility,
   animalKinds,
   isFish,
   isPlant,
@@ -331,12 +335,14 @@ export function createGame(s, storage) {
     partyPops: [],
     partyMarks: [],
     visitorCount: 0,
+    visitorTarget: 0,
     visitorMax: MAX_VISITORS,
     visitorTier: '静谧海湾',
     facilityCount: 0,
     uniqueFacilities: 0,
     visitorRevision: 1,
     visitorChat: null,
+    visitorTags: [],
   })
   const journal = createJournal(s, () => {
     save(true)
@@ -365,7 +371,17 @@ export function createGame(s, storage) {
   const insects = spawnInsects(s),
     animals = spawnAnimals(s),
     visitors = []
+  const visitorArrival = { cooldown: Infinity, gateCursor: -1 }
+  const facilityGrace = new Map()
+  const rideBoardedAt = new Map()
+  let knownFacilityKeys = new Set(
+    Object.entries(s.island?.items || {})
+      .filter(([, o]) => o && isFacility(o))
+      .map(([k]) => k),
+  )
   let visitorsBeforeBuild = 0
+  let visitorTargetBeforeBuild = 0
+  let facilitiesBeforeBuild = new Set()
   let route = [],
     arrival = null,
     visit = null,
@@ -417,15 +433,39 @@ export function createGame(s, storage) {
       note('浏览器无法保存，请检查本地存储空间')
     }
   }
+  function stampNewFacilityGrace(baselineKeys = knownFacilityKeys) {
+    const currentKeys = new Set()
+    for (const [k, o] of Object.entries(s.island?.items || {})) {
+      if (!o || !isFacility(o)) continue
+      currentKeys.add(k)
+      if (!baselineKeys.has(k)) {
+        facilityGrace.set(k, elapsed + FACILITY_GRACE_SECONDS)
+        rideBoardedAt.delete(k)
+      }
+    }
+    for (const k of facilityGrace.keys()) {
+      if (!currentKeys.has(k)) facilityGrace.delete(k)
+    }
+    for (const k of rideBoardedAt.keys()) {
+      if (!currentKeys.has(k)) rideBoardedAt.delete(k)
+    }
+    knownFacilityKeys = currentKeys
+  }
   function refreshVisitors(initial = false, announce = false) {
-    const res = syncVisitors(visitors, s, { initial })
+    const res = syncVisitors(visitors, s, { initial, gradual: !initial })
     const live = visitors.filter((v) => v.state !== 'leaving').length
     ui.visitorCount = live
+    ui.visitorTarget = res.attraction.targetCount
     ui.visitorTier = res.attraction.tier
     ui.facilityCount = res.attraction.facilityCount
     ui.uniqueFacilities = res.attraction.uniqueFacilities
     ui.visitorRevision++
     journal.noteVisitorPeak(live)
+    if (res.pending > 0) {
+      if (!Number.isFinite(visitorArrival.cooldown)) visitorArrival.cooldown = VISITOR_ARRIVAL_FIRST
+    } else {
+      visitorArrival.cooldown = Infinity
+    }
     if (announce && res.added.length) {
       const namesList =
         res.added
@@ -445,7 +485,18 @@ export function createGame(s, storage) {
       ui.groundRevision++
       ui.mapRevision++
     }
-    if (!s.inside) refreshVisitors(false, false)
+    if (!s.inside) {
+      if (ui.mode === 'build') {
+        const attr = islandAttraction(s)
+        ui.visitorTarget = attr.targetCount
+        ui.visitorTier = attr.tier
+        ui.facilityCount = attr.facilityCount
+        ui.uniqueFacilities = attr.uniqueFacilities
+      } else {
+        stampNewFacilityGrace()
+        refreshVisitors(false, false)
+      }
+    }
   }
   function clearRoute() {
     route = []
@@ -3312,6 +3363,13 @@ export function createGame(s, storage) {
     ui.tool = 'hand'
     ui.seed = ''
     visitorsBeforeBuild = ui.visitorCount
+    visitorTargetBeforeBuild = ui.visitorTarget
+    facilitiesBeforeBuild = new Set(
+      Object.entries(s.island?.items || {})
+        .filter(([, o]) => o && isFacility(o))
+        .map(([k]) => k),
+    )
+    ui.visitorTags = []
     buildStart = JSON.stringify([areaKey(s), areaOf(s), s.house])
     history.length = 0
     ui.undo = 0
@@ -3338,9 +3396,13 @@ export function createGame(s, storage) {
     ui.toast = ''
     buildStart = null
     if (!s.inside) {
-      refreshVisitors(false, false)
+      stampNewFacilityGrace(facilitiesBeforeBuild)
+      const res = refreshVisitors(false, false)
       const gained = ui.visitorCount - visitorsBeforeBuild
-      if (gained > 0) {
+      const targetGained = ui.visitorTarget - visitorTargetBeforeBuild
+      if (res.pending > 0 && (targetGained > 0 || res.pending > 0 && ui.facilityCount > facilitiesBeforeBuild.size)) {
+        note(`新设施建好啦！预计将陆续吸引 ${res.pending} 位访客前来游玩`, 3.4)
+      } else if (gained > 0) {
         note(`新设施吸引了 ${gained} 位新访客正赶来游玩！当前访客 ${ui.visitorCount} 位`, 3.4)
       }
     }
@@ -3659,21 +3721,35 @@ export function createGame(s, storage) {
     if (ui.party) partyTick(now, dt)
     else {
       stepAnimals(animals, dt, s, s.player, ui.velocity > 3.4)
-      const removed = stepVisitors(visitors, s, dt, {
-        player: s.player,
-        playerActivity: ui.activity,
-        chattingId: ui.visitorChat?.id || null,
-        selfie: currentSelfieContext(),
-        rides,
-        elapsed,
-      })
-      syncSelfieFriends()
-      if (removed) {
-        if (ui.visitorChat && !visitors.some((v) => v.id === ui.visitorChat.id && v.state !== 'leaving')) {
-          ui.visitorChat = null
+      if (ui.mode !== 'build') {
+        const arrived = []
+        const removed = stepVisitors(visitors, s, dt, {
+          player: s.player,
+          playerActivity: ui.activity,
+          chattingId: ui.visitorChat?.id || null,
+          selfie: currentSelfieContext(),
+          rides,
+          elapsed,
+          arrival: visitorArrival,
+          arrived,
+          facilityGrace,
+          rideBoardedAt,
+        })
+        syncSelfieFriends()
+        if (removed || arrived.length) {
+          if (ui.visitorChat && !visitors.some((v) => v.id === ui.visitorChat.id && v.state !== 'leaving')) {
+            ui.visitorChat = null
+          }
+          const live = visitors.filter((v) => v.state !== 'leaving').length
+          ui.visitorCount = live
+          ui.visitorRevision++
+          if (arrived.length) {
+            journal.noteVisitorPeak(live)
+            if (!s.inside && !ui.panel && !ui.party && !ui.camera && !ui.visitorChat && !ui.toast) {
+              note(`「${arrived[0].name}」穿过街口来到小岛游玩啦！（当前 ${live} 位访客）`, 2.8)
+            }
+          }
         }
-        ui.visitorCount = visitors.filter((v) => v.state !== 'leaving').length
-        ui.visitorRevision++
       }
     }
     if (ui.fishing) {
@@ -4024,6 +4100,7 @@ export function createGame(s, storage) {
     rides,
     attraction: () => islandAttraction(s),
     visitorSummary,
+    nearbyVisitors: (range) => nearbyVisitors(visitors, s.player, range),
     visitVisitor,
     greetVisitor,
     chatWithVisitor,

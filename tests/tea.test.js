@@ -1021,6 +1021,7 @@ test('visitors can be invited alone or alongside animals, walk or arrive by scen
   put(s.island, 'carousel', 10, 10)
   put(s.island, 'swing', 18, 10)
   g.change(true)
+  for (let i = 0; i < 30; i++) g.tick(1, Date.now())
   assert(g.visitors.length >= 2, 'live visitors are present on the island')
 
   const liveV = g.visitors.find((v) => v.id === 'momo') || g.visitors[0]

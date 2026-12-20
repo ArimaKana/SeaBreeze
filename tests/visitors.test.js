@@ -2,17 +2,23 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createGame } from '../src/game/play.js'
 import { freshWorld, put, loadWorld } from '../src/game/world.js'
-import { key } from '../src/game/catalog.js'
+import { key, animalRoster } from '../src/game/catalog.js'
 import { activityPose } from '../src/game/interactions.js'
 import {
   MAX_VISITORS,
   VISITOR_TIP,
   VISITOR_MOOD_GIFT,
   VISITOR_ROSTER,
+  VISITOR_ARRIVAL_FIRST,
+  VISITOR_ARRIVAL_INTERVAL,
+  FACILITY_GRACE_SECONDS,
+  RIDE_BOARD_COOLDOWN,
+  VISITOR_NAMETAG_RANGE,
   GATE_SPAWNS,
   islandAttraction,
   syncVisitors,
   stepVisitors,
+  nearbyVisitors,
   visitorStatusText,
   moodTier,
   isFavoriteGift,
@@ -46,13 +52,16 @@ function clearMeadow(s, x0 = 10, z0 = 24, w = 22, h = 16) {
   }
 }
 
-test('visitor roster has 12 unique visitors with valid looks and lines', () => {
-  assert.equal(VISITOR_ROSTER.length, MAX_VISITORS)
+test('visitor roster has 12 unique visitors while concurrent cap is 5 with zero duplicate names', () => {
+  assert.equal(MAX_VISITORS, 5)
+  assert.equal(VISITOR_ROSTER.length, 12)
   const ids = new Set(VISITOR_ROSTER.map((v) => v.id))
   const names = new Set(VISITOR_ROSTER.map((v) => v.name))
-  assert.equal(ids.size, MAX_VISITORS)
-  assert.equal(names.size, MAX_VISITORS)
+  assert.equal(ids.size, VISITOR_ROSTER.length)
+  assert.equal(names.size, VISITOR_ROSTER.length)
+  const animalNames = new Set(animalRoster.map((a) => a.name))
   for (const v of VISITOR_ROSTER) {
+    assert(!animalNames.has(v.name), `visitor name ${v.name} does not collide with animal names`)
     assert(v.title && v.look?.hair && v.look?.top && v.look?.bottom)
     assert(Array.isArray(v.favorites) && v.favorites.length > 0)
     assert(Array.isArray(v.lines) && v.lines.length >= 2)
@@ -75,15 +84,15 @@ test('islandAttraction scales monotonically from 0 on bare island up to MAX_VISI
   clearMeadow(s)
   const additions = [
     ['swing', 12, 26],
-    ['carousel', 16, 26],
-    ['ferrisWheel', 20, 26],
-    ['teacupRide', 24, 26],
-    ['slide', 27, 26],
-    ['seesaw', 12, 30],
-    ['trampoline', 16, 30],
-    ['springHorse', 20, 30],
-    ['sandbox', 22, 30],
-    ['balloonCart', 26, 30],
+    ['carousel', 15, 26],
+    ['ferrisWheel', 19, 26],
+    ['teacupRide', 25, 26],
+    ['slide', 29, 26],
+    ['seesaw', 12, 31],
+    ['trampoline', 16, 31],
+    ['springHorse', 20, 31],
+    ['sandbox', 22, 31],
+    ['balloonCart', 26, 31],
   ]
   let prev = 0
   for (const [id, x, z] of additions) {
@@ -123,38 +132,51 @@ test('variety of facilities scores higher than duplicates and favorite visitors 
   assert(list.some((v) => v.id === 'momo'), 'carousel should attract favorite visitor momo')
 })
 
-test('building facilities spawns visitors at town gates, celebrates on finish, and demolition sends excess leaving', () => {
+test('building facilities attracts visitors gradually from town gates up to 5 and demolition sends excess leaving', () => {
   const g = setup()
   clearMeadow(g.s)
+  g.s.player = { x: 11, z: 26, angle: 0 }
   const before = g.ui.visitorCount
 
   g.s.journal.known.push('carousel', 'ferrisWheel', 'teacupRide')
   g.build()
   g.tab('设施')
   g.ui.pick = 'carousel'
-  assert(g.buildAt({ x: 14, z: 26 }))
+  assert(g.buildAt({ x: 13, z: 26 }))
   g.ui.pick = 'ferrisWheel'
-  assert(g.buildAt({ x: 19, z: 26 }))
+  assert(g.buildAt({ x: 18, z: 26 }))
   g.ui.pick = 'teacupRide'
-  assert(g.buildAt({ x: 24, z: 26 }))
+  assert(g.buildAt({ x: 25, z: 26 }))
 
-  assert(g.ui.visitorCount > before, 'visitorCount grows immediately as facilities are built')
-  // Newly spawned visitors start near town gates
-  const spawned = g.visitors.filter((v) =>
-    GATE_SPAWNS.some((gate) => Math.hypot(v.x - gate.x, v.z - gate.z) <= 3.5),
-  )
-  assert(spawned.length > 0, 'newly attracted visitors arrive from town gates')
+  // Building does NOT instantly burst-spawn visitors mid-build or right on finish.
+  assert.equal(g.ui.visitorCount, before, 'visitorCount does not burst-spawn during build mode')
 
   g.finish()
-  assert(g.ui.toast.includes('访客') || g.ui.toast.includes('游玩'), `finish toast: ${g.ui.toast}`)
+  assert.equal(g.ui.visitorCount, before, 'visitorCount stays gradual immediately after finish()')
+  assert(g.ui.visitorTarget > before && g.ui.visitorTarget <= MAX_VISITORS, `target=${g.ui.visitorTarget}`)
+  assert(g.ui.toast.includes('访客') || g.ui.toast.includes('陆续'), `finish toast: ${g.ui.toast}`)
+
+  // First newcomer arrives after VISITOR_ARRIVAL_FIRST seconds (1 at a time, near a town gate)
+  g.tick(Math.ceil((VISITOR_ARRIVAL_FIRST + 0.5) / 0.1), 0.1)
+  assert.equal(g.ui.visitorCount, before + 1, 'exactly one new visitor arrives on the first arrival wave')
+  const newest = g.visitors[g.visitors.length - 1]
+  assert(
+    GATE_SPAWNS.some((gate) => Math.hypot(newest.x - gate.x, newest.z - gate.z) <= 5.5),
+    'newly attracted visitor arrives from a town gate',
+  )
+
+  // Additional newcomers arrive gradually over subsequent intervals up to visitorTarget (<= 5)
+  g.tick(Math.ceil((VISITOR_ARRIVAL_INTERVAL * 4) / 0.1), 0.1)
+  assert.equal(g.ui.visitorCount, g.ui.visitorTarget, 'gradual arrival reaches attraction target')
+  assert(g.ui.visitorCount <= MAX_VISITORS, 'concurrent visitors never exceed MAX_VISITORS')
   const peakCount = g.ui.visitorCount
 
   // Demolish all three facilities
   g.build()
   g.tab('拆除')
-  assert(g.buildAt({ x: 14, z: 26 }))
-  assert(g.buildAt({ x: 19, z: 26 }))
-  assert(g.buildAt({ x: 24, z: 26 }))
+  assert(g.buildAt({ x: 13, z: 26 }))
+  assert(g.buildAt({ x: 18, z: 26 }))
+  assert(g.buildAt({ x: 25, z: 26 }))
   g.finish()
 
   assert(g.ui.visitorCount < peakCount, 'live visitor count decreases when facilities are removed')
@@ -174,16 +196,16 @@ test('visitors autonomously ride placed facilities in sync and yield slots when 
   const g = setup()
   clearMeadow(g.s)
   const placements = [
-    ['carousel', 14, 26],
-    ['ferrisWheel', 19, 26],
-    ['teacupRide', 24, 26],
+    ['carousel', 13, 26],
+    ['ferrisWheel', 18, 26],
+    ['teacupRide', 25, 26],
     ['swing', 14, 31],
     ['seesaw', 18, 31],
     ['trampoline', 22, 31],
     ['springHorse', 26, 31],
   ]
   for (const [id, x, z] of placements) put(g.s.island, id, x, z)
-  g.change(true)
+  syncVisitors(g.visitors, g.s, { initial: false, gradual: false })
   // Place visitors right near the park so they immediately engage rides
   g.visitors.forEach((v, i) => {
     v.x = 14 + (i % 5) * 3
@@ -249,9 +271,12 @@ test('greeting visitors awards daily tip once per island day, persists in journa
   put(g.s.island, 'carousel', 15, 27)
   put(g.s.island, 'swing', 20, 27)
   g.change(true)
+  g.tick(Math.ceil((VISITOR_ARRIVAL_FIRST + VISITOR_ARRIVAL_INTERVAL + 2) / 0.2), 0.2)
 
   const summary = g.visitorSummary()
   assert(summary.count >= 2)
+  assert.equal(summary.maxVisitors, MAX_VISITORS)
+  assert.equal(summary.rosterCount, VISITOR_ROSTER.length)
   const target = g.visitors.find((v) => v.state !== 'leaving')
   assert(target)
 
@@ -399,4 +424,174 @@ test('visitors support interactive dialogue, mood growth, good-mood return gifts
   assert.equal(g3.ui.action, '打招呼')
   g3.action()
   assert(g3.ui.visitorChat && g3.ui.visitorChat.id === benchVisitor.id, 'action() greets focused visitor instead of nearby plant/door')
+})
+
+test('blocked visitors steer around oncoming walkers, standing blockers, and 1-tile bottlenecks without getting stuck', () => {
+  const g = setup()
+  clearMeadow(g.s, 10, 24, 22, 14)
+  put(g.s.island, 'carousel', 14, 26)
+  put(g.s.island, 'swing', 20, 26)
+  put(g.s.island, 'seesaw', 24, 26)
+  syncVisitors(g.visitors, g.s, { initial: false, gradual: false })
+  assert(g.visitors.length >= 2)
+
+  // 1. Head-on collision test: two visitors walking straight toward each other's positions must pass and arrive!
+  const [a, b] = g.visitors
+  g.s.player = { x: 11, z: 36, angle: 0 }
+  a.activity = b.activity = null
+  a.x = 14
+  a.z = 32
+  a.state = 'walk'
+  a.targetItem = null
+  a.route = [
+    { x: 15, z: 32 },
+    { x: 16, z: 32 },
+    { x: 17, z: 32 },
+    { x: 18, z: 32 },
+    { x: 19, z: 32 },
+  ]
+  b.x = 19
+  b.z = 32
+  b.state = 'walk'
+  b.targetItem = null
+  b.route = [
+    { x: 18, z: 32 },
+    { x: 17, z: 32 },
+    { x: 16, z: 32 },
+    { x: 15, z: 32 },
+    { x: 14, z: 32 },
+  ]
+  let reachedA = false
+  let reachedB = false
+  for (let i = 0; i < 90; i++) {
+    stepVisitors([a, b], g.s, 0.05, { player: g.s.player, rides: g.rides, elapsed: i * 0.05 })
+    if (a.x >= 18.6) reachedA = true
+    if (b.x <= 14.4) reachedB = true
+    if (reachedA && reachedB) break
+  }
+  assert(reachedA, `visitor A should pass oncoming visitor B and reach east side (a.x=${a.x})`)
+  assert(reachedB, `visitor B should pass oncoming visitor A and reach west side (b.x=${b.x})`)
+
+  // 2. Stationary player standing directly on a narrow 1-tile corridor waypoint: visitor recovers & passes!
+  for (let x = 14; x <= 20; x++) {
+    put(g.s.island, 'fence', x, 34)
+    put(g.s.island, 'fence', x, 36)
+  }
+  g.s.player = { x: 17, z: 35, angle: 0 }
+  a.x = 14.5
+  a.z = 35
+  a.state = 'walk'
+  a.targetItem = null
+  a.stuckTime = 0
+  a.stuckCount = 0
+  a.yieldTimer = 0
+  a.progressX = a.x
+  a.progressZ = a.z
+  a.route = [
+    { x: 15, z: 35 },
+    { x: 16, z: 35 },
+    { x: 17, z: 35 },
+    { x: 18, z: 35 },
+    { x: 19, z: 35 },
+    { x: 20, z: 35 },
+  ]
+  for (let i = 0; i < 180; i++) {
+    stepVisitors([a], g.s, 0.05, { player: g.s.player, rides: g.rides, elapsed: i * 0.05 })
+  }
+  assert(a.x >= 18.5 || a.state !== 'walk', `visitor should not freeze forever behind stationary player (a.x=${a.x}, state=${a.state})`)
+})
+
+test('newly built facilities do not immediately fill with riders and cap concurrent visitors at 5', () => {
+  const g = setup()
+  clearMeadow(g.s, 10, 24, 24, 16)
+  g.s.player = { x: 11, z: 36, angle: 0 }
+  g.s.journal.known.push('carousel', 'ferrisWheel', 'teacupRide', 'swing', 'slide', 'seesaw', 'trampoline', 'springHorse', 'sandbox', 'balloonCart')
+
+  // Build 10 facilities via build mode
+  g.build()
+  g.tab('设施')
+  const layout = [
+    ['carousel', 12, 26],
+    ['ferrisWheel', 17, 26],
+    ['teacupRide', 24, 26],
+    ['swing', 29, 26],
+    ['slide', 12, 31],
+    ['seesaw', 15, 31],
+    ['trampoline', 19, 31],
+    ['springHorse', 23, 31],
+    ['sandbox', 25, 31],
+    ['balloonCart', 29, 31],
+  ]
+  for (const [id, x, z] of layout) {
+    g.ui.pick = id
+    assert(g.buildAt({ x, z }), `place ${id} at ${x},${z}`)
+  }
+  g.finish()
+
+  // Right after finish: place existing visitor next to brand-new carousel & tick during grace window
+  const v0 = g.visitors[0]
+  assert(v0)
+  v0.x = 12
+  v0.z = 29
+  v0.state = 'idle'
+  v0.timer = 0.05
+  v0.route = []
+  g.tick(Math.floor((FACILITY_GRACE_SECONDS - 2) / 0.1), 0.1)
+  const ridersDuringGrace = g.visitors.filter((v) => v.state === 'play' && v.activity?.id === 'carousel')
+  assert.equal(ridersDuringGrace.length, 0, 'newly built carousel stays open during initial grace window instead of filling immediately')
+
+  // Advance full gradual arrival time -> reaches 5 concurrent visitors and NEVER exceeds 5!
+  g.tick(Math.ceil((VISITOR_ARRIVAL_FIRST + VISITOR_ARRIVAL_INTERVAL * 8) / 0.2), 0.2)
+  const live = g.visitors.filter((v) => v.state !== 'leaving')
+  assert.equal(live.length, MAX_VISITORS, 'concurrent visitors reach cap of 5')
+  assert.equal(g.ui.visitorCount, MAX_VISITORS)
+  assert.equal(new Set(live.map((v) => v.name)).size, live.length, 'all concurrent visitor names are unique')
+
+  // Multi-seat boarding cooldown prevents all visitors from boarding the exact same carousel on the same tick.
+  const carousel = g.s.island.items[key(12, 26)]
+  const rideBoardedAt = new Map()
+  for (const v of live) {
+    v.activity = null
+    v.state = 'walk'
+    v.targetItem = { x: carousel.x, z: carousel.z, id: 'carousel' }
+    v.route = []
+    v.x = 12
+    v.z = 29
+  }
+  stepVisitors(live, g.s, 0.1, {
+    player: g.s.player,
+    rides: g.rides,
+    elapsed: 100,
+    rideBoardedAt,
+  })
+  const mountedNow = live.filter((v) => v.state === 'play' && v.activity?.id === 'carousel')
+  assert.equal(mountedNow.length, 1, 'at most one visitor boards a multi-seat ride at a time')
+  assert(RIDE_BOARD_COOLDOWN > 0)
+})
+
+test('nearbyVisitors filters visitors within overhead nametag range and sorts nearest first', () => {
+  const g = setup()
+  clearMeadow(g.s)
+  put(g.s.island, 'carousel', 13, 26)
+  put(g.s.island, 'swing', 20, 26)
+  put(g.s.island, 'seesaw', 24, 26)
+  syncVisitors(g.visitors, g.s, { initial: false, gradual: false })
+  assert(g.visitors.length >= 3)
+
+  g.s.player = { x: 20, z: 30, angle: 0 }
+  const [vNear, vMid, vFar] = g.visitors
+  vNear.x = 20.5
+  vNear.z = 31.2
+  vMid.x = 20
+  vMid.z = 33.4
+  vFar.x = 20
+  vFar.z = 39.5
+
+  const near = nearbyVisitors(g.visitors, g.s.player, VISITOR_NAMETAG_RANGE)
+  assert.deepEqual(
+    near.map((entry) => entry.visitor.id),
+    [vNear.id, vMid.id],
+    'only visitors within nametag range are returned, ordered nearest first',
+  )
+  assert(!near.some((entry) => entry.visitor.id === vFar.id), 'far visitor does not display overhead nametag')
 })

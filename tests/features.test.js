@@ -334,6 +334,8 @@ test('visitors inside the front selfie camera lens gather beside the player for 
   put(g.s.island, 'swing', 12, 27)
   put(g.s.island, 'seesaw', 12, 31)
   g.change(true)
+  // Let newly attracted visitors arrive gradually from town gates before testing selfie gathering.
+  for (let i = 0; i < 45; i++) g.tick(1, Date.now())
   assert(g.visitors.length >= 3, `expected >= 3 visitors, got ${g.visitors.length}`)
 
   // Player stands at (22, 30) facing North (Math.PI) toward visitors A & B in front of them; visitor C stands behind to the South.

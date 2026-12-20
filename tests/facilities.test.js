@@ -7,6 +7,7 @@ import { freshWorld, put, itemAt, loadWorld, walkable, goNearItem } from '../src
 import { facilities, isFacility, largeItems, size, tiles, names, key, furnitureNames, garden, oriental } from '../src/game/catalog.js'
 import {
   INTERACTIVE_CATALOG_IDS,
+  RIDE_SPEC,
   RIDE_META,
   SEAT_SPECS,
   FLOOR_MATS,
@@ -81,13 +82,16 @@ test('设施 category starts locked outdoors, exposes all 10 playground faciliti
   g.finish()
 })
 
-test('3x3 carousel and 3x2 ferrisWheel support rotation, itemAt, goNearItem, undo, and persistence', () => {
+test('3x3 carousel and 5x2 ferrisWheel support rotation, itemAt, goNearItem, undo, and persistence', () => {
   const g = setup()
   clearMeadow(g.s)
   assert.deepEqual(largeItems.carousel, [3, 3])
-  assert.deepEqual(largeItems.ferrisWheel, [3, 2])
-  assert.deepEqual(size('ferrisWheel', 0), [3, 2])
-  assert.deepEqual(size('ferrisWheel', 1), [2, 3])
+  assert.deepEqual(largeItems.ferrisWheel, [5, 2])
+  assert.deepEqual(size('ferrisWheel', 0), [5, 2])
+  assert.deepEqual(size('ferrisWheel', 1), [2, 5])
+  // Enlarged Ferris wheel diameter is more than 2x the original 2.64m wheel with 8 gondolas.
+  assert(RIDE_SPEC.ferrisWheel.radius * 2 > 5.28, `expected diameter > 5.28, got ${RIDE_SPEC.ferrisWheel.radius * 2}`)
+  assert.equal(RIDE_SPEC.ferrisWheel.cars, 8)
 
   g.s.journal.known.push('carousel', 'ferrisWheel')
   g.build()
@@ -109,11 +113,11 @@ test('3x3 carousel and 3x2 ferrisWheel support rotation, itemAt, goNearItem, und
   g.ui.pick = 'ferrisWheel'
   assert.equal(g.buildAt({ x: 18, z: 29 }), false)
 
-  // Place rotated 2x3 Ferris wheel adjacent with clearance.
+  // Place rotated 2x5 Ferris wheel adjacent with clearance.
   g.ui.rot = 1
   assert(g.buildAt({ x: 21, z: 28 }))
   const fw = g.s.island.items[key(21, 28)]
-  assert.equal(tiles(fw).length, 6)
+  assert.equal(tiles(fw).length, 10)
   for (const [tx, tz] of tiles(fw)) {
     assert.equal(itemAt(g.s.island, tx, tz), fw)
   }

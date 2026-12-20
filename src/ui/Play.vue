@@ -127,6 +127,21 @@ function press() {
     <div v-if="!loaded" class="loading"><img src="/isle.svg" width="77" />正在上岛…</div>
     <template v-else>
       <template v-if="ui.mode === 'walk' && ui.panel !== 'home' && !ui.camera">
+        <div
+          class="visitor-nametags"
+          v-if="!ui.inside && !ui.party && !ui.panel && ui.visitorTags?.length"
+          aria-hidden="true"
+        >
+          <span
+            v-for="tag in ui.visitorTags"
+            :key="tag.id"
+            class="visitor-nametag"
+            :class="{ near: tag.near }"
+            :style="{ left: tag.left + '%', top: tag.top + '%' }"
+          >
+            {{ tag.name }}
+          </span>
+        </div>
         <div class="island-info" v-if="!ui.party">
           <button
             class="time-badge cream"

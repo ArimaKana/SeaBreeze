@@ -36,6 +36,7 @@ import { furnitureModel } from './furniture.js'
 import { playgroundModel, playgroundAnim } from './playground.js'
 import { propAnim } from './propsAnim.js'
 import { SEAT_SPECS, activityPose, transitionPose, isClickInteractive } from '../game/interactions.js'
+import { VISITOR_NAMETAG_RANGE } from '../game/visitors.js'
 import { wallMask, wallPath } from '../game/walls.js'
 import { landscape } from './ground.js'
 import { STEP, elevation, brushBounds } from '../game/landform.js'
@@ -702,7 +703,9 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
             ? Math.max(10.6, 16 / aspect, s.inside ? a.h * 1.54 + 1 : 0)
             : s.inside
               ? Math.max(Math.min(11.8, a.h * 0.878 + 2.66), Math.min(a.w + 1.83, 16) / aspect)
-              : Math.max(8.45, 13.49 / aspect) + nearHome * 0.435) / s.zoom
+              : Math.max(8.45, 13.49 / aspect) +
+                nearHome * 0.435 +
+                (activeAct?.act?.id === 'ferrisWheel' ? 2.4 : 0)) / s.zoom
       // Allow a close-up without tightening the curvature or clipping the backdrop.
       if (shot) span = Math.max(shot.span, 7)
       const framing = shot?.span ?? span
@@ -837,8 +840,9 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     }
     for (const en of entries.values()) {
       const { entity, o, x, z, angle } = en
+      const pad = o.id === 'ferrisWheel' ? 4.2 : isFacility(o) ? 1.5 : 0
       entity.isActive =
-        visible(x, z) &&
+        visible(x, z, pad) &&
         !(isTree(o) && !o.ready && blocksPhotoLens(x, z)) &&
         !(ui.lifted && o.x === ui.lifted.x && o.z === ui.lifted.z && ui.target && !game.problem(ui.target))
       if (!entity.isActive) continue
@@ -1007,6 +1011,8 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
         }
       }
     }
+    const showNameTags = !s.inside && !build && !party && !ui.camera && !ui.panel && !shot
+    const nextVisitorTags = []
     for (const v of allVisitorActors) {
       const entry = visitorRigs.get(v.id)
       if (!entry) continue
@@ -1075,7 +1081,26 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       entry.ui.cheer = (v.cheer || 0) > 0
       entry.ui.camera = v.state === 'photo' && v.photoReady && v.photoPose ? { pose: v.photoPose } : null
       entry.rig(v, time, dt, entry.ui, itemAt(s.island, round(v.x), round(v.z)), vElev, vGround, vPose)
+      if (showNameTags && v.state !== 'leaving' && v.state !== 'party') {
+        const vx = vPose ? vPose.x : v.x
+        const vz = vPose ? vPose.z : v.z
+        const dPlayer = Math.hypot(vx - p.x, vz - p.z)
+        if (dPlayer <= VISITOR_NAMETAG_RANGE) {
+          const headOffset = vPose && vPose.pose !== 'bounce' ? 1.24 : 1.66
+          camera.worldToViewportPoint(v3.set(vx, vElev + headOffset, vz), v3)
+          if (v3.z > 0.2 && v3.x >= -0.04 && v3.x <= 1.04 && v3.y >= -0.04 && v3.y <= 1.04) {
+            nextVisitorTags.push({
+              id: v.id,
+              name: v.name,
+              left: v3.x * 100,
+              top: v3.y * 100,
+              near: dPlayer <= 2.25 || ui.visitorChat?.id === v.id,
+            })
+          }
+        }
+      }
     }
+    if (nextVisitorTags.length || ui.visitorTags?.length) ui.visitorTags = nextVisitorTags
     const beat = ui.heart ? Math.max(0, 1 - (Date.now() - ui.heart.at) / 1200) : 0
     heart.isActive = beat > 0 && (!s.inside || !!ui.party)
     if (heart.isActive) {
@@ -1363,7 +1388,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
         if (!entity.isActive) continue
         const h = isFacility(o)
           ? o.id === 'ferrisWheel'
-            ? 1.9
+            ? 3.2
             : o.id === 'carousel'
               ? 1.35
               : o.id === 'swing' || o.id === 'balloonCart'
@@ -1385,11 +1410,16 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
                     ? 0.9
                     : 0.36
         const projected = project(x, z, h)
-        const d = dist(projected, screen)
+        const d =
+          o.id === 'ferrisWheel'
+            ? Math.min(dist(projected, screen), dist(project(x, z, 0.9), screen))
+            : dist(projected, screen)
         const reach = isFacility(o)
-          ? o.id === 'ferrisWheel' || o.id === 'carousel' || o.id === 'teacupRide'
-            ? 0.125
-            : 0.086
+          ? o.id === 'ferrisWheel'
+            ? 0.185
+            : o.id === 'carousel' || o.id === 'teacupRide'
+              ? 0.125
+              : 0.086
           : handmade[o.id]
             ? 0.093
             : h > 1.6

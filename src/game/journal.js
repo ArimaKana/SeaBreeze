@@ -80,7 +80,7 @@ export const recipes = {
   trampoline: { cost: { 木材: 6, 铁矿石: 4, 黏土: 2, 柚币: 160 }, hint: '在弹性网面上越跳越高，欢笑不停' },
   teacupRide: { cost: { 木材: 8, 黏土: 5, 铁矿石: 3, 琥珀: 1, 柚币: 240 }, known: 4, hint: '三只马卡龙咖啡杯公转自转，多人同乘' },
   carousel: { cost: { 木材: 10, 铁矿石: 4, 珍珠: 1, 星砂: 1, 柚币: 320 }, known: 5, hint: '华盖彩灯下四匹小马上下起伏旋转' },
-  ferrisWheel: { cost: { 木材: 10, 石材: 6, 铁矿石: 6, 星砂: 2, 珍珠: 1, 柚币: 420 }, known: 6, hint: '六座观景座舱缓缓升空，俯瞰整座海岛' },
+  ferrisWheel: { cost: { 木材: 10, 石材: 6, 铁矿石: 6, 星砂: 2, 珍珠: 1, 柚币: 420 }, known: 6, hint: '八座观景座舱缓缓升空，俯瞰整座海岛' },
 }
 const gachaPool = ['苹果', '柑橘', '蜜桃', '松果', '小麦', '木材', '石材', '黏土']
 const pick = (list, random = Math.random) => list[Math.floor(random() * list.length)]

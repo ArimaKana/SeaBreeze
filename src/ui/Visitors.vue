@@ -41,17 +41,20 @@ const pct = computed(() =>
         </div>
         <div>
           <small>已结识访客</small>
-          <b>{{ summary.totalMet }} / {{ summary.maxVisitors }} 位</b>
+          <b>{{ summary.totalMet }} / {{ summary.rosterCount }} 位</b>
         </div>
       </div>
     </div>
 
     <p class="visitor-tip">
       <template v-if="summary.count >= summary.maxVisitors">
-        海岛人气爆棚！小城的 {{ summary.maxVisitors }} 位访客已全员齐聚，快去和大家打招呼聊天、互送礼物，或邀请他们一起参加茶话会吧！
+        海岛人气爆棚！当前已有 {{ summary.maxVisitors }} 位访客同游满员，快去和大家打招呼聊天、互送礼物，或邀请他们一起参加茶话会吧！
+      </template>
+      <template v-else-if="summary.targetCount > summary.count">
+        当前设施已吸引 {{ summary.targetCount }} 位访客的目光，还有 {{ summary.targetCount - summary.count }} 位访客正陆续从街口赶来游玩（同时最多 {{ summary.maxVisitors }} 位在岛）！
       </template>
       <template v-else>
-        在室外多摆放游乐场设施与庭院景观可吸引更多访客；每日首次招呼得 +{{ VISITOR_TIP }} 柚币，访客心情 ≥ {{ VISITOR_MOOD_GIFT }} 时还会主动送你礼物，也能直接邀请他们参加茶话会增进好感！
+        在室外多摆放游乐场设施与庭院景观可逐步吸引更多访客（同时最多 {{ summary.maxVisitors }} 位）；每日首次招呼得 +{{ VISITOR_TIP }} 柚币，访客心情 ≥ {{ VISITOR_MOOD_GIFT }} 时还会主动送你礼物，也能直接邀请他们参加茶话会增进好感！
       </template>
     </p>
 

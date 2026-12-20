@@ -151,64 +151,87 @@ function carouselPreview(p) {
   }
 }
 
-// ── 2. Ferris Wheel (海风摩天轮, 3×2) ─────────────────────────────────────────
+// ── 2. Ferris Wheel (海风摩天轮, 5×2) ─────────────────────────────────────────
+const GONDOLA_COLORS = [coral, butter, sky, lilac, mint, blush, peach, '#8ed87c']
+
 function gondola(p, color) {
-  // Pivot is at (0, 0, 0); open-top scenic carnival basket hangs at -carDrop (-0.42)
-  // so riders sit snugly inside with full headroom and visibility!
+  // Pivot is at (0, 0, 0); open-top scenic carnival basket hangs at -carDrop (-0.46)
+  // so riders sit snugly inside with full headroom and panoramic visibility!
   const drop = RIDE_SPEC.ferrisWheel.carDrop
-  cyl(p, brass, 0, 0, 0, 0.028, 0.42, 0.028, 8).rotation.x = turn
+  cyl(p, brass, 0, 0, 0, 0.032, 0.54, 0.032, 10).rotation.x = turn
   for (const s of sides) {
-    rod(p, brass, [0, 0, -0.18], [s * 0.23, -drop + 0.16, -0.18], 0.015, 0.015, 6)
-    rod(p, brass, [0, 0, 0.18], [s * 0.23, -drop + 0.16, 0.18], 0.015, 0.015, 6)
+    rod(p, brass, [0, 0, -0.21], [s * 0.27, -drop + 0.18, -0.21], 0.018, 0.018, 6)
+    rod(p, brass, [0, 0, 0.21], [s * 0.27, -drop + 0.18, 0.21], 0.018, 0.018, 6)
   }
-  // Open-top scenic basket: floor, cushioned bench, high back, side walls & front safety rail
-  box(p, color, 0, -drop - 0.04, 0, 0.54, 0.16, 0.4, 0.04)
-  box(p, cream, 0, -drop + 0.05, -0.02, 0.44, 0.05, 0.28, 0.02)
-  box(p, color, 0, -drop + 0.1, -0.18, 0.52, 0.22, 0.055, 0.02)
-  for (const s of sides) box(p, cream, s * 0.24, -drop + 0.09, 0, 0.05, 0.18, 0.36, 0.018)
-  box(p, brass, 0, -drop + 0.11, 0.18, 0.5, 0.03, 0.03, 0.012)
+  // Open-top scenic basket: hull, cushioned bench, high back with brass trim, side walls & front rail
+  box(p, color, 0, -drop - 0.045, 0, 0.62, 0.18, 0.46, 0.045)
+  box(p, cream, 0, -drop + 0.055, -0.02, 0.52, 0.055, 0.32, 0.022)
+  box(p, color, 0, -drop + 0.12, -0.21, 0.6, 0.26, 0.06, 0.024)
+  box(p, brass, 0, -drop + 0.245, -0.21, 0.56, 0.026, 0.045, 0.01)
+  for (const s of sides) box(p, cream, s * 0.28, -drop + 0.105, 0, 0.055, 0.21, 0.42, 0.02)
+  box(p, brass, 0, -drop + 0.125, 0.21, 0.58, 0.034, 0.034, 0.014)
 }
 
 function ferrisBase(p) {
   const hubY = RIDE_SPEC.ferrisWheel.hubY
-  // Boarding wooden platform
-  box(p, oak, 0, 0.08, 0, 2.74, 0.16, 1.56, 0.04)
-  box(p, honey, 0, 0.165, 0, 2.66, 0.04, 1.48, 0.02)
-  // Decorative entry fence posts on front corners
+  // Grand boarding wooden platform (fits cleanly within 5×2 tiles)
+  box(p, oak, 0, 0.08, 0, 4.64, 0.16, 1.68, 0.045)
+  box(p, honey, 0, 0.17, 0, 4.52, 0.045, 1.56, 0.022)
+  // Wide front boarding step on +Z
+  box(p, oak, 0, 0.075, 0.88, 1.34, 0.15, 0.22, 0.03)
+  box(p, cream, 0, 0.155, 0.87, 1.26, 0.03, 0.18, 0.012)
+  // Decorative entry fence posts, warm corner bulbs, railings & sturdy twin A-frame towers
   for (const s of sides) {
-    box(p, mint, s * 1.18, 0.42, 0.62, 0.1, 0.48, 0.1, 0.02)
-    ball(p, butter, s * 1.18, 0.69, 0.62, 0.065)
-    // Twin A-frame support legs front & back
-    for (const z of [-0.46, 0.46]) {
-      rod(p, cream, [s * 0.94, 0.16, z], [0, hubY, z * 0.85], 0.068, 0.058, 10)
-      rod(p, mint, [s * 0.72, 0.72, z * 0.95], [-s * 0.72, 0.72, z * 0.95], 0.032, 0.032, 8)
+    for (const z of [-0.68, 0.68]) {
+      box(p, mint, s * 2.08, 0.48, z, 0.12, 0.58, 0.12, 0.024)
+      const orb = ball(p, z > 0 ? litBulb : butter, s * 2.08, 0.81, z, 0.08)
+      if (z > 0) orb.material = 'lit'
     }
-    rod(p, mint, [s * 0.94, 0.18, -0.46], [s * 0.94, 0.18, 0.46], 0.05, 0.05, 8)
+    // Side & front safety rails leaving the central boarding steps wide open
+    rod(p, cream, [s * 2.08, 0.54, -0.68], [s * 2.08, 0.54, 0.68], 0.032, 0.032, 8)
+    rod(p, cream, [s * 2.08, 0.54, 0.68], [s * 0.84, 0.54, 0.68], 0.032, 0.032, 8)
+    box(p, mint, s * 0.84, 0.44, 0.68, 0.1, 0.48, 0.1, 0.02)
+    ball(p, butter, s * 0.84, 0.72, 0.68, 0.068)
+    // Twin A-frame support legs front & back
+    for (const z of [-0.56, 0.56]) {
+      rod(p, cream, [s * 1.72, 0.17, z], [0, hubY, z * 0.84], 0.105, 0.086, 12)
+      // Two tiers of horizontal mint cross-beams + diagonal X-braces
+      rod(p, mint, [s * 1.32, 1.08, z * 0.96], [-s * 1.32, 1.08, z * 0.96], 0.048, 0.048, 8)
+      rod(p, mint, [s * 0.84, 2.18, z * 0.91], [-s * 0.84, 2.18, z * 0.91], 0.042, 0.042, 8)
+      rod(p, honey, [s * 1.24, 1.08, z * 0.96], [-s * 0.78, 2.18, z * 0.91], 0.028, 0.028, 6)
+    }
+    rod(p, mint, [s * 1.72, 0.22, -0.56], [s * 1.72, 0.22, 0.56], 0.065, 0.065, 8)
   }
-  // Central golden hub & axle
-  cyl(p, brass, 0, hubY, 0, 0.12, 1.0, 0.12, 16).rotation.x = turn
-  for (const z of [-0.42, 0.42]) {
-    cyl(p, coral, 0, hubY, z, 0.19, 0.09, 0.19, 18).rotation.x = turn
-    star(p, butter, 0, hubY, z + Math.sign(z) * 0.055, 0.11)
+  // Central golden hub, axle & twin star medallions
+  cyl(p, brass, 0, hubY, 0, 0.18, 1.18, 0.18, 20).rotation.x = turn
+  for (const z of [-0.5, 0.5]) {
+    cyl(p, coral, 0, hubY, z, 0.32, 0.11, 0.32, 24).rotation.x = turn
+    ring(p, brass, 0, hubY, z + Math.sign(z) * 0.04, 0.32, 0.032, 28)
+    star(p, butter, 0, hubY, z + Math.sign(z) * 0.075, 0.2)
   }
 }
 
 function ferrisWheelRing(p) {
   const R = RIDE_SPEC.ferrisWheel.radius
-  for (const z of [-0.21, 0.21]) {
-    ring(p, cream, 0, 0, z, R, 0.042, 36)
-    ring(p, mint, 0, 0, z, R * 0.86, 0.026, 32)
+  for (const z of [-0.26, 0.26]) {
+    ring(p, cream, 0, 0, z, R, 0.068, 48)
+    ring(p, mint, 0, 0, z, R * 0.87, 0.042, 44)
+    ring(p, brass, 0, 0, z, R * 0.52, 0.026, 36)
   }
-  for (let i = 0; i < 12; i++) {
-    const a = (i * tau) / 12
+  const spokes = RIDE_SPEC.ferrisWheel.cars * 2
+  for (let i = 0; i < spokes; i++) {
+    const a = (i * tau) / spokes
     const x = Math.cos(a) * R,
       y = Math.sin(a) * R
-    for (const z of [-0.21, 0.21]) {
-      rod(p, brass, [0, 0, z], [x, y, z], 0.018, 0.016, 6)
+    for (const z of [-0.26, 0.26]) {
+      rod(p, brass, [0, 0, z], [x, y, z], 0.026, 0.022, 6)
     }
     if (i % 2 === 0) {
-      rod(p, brass, [x, y, -0.22], [x, y, 0.22], 0.022, 0.022, 8)
-      ball(p, litBulb, x * 0.93, y * 0.93, 0.24, 0.044, 0.044, 0.044, 8).material = 'lit'
+      rod(p, brass, [x, y, -0.27], [x, y, 0.27], 0.03, 0.03, 8)
+    }
+    // Festive warm bulbs glowing all around both sides of the giant wheel rim
+    for (const z of [-0.3, 0.3]) {
+      ball(p, litBulb, x * 0.935, y * 0.935, z, 0.06, 0.06, 0.06, 8).material = 'lit'
     }
   }
 }
@@ -218,7 +241,7 @@ function ferrisPreview(p) {
   ferrisWheelRing(group(p, 0, s.hubY, 0))
   for (let i = 0; i < s.cars; i++) {
     const a = (i * tau) / s.cars + 0.25
-    gondola(group(p, Math.cos(a) * s.radius, s.hubY + Math.sin(a) * s.radius, 0), CANDY[i % CANDY.length])
+    gondola(group(p, Math.cos(a) * s.radius, s.hubY + Math.sin(a) * s.radius, 0), GONDOLA_COLORS[i % GONDOLA_COLORS.length])
   }
 }
 
@@ -667,7 +690,7 @@ export function playgroundAnim(lib, entity, id, o, s, game) {
     const wheel = lib.spawn(entity, 'ferris-ring', ferrisWheelRing)
     wheel.transform.setPosition(0, spec.hubY, 0)
     const cars = Array.from({ length: spec.cars }, (_, i) =>
-      lib.spawn(entity, 'ferris-car-' + i, (p) => gondola(p, CANDY[i % CANDY.length])),
+      lib.spawn(entity, 'ferris-car-' + i, (p) => gondola(p, GONDOLA_COLORS[i % GONDOLA_COLORS.length])),
     )
     let phase = (rKey && game?.rides?.get(rKey)) || 0
     return (time, dt) => {

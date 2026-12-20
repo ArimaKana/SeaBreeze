@@ -433,7 +433,7 @@ export const isFacility = (o) => !!o && Object.hasOwn(facilities, o.id)
 export const isCraftable = (o) => !!o && Object.hasOwn(craftables, o.id)
 export const largeItems = {
   carousel: [3, 3],
-  ferrisWheel: [3, 2],
+  ferrisWheel: [5, 2],
   teacupRide: [3, 3],
   swing: [2, 1],
   slide: [1, 2],
