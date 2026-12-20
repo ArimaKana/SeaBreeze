@@ -19,6 +19,7 @@ import {
   CloudSnow,
   Wind,
   Aperture,
+  Users,
 } from 'lucide-vue-next'
 import { NEWS } from '../game/news.js'
 import { tools, plants } from '../game/catalog.js'
@@ -185,6 +186,14 @@ function press() {
                 @click="game.panel('weather')"
               >
                 <component :is="weatherIcon[ui.weather] || Sun" />{{ ui.weatherName }}
+              </button>
+              <button
+                class="corner-chip cream visitor-btn"
+                :title="`海岛访客 · ${ui.visitorTier} (${ui.visitorCount}/${ui.visitorMax})`"
+                aria-label="访客"
+                @click="game.panel('visitors')"
+              >
+                <Users />访客 {{ ui.visitorCount }}
               </button>
             </div>
           </div>

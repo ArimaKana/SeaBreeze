@@ -165,6 +165,12 @@ export function createJournal(s, commit) {
   const j = (s.journal = reactive(s.journal))
   j.friends ||= {}
   if (!j.farm || typeof j.farm !== 'object') j.farm = {}
+  if (!j.visitors || typeof j.visitors !== 'object')
+    j.visitors = { met: [], greetedDay: '', greetedToday: [], total: 0, peak: 0 }
+  if (!Array.isArray(j.visitors.met)) j.visitors.met = []
+  if (!Array.isArray(j.visitors.greetedToday)) j.visitors.greetedToday = []
+  if (!Number.isFinite(j.visitors.total)) j.visitors.total = 0
+  if (!Number.isFinite(j.visitors.peak)) j.visitors.peak = 0
   j.tea ||= {}
   const t = j.tea
   if (!Number.isFinite(t.parties)) t.parties = 0
@@ -327,7 +333,7 @@ export function createJournal(s, commit) {
   const availableTea = (id, season = '春') => {
     const recipe = RECIPES[id]
     if (!recipe) return false
-    if (recipe.season) return recipe.season === season
+    if (recipe.season) return recipe.season === season || t.learned.includes(id)
     return t.learned.includes(id)
   }
   const affordableTea = (id) => {
@@ -456,6 +462,28 @@ export function createJournal(s, commit) {
     commit()
     return gift
   }
+  function greetVisitor(id, dayKey, tip = 15) {
+    const v = j.visitors
+    if (v.greetedDay !== dayKey) {
+      v.greetedDay = dayKey
+      v.greetedToday = []
+    }
+    if (!v.met.includes(id)) v.met.push(id)
+    const firstToday = !v.greetedToday.includes(id)
+    if (firstToday) {
+      v.greetedToday.push(id)
+      v.total++
+      j.coins += tip
+      commit()
+    }
+    return { firstToday, greetedToday: v.greetedToday.length, totalMet: v.met.length }
+  }
+  function noteVisitorPeak(count) {
+    if (count > (j.visitors.peak || 0)) j.visitors.peak = count
+  }
+  function visitorGreetedToday(id, dayKey) {
+    return j.visitors.greetedDay === dayKey && j.visitors.greetedToday.includes(id)
+  }
   const unlocked = () => Object.fromEntries(j.known.map((id) => [id, handmade[id]]))
   const spots = () => j.spots.filter((p) => !p.dug && openSoil(s, p))
   const spotAt = (x, z) => j.spots.find((p) => p.x === x && p.z === z && !p.dug && openSoil(s, p))
@@ -484,6 +512,9 @@ export function createJournal(s, commit) {
     tastesFound,
     finishTea,
     gacha,
+    greetVisitor,
+    noteVisitorPeak,
+    visitorGreetedToday,
     unlocked,
     spots,
     spotAt,

@@ -1,0 +1,323 @@
+<script setup>
+import { computed } from 'vue'
+import { Users, Sparkles, MapPin, FerrisWheel, Check, Coins } from 'lucide-vue-next'
+import { lookImage } from './lookImages.js'
+import { VISITOR_TIP } from '../game/visitors.js'
+
+const { game } = defineProps({ game: Object })
+
+const summary = computed(() => game.visitorSummary())
+const pct = computed(() =>
+  summary.value.maxVisitors ? Math.min(100, Math.round((summary.value.count / summary.value.maxVisitors) * 100)) : 0,
+)
+</script>
+
+<template>
+  <div class="visitors-panel">
+    <div class="visitor-hero">
+      <div class="hero-top">
+        <div class="hero-badge"><Sparkles /></div>
+        <div class="hero-main">
+          <div class="hero-title">
+            <h3>{{ summary.tier }}</h3>
+            <span class="hero-count">{{ summary.count }} / {{ summary.maxVisitors }} 位访客</span>
+          </div>
+          <div class="hero-bar" role="progressbar" :aria-valuenow="summary.count" :aria-valuemax="summary.maxVisitors">
+            <i :style="{ width: pct + '%' }"></i>
+          </div>
+        </div>
+      </div>
+      <div class="hero-stats">
+        <div>
+          <small>游乐设施</small>
+          <b>{{ summary.facilityCount }} 座 · {{ summary.uniqueFacilities }} 种</b>
+        </div>
+        <div>
+          <small>历史最高</small>
+          <b>{{ summary.peak }} 位</b>
+        </div>
+        <div>
+          <small>已结识访客</small>
+          <b>{{ summary.totalMet }} / {{ summary.maxVisitors }} 位</b>
+        </div>
+      </div>
+    </div>
+
+    <p class="visitor-tip">
+      <template v-if="summary.count >= summary.maxVisitors">
+        海岛人气爆棚！小城的 {{ summary.maxVisitors }} 位访客已全员齐聚，快去和大家打招呼或一起玩设施吧！
+      </template>
+      <template v-else>
+        在室外多摆放「建造 → 设施」游乐场设施与庭院景观，会吸引越来越多的小城访客；每日首次打招呼可获 +{{ VISITOR_TIP }} 柚币。
+      </template>
+    </p>
+
+    <div v-if="summary.list.length" class="visitor-list">
+      <div v-for="v in summary.list" :key="v.id" class="visitor-card" :class="{ playing: v.playing }">
+        <img class="visitor-avatar" :src="lookImage('hair-' + v.look.hair)" alt="" />
+        <div class="visitor-meta">
+          <div class="visitor-name">
+            <b>{{ v.name }}</b>
+            <small>{{ v.title }}</small>
+          </div>
+          <div class="visitor-tags">
+            <span class="visitor-status" :class="{ playing: v.playing }">{{ v.status }}</span>
+            <span v-if="v.greeted" class="greet-tag done"><Check />今日已招呼</span>
+            <span v-else class="greet-tag reward"><Coins />+{{ VISITOR_TIP }} 币</span>
+          </div>
+        </div>
+        <button class="pill visit-btn" @click="game.visitVisitor(v.id)"><MapPin />去看看</button>
+      </div>
+    </div>
+
+    <div v-else class="visitor-empty">
+      <Users />
+      <h3>海风街口还很安静</h3>
+      <p>去「建造 → 设施」摆上旋转木马、摩天轮或秋千，小城里的访客就会陆续来岛上游玩啦！</p>
+    </div>
+
+    <button class="pill primary wide" @click="game.buildFacilities()">
+      <FerrisWheel />建造更多游乐设施
+    </button>
+  </div>
+</template>
+
+<style scoped>
+.visitors-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9em;
+}
+.visitor-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 0.78em;
+  padding: 0.92em 1.08em;
+  border-radius: 1.3em;
+  background: linear-gradient(135deg, #fff5d9, #e8f8f2);
+  border: 0.14em solid #fffdf5;
+  box-shadow: inset 0 -0.14em 0 #e2d4ae;
+}
+.hero-top {
+  display: flex;
+  align-items: center;
+  gap: 0.85em;
+}
+.hero-badge {
+  width: 3em;
+  height: 3em;
+  border-radius: 50%;
+  background: #fffdf6;
+  color: #ee7556;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  box-shadow: 0 0.14em 0 #e0cfa8;
+}
+.hero-badge svg {
+  width: 1.55em;
+  height: 1.55em;
+  stroke-width: 2.3;
+}
+.hero-main {
+  flex: 1;
+  min-width: 0;
+}
+.hero-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5em;
+  margin-bottom: 0.42em;
+}
+.hero-title h3 {
+  font-size: 1.12em;
+  color: #5b3f28;
+}
+.hero-count {
+  font-size: 0.88em;
+  font-weight: 900;
+  color: #247864;
+  background: #d3f3e6;
+  padding: 0.2em 0.65em;
+  border-radius: 1.2em;
+  white-space: nowrap;
+}
+.hero-bar {
+  height: 0.68em;
+  border-radius: 1em;
+  background: #efe3c4;
+  overflow: hidden;
+  box-shadow: inset 0 0.08em 0.16em #7a5c3222;
+}
+.hero-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 1em;
+  background: linear-gradient(90deg, #43c2a0, #ffb94e);
+  transition: width 0.35s ease;
+}
+.hero-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5em;
+}
+.hero-stats > div {
+  background: #fffdf7cc;
+  border-radius: 0.9em;
+  padding: 0.44em 0.6em;
+  display: flex;
+  flex-direction: column;
+  gap: 0.14em;
+}
+.hero-stats small {
+  font-size: 0.78em;
+  color: #8f6f52;
+  font-weight: 700;
+}
+.hero-stats b {
+  font-size: 0.94em;
+  color: #5d4129;
+  white-space: nowrap;
+}
+.visitor-tip {
+  font-size: 0.88em;
+  line-height: 1.55;
+  color: #7d5d40;
+  font-weight: 700;
+  background: #fbf4df;
+  padding: 0.58em 0.86em;
+  border-radius: 0.95em;
+}
+.visitor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.54em;
+  max-height: min(20.5em, 38vh);
+  overflow-y: auto;
+  padding-right: 0.25em;
+  scrollbar-width: thin;
+  scrollbar-color: #e2cfa4 transparent;
+}
+.visitor-card {
+  display: flex;
+  align-items: center;
+  gap: 0.72em;
+  padding: 0.56em 0.72em;
+  border-radius: 1.1em;
+  background: #fffdf6;
+  border: 0.12em solid #efe3c6;
+  box-shadow: 0 0.14em 0 #e6d7b4;
+}
+.visitor-card.playing {
+  background: #f4fcf8;
+  border-color: #bfe8d8;
+}
+.visitor-avatar {
+  width: 3em;
+  height: 3em;
+  border-radius: 50%;
+  background: #f5ebd1;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 0.12em solid #fff;
+  box-shadow: 0 0.1em 0 #d8c69b;
+}
+.visitor-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.28em;
+}
+.visitor-name {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45em;
+}
+.visitor-name b {
+  font-size: 1em;
+  color: #5a3f28;
+}
+.visitor-name small {
+  font-size: 0.8em;
+  color: #937455;
+  font-weight: 700;
+}
+.visitor-tags {
+  display: flex;
+  align-items: center;
+  gap: 0.36em;
+  flex-wrap: wrap;
+}
+.visitor-status {
+  font-size: 0.8em;
+  font-weight: 800;
+  color: #795c41;
+  background: #f4ebd2;
+  padding: 0.16em 0.55em;
+  border-radius: 0.9em;
+}
+.visitor-status.playing {
+  color: #1f7a64;
+  background: #d3f4e6;
+}
+.greet-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2em;
+  font-size: 0.76em;
+  font-weight: 800;
+  padding: 0.14em 0.5em;
+  border-radius: 0.9em;
+}
+.greet-tag svg {
+  width: 1em;
+  height: 1em;
+  stroke-width: 2.5;
+}
+.greet-tag.done {
+  color: #367b56;
+  background: #ddf2dd;
+}
+.greet-tag.reward {
+  color: #9b6016;
+  background: #ffedc2;
+}
+.visit-btn {
+  padding: 0.46em 0.82em;
+  font-size: 0.88em;
+  flex-shrink: 0;
+}
+.visitor-empty {
+  text-align: center;
+  padding: 1.5em 1em;
+  color: #8a6c4e;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45em;
+}
+.visitor-empty svg {
+  width: 2.4em;
+  height: 2.4em;
+  color: #c8b288;
+}
+.visitor-empty h3 {
+  font-size: 1.04em;
+  color: #664a30;
+}
+.visitor-empty p {
+  font-size: 0.88em;
+  max-width: 24em;
+  line-height: 1.55;
+}
+@media (max-width: 600px) {
+  .hero-stats {
+    grid-template-columns: 1fr 1fr;
+  }
+  .hero-stats > div:first-child {
+    grid-column: span 2;
+  }
+}
+</style>

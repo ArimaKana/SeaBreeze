@@ -14,6 +14,17 @@ import { createJournal, catchFish, housingCosts, rollSize, price, recyclable, FR
 import { COMPOST, BIN_SIZE, isCrop, sprout, water, feed, regrow, yieldOf, binCount } from './farm.js'
 import { spawnInsects, stepInsects, spawnAnimals, stepAnimals, nearestAnimal } from './wildlife.js'
 import {
+  MAX_VISITORS,
+  VISITOR_TIP,
+  islandAttraction,
+  syncVisitors,
+  stepVisitors,
+  evictVisitorsForPlayer,
+  nearestVisitor,
+  visitorStatusText,
+  visitorGreeting,
+} from './visitors.js'
+import {
   TEAS,
   TREATS,
   RECIPES,
@@ -296,6 +307,12 @@ export function createGame(s, storage) {
     partyPour: null,
     partyPops: [],
     partyMarks: [],
+    visitorCount: 0,
+    visitorMax: MAX_VISITORS,
+    visitorTier: '静谧海湾',
+    facilityCount: 0,
+    uniqueFacilities: 0,
+    visitorRevision: 1,
   })
   const journal = createJournal(s, () => {
     save(true)
@@ -320,10 +337,13 @@ export function createGame(s, storage) {
     globeIdx = 0,
     gumballIdx = 0
   const insects = spawnInsects(s),
-    animals = spawnAnimals(s)
+    animals = spawnAnimals(s),
+    visitors = []
+  let visitorsBeforeBuild = 0
   let route = [],
     arrival = null,
     visit = null,
+    focusVisitor = null,
     walking = false,
     dirty = false,
     elapsed = 0,
@@ -371,6 +391,27 @@ export function createGame(s, storage) {
       note('浏览器无法保存，请检查本地存储空间')
     }
   }
+  function refreshVisitors(initial = false, announce = false) {
+    const res = syncVisitors(visitors, s, { initial })
+    const live = visitors.filter((v) => v.state !== 'leaving').length
+    ui.visitorCount = live
+    ui.visitorTier = res.attraction.tier
+    ui.facilityCount = res.attraction.facilityCount
+    ui.uniqueFacilities = res.attraction.uniqueFacilities
+    ui.visitorRevision++
+    journal.noteVisitorPeak(live)
+    if (announce && res.added.length) {
+      const namesList =
+        res.added
+          .slice(0, 3)
+          .map((v) => '「' + v.name + '」')
+          .join('') + (res.added.length > 3 ? `等 ${res.added.length} 位访客` : '')
+      note(`${namesList}慕名来到海风游乐场游玩啦！当前访客 ${live} 位`, 3.4)
+      sound(2)
+    }
+    return res
+  }
+  refreshVisitors(true, false)
   function change(floor = true) {
     dirty = true
     ui.revision++
@@ -378,11 +419,13 @@ export function createGame(s, storage) {
       ui.groundRevision++
       ui.mapRevision++
     }
+    if (!s.inside) refreshVisitors(false, false)
   }
   function clearRoute() {
     route = []
     arrival = null
     visit = null
+    focusVisitor = null
     ui.go = null
     ui.gentle = false
   }
@@ -874,6 +917,7 @@ export function createGame(s, storage) {
       : nearestSpace(s, center(o)) || { x: s.player.x, z: s.player.z }
     const startPhase = rides.get(rideKey(area, o)) || 0
     const seatIndex = pickSeatIndex(o, s.player, startPhase)
+    if (area === 'island') evictVisitorsForPlayer(visitors, s, o, seatIndex)
     clearRoute()
     ui.fishing = null
     ui.swing = 0
@@ -944,6 +988,7 @@ export function createGame(s, storage) {
     return (p.x - x) * Math.sin(angle) + (p.z - z) * Math.cos(angle) >= -0.02
   }
   const animalPoint = (a) => ({ kind: 'animal', animal: a, x: a.x, z: a.z })
+  const visitorPoint = (v) => ({ kind: 'visitor', visitor: v, x: v.x, z: v.z })
   // The food in the bag this animal would eat right now, cheapest first.
   function foodFor(a) {
     if (!a || Date.now() - a.fed < FULL) return ''
@@ -961,10 +1006,19 @@ export function createGame(s, storage) {
     if (s.inside && s.loft && dist(player, stairLanding(s)) < 1.55) return { kind: 'stairs', ...stairLanding(s) }
     if (!s.upstairs && dist(player, entry(s)) < ((t === 'hand' && !ui.seed) || s.inside ? 1.61 : 0.68))
       return { kind: 'door', ...entry(s) }
-    // Only an animal right underfoot comes before plants and furniture; one
-    // nearby is used when nothing else is in reach so it never blocks work.
+    // Only an animal or visitor right underfoot comes before plants and furniture;
+    // one nearby is used when nothing else is in reach so it never blocks work.
     const near = t === 'hand' && !ui.seed && !s.inside ? nearestAnimal(animals, player, 1.9) : null
+    if (t === 'hand' && !ui.seed && !s.inside && focusVisitor && Date.now() < focusVisitor.until) {
+      const fv = visitors.find((v) => v.id === focusVisitor.id && v.state !== 'leaving')
+      if (fv && dist(fv, player) <= 3.0) return visitorPoint(fv)
+      focusVisitor = null
+    }
+    const nearV = t === 'hand' && !ui.seed && !s.inside ? nearestVisitor(visitors, player, 2.0) : null
+    if (near && nearV && dist(nearV, player) < 0.9 && dist(nearV, player) < dist(near, player))
+      return visitorPoint(nearV)
     if (near && dist(near, player) < 0.9) return animalPoint(near)
+    if (nearV && dist(nearV, player) < 0.9) return visitorPoint(nearV)
     if (t === 'net') return netTarget(f) || f
     if (s.inside && t !== 'hand') return f
     let best = null,
@@ -1002,11 +1056,20 @@ export function createGame(s, storage) {
           score = rank
         }
       }
-    if (!best && !near && t === 'hand' && !ui.seed) {
+    if (best && nearV && ahead(nearV, angle)) {
+      const vRank = dist(player, nearV) + 0.49 * dist(f, nearV) - 0.18
+      if (vRank < score) return visitorPoint(nearV)
+    }
+    if (!best && t === 'hand' && !ui.seed) {
       const under = itemAt(a, c.x, c.z)
       if (isFloorMat(under?.id)) return c
     }
-    return best || (near ? animalPoint(near) : f)
+    if (!best) {
+      if (near && nearV) return dist(nearV, player) < dist(near, player) ? visitorPoint(nearV) : animalPoint(near)
+      if (nearV) return visitorPoint(nearV)
+      if (near) return animalPoint(near)
+    }
+    return best || f
   }
   function toolArea() {
     const t = ui.tool
@@ -1072,6 +1135,7 @@ export function createGame(s, storage) {
     else if (p.kind === 'stairs') label = s.upstairs ? '下楼' : '上楼'
     else if (p.kind === 'door') label = s.inside ? '出门' : '进屋'
     else if (p.kind === 'animal') label = foodFor(p.animal) ? '喂食' : '抚摸'
+    else if (p.kind === 'visitor') label = '打招呼'
     else if (t === 'hand') {
       if (handmade[o?.id])
         label = {
@@ -1145,6 +1209,97 @@ export function createGame(s, storage) {
     } else if (food) note(a.name + '吃了' + food + '，开心极了')
     else if (fresh) note('摸了摸' + a.name + '，它蹭了蹭你')
     else note(a.name + '已经很高兴了')
+  }
+  function greetVisitor(v) {
+    if (!v || dist(v, s.player) > 3.1) {
+      note('再靠近一点和访客打招呼吧')
+      return
+    }
+    turnTo(v)
+    ui.swing = 1
+    wait = 0.41
+    const now = Date.now()
+    v.joy = 2.0
+    v.wave = 2.4
+    if (!v.activity && v.state !== 'leaving') {
+      v.state = 'greet'
+      v.timer = 2.6
+      v.route = []
+    }
+    const dayKey = ui.season + '-' + ui.day
+    const { firstToday } = journal.greetVisitor(v.id, dayKey, VISITOR_TIP)
+    ui.heart = { x: v.x, z: v.z, lift: v.activity ? 0.95 : 0.48, at: now }
+    ui.visitorRevision++
+    dirty = true
+    if (firstToday) {
+      ui.flash = `+${VISITOR_TIP} 柚币`
+      sound(2)
+    } else sound(1)
+    note(visitorGreeting(v, islandAttraction(s), firstToday), 3.4)
+  }
+  function visitorSummary() {
+    void ui.visitorRevision
+    const dayKey = ui.season + '-' + ui.day
+    const attr = islandAttraction(s)
+    const list = visitors
+      .filter((v) => v.state !== 'leaving')
+      .map((v) => ({
+        id: v.id,
+        name: v.name,
+        title: v.title,
+        look: v.look,
+        status: visitorStatusText(v),
+        greeted: journal.visitorGreetedToday(v.id, dayKey),
+        playing: v.state === 'play',
+        x: v.x,
+        z: v.z,
+      }))
+    return {
+      ...attr,
+      count: list.length,
+      peak: s.journal.visitors?.peak || list.length,
+      totalMet: s.journal.visitors?.met?.length || 0,
+      list,
+    }
+  }
+  function visitVisitor(id) {
+    const v = visitors.find((x) => x.id === id && x.state !== 'leaving')
+    if (!v || ui.party) return false
+    if (ui.activity) leaveActivity(true)
+    panel()
+    if (s.inside) {
+      ui.upstairs = s.upstairs = false
+      s.inside = ui.inside = false
+      change()
+    }
+    const statusBefore = visitorStatusText(v)
+    const spot = nearestSpace(s, cell(v))
+    if (spot) {
+      teleport(spot)
+      turnTo(v)
+    }
+    if (!v.activity) {
+      v.state = 'greet'
+      v.timer = 3.5
+      v.wave = 2.2
+      v.route = []
+    }
+    focusVisitor = { id: v.id, until: Date.now() + 5000 }
+    hint()
+    sound(1)
+    note(`来到了${v.name}身边 · ${statusBefore}`)
+    return true
+  }
+  function buildFacilities() {
+    if (ui.party || ui.crossing) return false
+    if (s.inside) {
+      ui.upstairs = s.upstairs = false
+      s.inside = ui.inside = false
+      change()
+    }
+    build()
+    tab('设施')
+    return true
   }
   const canFeed = (o) => isCrop(o) && !!o.ready && !o.fed && s.bag[COMPOST] > 0
   function openBin(o) {
@@ -1529,6 +1684,7 @@ export function createGame(s, storage) {
     clearRoute()
     const p = point || target()
     if (p.kind === 'animal') return greet(p.animal)
+    if (p.kind === 'visitor') return greetVisitor(p.visitor)
     const a = areaOf(s),
       { x, z } = cell(p),
       o = itemAt(a, x, z),
@@ -1792,24 +1948,45 @@ export function createGame(s, storage) {
     visit = { animal, at }
     meet()
   }
-  // Animals stroll on while the player is on the way. Greet the one being
+  function approachVisitor(v) {
+    if (!v || v.state === 'leaving') return
+    const interact = ui.tool === 'hand' && !ui.seed
+    const actObj = v.activity ? s.island.items[key(v.activity.x, v.activity.z)] : null
+    const at = cell(v)
+    const path = actObj
+      ? goNearItem(s, actObj, BESIDE)
+      : goNear(s, at, interact ? BESIDE : walkable(s, at.x, at.z) ? 0 : 1)
+    if (!path) {
+      note('这里暂时走不过去')
+      return
+    }
+    clearRoute()
+    route = path
+    ui.go = route.length ? at : null
+    if (!interact) return
+    visit = { visitor: v, at }
+    meet()
+  }
+  // Animals and visitors stroll on while the player is on the way. Greet the one being
   // visited as soon as it is in reach, and turn after it when it has left the
   // place the route leads to.
   function meet() {
-    const { animal } = visit,
+    const actor = visit.animal || visit.visitor,
+      isVis = !!visit.visitor,
       a = areaOf(s),
       p = s.player,
-      gap = dist(animal, p)
-    const level = Math.abs(levelAt(a, animal.x, animal.z) - levelAt(a, p.x, p.z)) <= 1
-    if (level && gap <= (route.length ? BESIDE : 2.6)) {
+      gap = dist(actor, p)
+    const level = Math.abs(levelAt(a, actor.x, actor.z) - levelAt(a, p.x, p.z)) <= 1
+    if (level && gap <= (route.length ? (isVis ? 1.8 : BESIDE) : 2.8)) {
       // The hand may still be busy with the last greeting.
-      if (!wait) action({ kind: 'animal', animal })
+      if (!wait) action(isVis ? { kind: 'visitor', visitor: actor } : { kind: 'animal', animal: actor })
       return
     }
-    const at = cell(animal)
+    const at = cell(actor)
     if (route.length && (dist(route.at(-1), at) <= BESIDE || dist(visit.at, at) < 0.1)) return
     visit.at = at
-    const path = goNear(s, at, BESIDE)
+    const actObj = isVis && actor.activity ? s.island.items[key(actor.activity.x, actor.activity.z)] : null
+    const path = actObj ? goNearItem(s, actObj, BESIDE) : goNear(s, at, BESIDE)
     if (path?.length) {
       route = path
       ui.go = at
@@ -1853,6 +2030,7 @@ export function createGame(s, storage) {
       leaveActivity(true)
     }
     if (kind === 'animal') return approach(p)
+    if (kind === 'visitor') return approachVisitor(p)
     const a = areaOf(s)
     // Land beyond the buildable town boundary is separated by an invisible wall.
     if (!s.inside && isLandBeyondBuild(a, p.x, p.z) && !(ui.tool === 'rod' && ground(a, p.x, p.z) === 'water')) {
@@ -2524,6 +2702,7 @@ export function createGame(s, storage) {
     ui.camera = null
     ui.tool = 'hand'
     ui.seed = ''
+    visitorsBeforeBuild = ui.visitorCount
     buildStart = JSON.stringify([areaKey(s), areaOf(s), s.house])
     history.length = 0
     ui.undo = 0
@@ -2549,6 +2728,13 @@ export function createGame(s, storage) {
     ui.target = null
     ui.toast = ''
     buildStart = null
+    if (!s.inside) {
+      refreshVisitors(false, false)
+      const gained = ui.visitorCount - visitorsBeforeBuild
+      if (gained > 0) {
+        note(`新设施吸引了 ${gained} 位新访客正赶来游玩！当前访客 ${ui.visitorCount} 位`, 3.4)
+      }
+    }
     save(true)
     sound(2)
   }
@@ -2864,7 +3050,19 @@ export function createGame(s, storage) {
     // running player scares the shy ones; tiptoeing up to them does not.
     // Invited guests are seated by the tea party while it is running.
     if (ui.party) partyTick(now, dt)
-    else stepAnimals(animals, dt, s, s.player, ui.velocity > 3.4)
+    else {
+      stepAnimals(animals, dt, s, s.player, ui.velocity > 3.4)
+      const removed = stepVisitors(visitors, s, dt, {
+        player: s.player,
+        playerActivity: ui.activity,
+        rides,
+        elapsed,
+      })
+      if (removed) {
+        ui.visitorCount = visitors.filter((v) => v.state !== 'leaving').length
+        ui.visitorRevision++
+      }
+    }
     if (ui.fishing) {
       if (now > ui.fishing.biteAt + 3000) {
         ui.fishing = null
@@ -3203,8 +3401,13 @@ export function createGame(s, storage) {
     stick,
     insects,
     animals,
+    visitors,
     journal,
     rides,
+    attraction: () => islandAttraction(s),
+    visitorSummary,
+    visitVisitor,
+    buildFacilities,
     activityItem,
     leaveActivity,
     boostActivity,

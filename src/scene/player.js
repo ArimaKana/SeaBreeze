@@ -163,15 +163,18 @@ function bindSkirt(torso, lib, skirt) {
   return { hem: hem.transform, mesh: renderer.mesh }
 }
 
-export function playerModel(parent, lib, look, portrait = false, initialAngle = 0) {
+export function playerModel(parent, lib, look, portrait = false, initialAngle = 0, cachePrefix = '') {
   const wear = { ...outfits.orchard, ...look }
-  const root = parent.createChild('Player')
+  let blinkOffset = 0
+  for (let i = 0; i < cachePrefix.length; i++) blinkOffset = (blinkOffset * 31 + cachePrefix.charCodeAt(i)) % 997
+  blinkOffset *= 0.0173
+  const root = parent.createChild(cachePrefix ? 'Visitor-' + cachePrefix : 'Player')
   const hips = root.createChild('Hip')
   const spine = hips.createChild('Spine')
   const neck = spine.createChild('Neck')
   const owned = []
   function piece(mount, name, build) {
-    const part = lib.spawn(mount, name, build)
+    const part = lib.spawn(mount, cachePrefix + name, build)
     owned.push(part)
     return part
   }
@@ -246,7 +249,7 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
     id,
     phase = 0,
     speed = 0,
-    yaw = portrait ? initialAngle : -0.13,
+    yaw = portrait || cachePrefix ? initialAngle : -0.13,
     bank = 0,
     toolWeight = 0,
     calm = 1,
@@ -267,7 +270,7 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
       if (held) held.isActive = false
       toolWeight = 0
       const breath = Math.sin(time * 2.67)
-      const photoPose = ui.camera?.pose || ''
+      const photoPose = ui.camera?.pose || (ui.cheer ? 'cheer' : ui.wave ? 'wave' : '')
       const mode = actPose.pose || 'sit'
       const lying = mode === 'lie'
       const bouncing = mode === 'bounce'
@@ -329,7 +332,8 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
         spring(z, side * (bouncing || sliding ? 10 : 4), 12, 0.4, dt)
         entity.transform.setRotation(x.x, 0, z.x)
       }
-      blink((lying && !photoPose) || time % 4.38 > 4.256 || time % 10.1 > 9.971)
+      const bt = time + blinkOffset
+      blink((lying && !photoPose) || bt % 4.38 > 4.256 || bt % 10.1 > 9.971)
       for (const { s, upper, lower, leg, calf, foot } of limbs) {
         if (lying) {
           leg.transform.rotationQuaternion = along(turned(Z, s * 0.04), turned(X, -0.05))
@@ -477,7 +481,7 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
     const [lift, reach, twist, toolPitch, bend] = gestures[id]
     const hipY =
       2 * legLength + ANKLE - 0.006 + hipOf(stride, phase) * grounded + tuck * 0.018 - 0.038 * hit - 0.021 * prep - landing * 0.077
-    const photoPose = ui.camera?.pose || ''
+    const photoPose = ui.camera?.pose || (ui.cheer ? 'cheer' : ui.wave ? 'wave' : '')
     const poseBounce = photoPose === 'cheer' ? Math.abs(Math.sin(time * 4.4)) * 0.042 : 0
     const idle = (1 - walk) * Math.sin(time * 1.52)
     const yawTwist = (hit - prep) * twist
@@ -559,7 +563,8 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
       spring(z, side * out + lerp(5, 8, run) * walk * Math.cos(phase - 1.6) + clamp(turnAngle, -1, 1) * 16, 12, 0.38, dt)
       entity.transform.setRotation(x.x, 0, z.x)
     }
-    blink(time % 4.38 > 4.256 || time % 10.1 > 9.971)
+    const bt = time + blinkOffset
+    blink(bt % 4.38 > 4.256 || bt % 10.1 > 9.971)
     for (const { s, upper, lower, leg, calf, foot } of limbs) {
       // Solve two equal-length segments from the hip to the ankle the stride
       // asks for. In the air the legs hold a leap instead.

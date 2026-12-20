@@ -14,6 +14,7 @@ watchEffect(() => {
   const colors = seasonColors[ui.season]
   const terrain = { grass: colors.grass[3], water: '#64cbd9', dirt: '#f7d58c' }
   void ui.mapRevision
+  void ui.visitorRevision
   const c = canvas.value.getContext('2d')
   c.setTransform(10, 0, 0, 10, 40, 40)
 
@@ -137,6 +138,18 @@ watchEffect(() => {
       c.fillStyle = '#ffdf55'
       c.fill()
     }
+  if (props.large && props.game.visitors?.length) {
+    for (const v of props.game.visitors) {
+      if (v.state === 'leaving') continue
+      c.beginPath()
+      c.arc(v.x + 0.5, v.z + 0.5, 1.05, 0, Math.PI * 2)
+      c.fillStyle = '#47b5e8'
+      c.fill()
+      c.strokeStyle = '#fffdf5'
+      c.lineWidth = 0.42
+      c.stroke()
+    }
+  }
   c.restore()
 
   // 3. Crisp dashed boundary line marking the air wall along North, West, and East land borders.

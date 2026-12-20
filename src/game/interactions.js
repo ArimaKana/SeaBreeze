@@ -35,8 +35,9 @@ export const RIDE_SPEC = {
   },
   teacupRide: {
     deckY: 0.18,
-    radius: 0.56,
-    seatY: 0.35,
+    radius: 0.88,
+    seatY: 0.32,
+    seatBack: 0.06,
     cups: 3,
     idleSpeed: 0.55,
     rideSpeed: 1.1,
@@ -590,18 +591,20 @@ export function activityPose(act, o) {
     const i = act.seatIndex || 0
     const orb = phase + (i * TAU) / s.cups
     const spin = phase * s.selfSpin + i * 2
-    const lx = Math.sin(orb) * s.radius
-    const lz = Math.cos(orb) * s.radius
+    const cupYaw = orb + spin
+    const back = s.seatBack || 0
+    const lx = Math.sin(orb) * s.radius - Math.sin(cupYaw) * back
+    const lz = Math.cos(orb) * s.radius - Math.cos(cupYaw) * back
     const w = localToWorld(o, lx, lz)
     return {
       x: w.x,
       y: s.seatY,
       z: w.z,
-      angle: w.yaw + orb + spin,
+      angle: w.yaw + cupYaw,
       pose: 'sit',
       pitch: 0,
       roll: Math.sin(phase * 3) * 4,
-      camLift: 0.1,
+      camLift: 0.12,
     }
   }
 

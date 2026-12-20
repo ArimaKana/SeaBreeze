@@ -45,6 +45,7 @@ import {
   Images,
   Aperture,
   FerrisWheel,
+  Users,
 } from 'lucide-vue-next'
 import { tools, plants, rooms, houseStyles, furniture, themes, floors, names, size, showcase, accepts } from '../game/catalog.js'
 import { DAYS_PER_SEASON } from '../game/clock.js'
@@ -59,6 +60,7 @@ import Bin from './Bin.vue'
 import News from './News.vue'
 import Weather from './Weather.vue'
 import Album from './Album.vue'
+import Visitors from './Visitors.vue'
 import { stickers } from './stickers.js'
 import { lookImage } from './lookImages.js'
 import { housingCosts } from '../game/journal.js'
@@ -104,6 +106,7 @@ const titles = {
   news: '更新公告',
   weather: '小岛天气',
   album: '我的相册',
+  visitors: '海岛访客',
 }
 const takes = { bowl: '鱼', frame: '鱼或昆虫', vivarium: '昆虫' }
 // Crops first, the ones in season at the front; flowers and trees below.
@@ -130,6 +133,7 @@ const icon = {
   news: Megaphone,
   weather: CloudSun,
   album: Images,
+  visitors: Users,
 }
 // The showcase being managed, with what is in it and what else the bag could add.
 const shown = computed(() => {
@@ -377,10 +381,11 @@ const canFull = !!document.fullscreenEnabled
         <News v-else-if="ui.panel === 'news'" :game="game" />
         <Weather v-else-if="ui.panel === 'weather'" :game="game" />
         <Album v-else-if="ui.panel === 'album'" :game="game" />
+        <Visitors v-else-if="ui.panel === 'visitors'" :game="game" />
         <template v-else-if="ui.panel === 'map'">
           <MapView :game="game" large @goto="(p) => game.travel(p)" />
           <p class="explain">
-            50 × 50 格可建区 · 虚线外为海滨小城街区（空气墙隔开） · 金星处可寻宝 · 点击地图{{
+            50 × 50 格可建区 · 虚线外为海滨小城街区（空气墙隔开） · 金星处可寻宝 · 蓝点为岛上访客 · 点击地图{{
               ui.mode === 'build' ? '移动建造视角' : '快速前往'
             }}
           </p>
@@ -633,6 +638,10 @@ const canFull = !!document.fullscreenEnabled
               按 J
               或查看信箱，领取目标奖励、查图鉴、出货和手作。地图的金星每天刷新，带铲子挖开裂缝。黑土上种植长得更快。咬钩后
               0.8 秒内收竿更容易遇上稀有大鱼。
+            </p>
+            <h3>小城访客</h3>
+            <p>
+              在室外摆放越来越多「建造 → 设施」里的游乐场设施与庭院景观，会吸引来自海滨小城的访客穿过街口前来游玩（最多可聚集 12 位性格各异的访客）。访客会自主散步、观赏景点，并坐上旋转木马、摩天轮、旋转咖啡杯、秋千、滑梯、跷跷板、蹦床与摇摇木马尽情玩耍；空手点击或靠近按 E 即可和他们打招呼，每位访客每日首次招呼都会送上 +15 柚币的心意。点左下角的「访客」按钮可以查看当前游园人气与各位访客动向，还能一键瞬移到访客身边。
             </p>
             <h3>小动物与陈列</h3>
             <p>

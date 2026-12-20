@@ -366,7 +366,8 @@ button.round {
   gap: 0.48em;
   flex-wrap: wrap;
 }
-.view-switch {
+.view-switch,
+.corner-chip {
   display: flex;
   align-items: center;
   gap: 0.34em;
@@ -377,10 +378,14 @@ button.round {
   font-weight: 900;
   white-space: nowrap;
 }
-.view-switch svg {
+.view-switch svg,
+.corner-chip svg {
   width: 1.35em;
   height: 1.35em;
   stroke-width: 2.5;
+}
+.visitor-btn svg {
+  color: #36a98e;
 }
 .view-switch.on {
   color: #63462e;
@@ -643,9 +648,10 @@ kbd {
   .corner {
     gap: 0.7em;
   }
-  .view-switch {
-    font-size: 1.12em;
-    padding: 0.5em 0.9em 0.55em 0.7em;
+  .view-switch,
+  .corner-chip {
+    font-size: 1.06em;
+    padding: 0.45em 0.78em 0.5em 0.64em;
   }
   .exit-room {
     padding: 0.49em 1.5em;
@@ -1097,6 +1103,10 @@ kbd {
 }
 .window.w-weather {
   width: min(34em, 94vw);
+}
+.window.w-visitors {
+  width: min(36em, 94vw);
+  max-height: 88vh;
 }
 .window.w-album {
   width: min(44em, 94vw);

@@ -194,6 +194,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
   const flies = game.insects.map((i) => bugFlies(i.name))
   game.insects.forEach((i) => bugs.push(lib.spawn(world, 'bug-' + i.name, (p) => bugModel(p, i.name))))
   const animals = game.animals.map((a, i) => animalRig(lib, world, a, i))
+  const visitorRigs = new Map()
   let bare = animals.map((rig, i) => ({ rig, a: game.animals[i] })),
     firstLook = true
   const heart = lib.spawn(
@@ -907,6 +908,55 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
         seated ? Math.sin(time * 2.2 + i) * 2.4 : 0,
       )
     })
+    const liveVisitors = game.visitors || []
+    const activeVisitorIds = new Set(liveVisitors.map((v) => v.id))
+    for (const [vid, entry] of visitorRigs) {
+      if (!activeVisitorIds.has(vid)) {
+        entry.rig.dispose()
+        visitorRigs.delete(vid)
+      }
+    }
+    if (!s.inside && !build && !party && liveVisitors.length) {
+      const missing = liveVisitors.filter((v) => !visitorRigs.has(v.id))
+      if (missing.length) {
+        missing.sort((a, b) => {
+          const av = visible(a.x, a.z) ? 0 : 100
+          const bv = visible(b.x, b.z) ? 0 : 100
+          return av + dist(a, follow) - (bv + dist(b, follow))
+        })
+        const buildAll = !!(capture && !capture.live)
+        const deadline = performance.now() + 8
+        let built = 0
+        for (const v of missing) {
+          if (!buildAll && built > 0 && performance.now() > deadline) break
+          if (!buildAll && !visible(v.x, v.z) && built > 0) break
+          visitorRigs.set(v.id, {
+            rig: playerModel(world, lib, v.look, false, v.angle, 'vis-' + v.id + '-'),
+            ui: { moving: false, velocity: 0, tool: 'hand', wave: false, cheer: false, air: null, landing: 0, swing: 0, fishing: null, camera: null },
+          })
+          built++
+        }
+      }
+    }
+    for (const v of liveVisitors) {
+      const entry = visitorRigs.get(v.id)
+      if (!entry) continue
+      const show = !s.inside && !build && !party && visible(v.x, v.z, 1.5)
+      entry.rig.root.isActive = show
+      if (!show) continue
+      const vActObj = v.activity ? s.island.items[key(v.activity.x, v.activity.z)] : null
+      const vPose = vActObj ? activityPose(v.activity, vActObj) : null
+      const vElev = vPose
+        ? curve.height(vPose.x, vPose.z) + elevation(s.island, vActObj.x, vActObj.z) + vPose.y
+        : curve.height(v.x, v.z) +
+          (inside(s.island, round(v.x), round(v.z)) ? STEP * terraceLevel(s.island, v.x, v.z) : outerElevation(v.x, v.z))
+      const vGround = vPose ? curve.surface(vPose.x, vPose.z) : curve.surface(v.x, v.z)
+      entry.ui.moving = !!v.moving
+      entry.ui.velocity = v.speed || 0
+      entry.ui.wave = (v.wave || 0) > 0
+      entry.ui.cheer = (v.cheer || 0) > 0
+      entry.rig(v, time, dt, entry.ui, itemAt(s.island, round(v.x), round(v.z)), vElev, vGround, vPose)
+    }
     const beat = ui.heart ? Math.max(0, 1 - (Date.now() - ui.heart.at) / 1200) : 0
     heart.isActive = beat > 0 && (!s.inside || !!ui.party)
     if (heart.isActive) {
@@ -1143,13 +1193,26 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       }
     }
     if (!s.inside) {
-      if (ui.tool === 'hand' && !ui.seed)
+      if (ui.tool === 'hand' && !ui.seed) {
         for (const a of game.animals) {
           if (dist(project(a.x, a.z, 0.3), screen) < height * 0.058 * s.zoom * hitScale) {
             game.click(a, 'animal')
             return
           }
         }
+        for (const v of game.visitors || []) {
+          if (v.state === 'leaving') continue
+          const vActObj = v.activity ? s.island.items[key(v.activity.x, v.activity.z)] : null
+          const vPose = vActObj ? activityPose(v.activity, vActObj) : null
+          const vy = vPose ? vPose.y + 0.52 : 0.62
+          const vx = vPose ? vPose.x : v.x
+          const vz = vPose ? vPose.z : v.z
+          if (dist(project(vx, vz, vy), screen) < height * 0.056 * s.zoom * hitScale) {
+            game.click(v, 'visitor')
+            return
+          }
+        }
+      }
       if (ui.tool === 'net')
         for (const b of game.insects) {
           if (b.until <= Date.now() && !b.asleep && dist(project(b.x, b.z, b.y), screen) < height * 0.045 * hitScale) {
@@ -1206,7 +1269,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
         const projected = project(x, z, h)
         const d = dist(projected, screen)
         const reach = isFacility(o)
-          ? o.id === 'ferrisWheel' || o.id === 'carousel'
+          ? o.id === 'ferrisWheel' || o.id === 'carousel' || o.id === 'teacupRide'
             ? 0.125
             : 0.086
           : handmade[o.id]

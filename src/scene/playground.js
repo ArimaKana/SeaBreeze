@@ -1,7 +1,7 @@
 // Procedural 3D models and synchronized animations for all playground facilities.
 // Uses the shared geometry constants in interactions.js so seated/riding players
 // stay in exact lock-step with moving ponies, gondolas, teacups, swings and seesaws.
-import { group, box, ball, cyl, rod, ring, turn, tau } from './shapes.js'
+import { group, box, ball, cyl, lathe, rod, ring, turn, tau } from './shapes.js'
 import { lerp, smooth } from './geometry.js'
 import { RIDE_SPEC } from '../game/interactions.js'
 import { areaKey } from '../game/world.js'
@@ -222,41 +222,83 @@ function ferrisPreview(p) {
   }
 }
 
-// ── 3. Teacup Ride (旋转咖啡杯, 2×2) ──────────────────────────────────────────
+// ── 3. Teacup Ride (旋转咖啡杯, 3×3) ──────────────────────────────────────────
 function bigTeacup(p, color, trim) {
-  // Saucer base & curved cup body, seat surface at y = RIDE_SPEC.teacupRide.seatY (0.35).
-  cyl(p, white, 0, 0.03, 0, 0.36, 0.04, 0.4, 22)
-  cyl(p, color, 0, 0.14, 0, 0.26, 0.2, 0.35, 22)
-  cyl(p, color, 0, 0.32, 0, 0.35, 0.18, 0.39, 22)
-  ring(p, trim, 0, 0.41, 0, 0.39, 0.024, 24).rotation.x = turn
-  // Cozy inner bench cushion
-  cyl(p, cream, 0, 0.17, 0, 0.29, 0.05, 0.29, 18)
-  // Central spin wheel post
-  cyl(p, brass, 0, 0.28, 0, 0.024, 0.22, 0.024, 8)
-  ring(p, brass, 0, 0.4, 0, 0.1, 0.018, 16).rotation.x = turn
-  // Oversized porcelain cup handle on -Z side
-  ring(p, white, 0, 0.26, -0.39, 0.11, 0.028, 16).rotation.y = turn
-  // Painted polka dots
+  // Spacious curved porcelain saucer (r = 0.50) well within the 3×3 orbit radius (0.88).
+  lathe(
+    p,
+    white,
+    0,
+    0,
+    0,
+    [
+      [0, 0.005],
+      [0.34, 0.006],
+      [0.47, 0.036],
+      [0.5, 0.052],
+      [0.48, 0.06],
+      [0.33, 0.032],
+      [0, 0.028],
+    ],
+    28,
+  )
+  // Spacious genuine hollow open-top teacup shell (inner cavity r = 0.41 so full skirts sit cleanly inside!).
+  lathe(
+    p,
+    color,
+    0,
+    0,
+    0,
+    [
+      [0, 0.035],
+      [0.29, 0.04],
+      [0.38, 0.14],
+      [0.44, 0.28],
+      [0.46, 0.4],
+      [0.448, 0.42],
+      [0.42, 0.42],
+      [0.408, 0.39],
+      [0.382, 0.24],
+      [0.325, 0.13],
+      [0, 0.13],
+    ],
+    30,
+  )
+  // Decorative gilded lip rim
+  ring(p, trim, 0, 0.415, 0, 0.436, 0.022, 30).rotation.x = turn
+  // Cozy cream inner bench cushion resting on the hollow floor
+  cyl(p, cream, 0, 0.15, 0, 0.33, 0.038, 0.33, 24)
+  // Golden spin wheel positioned neatly ahead of the seated rider (+Z)
+  cyl(p, brass, 0, 0.24, 0.21, 0.022, 0.18, 0.022, 10)
+  ring(p, brass, 0, 0.335, 0.21, 0.082, 0.017, 18).rotation.x = turn
+  // Porcelain cup handle on -Z backrest side (clears central pillar & adjacent cups with huge margin)
+  ring(p, white, 0, 0.25, -0.45, 0.095, 0.028, 18).rotation.y = turn
+  // Painted polka dots around curved outer wall
   for (let i = 0; i < 6; i++) {
     const a = (i * tau) / 6
-    ball(p, cream, Math.sin(a) * 0.35, 0.28, Math.cos(a) * 0.35, 0.036, 0.036, 0.018, 8).rotation.y = a
+    ball(p, cream, Math.sin(a) * 0.43, 0.27, Math.cos(a) * 0.43, 0.038, 0.038, 0.018, 8).rotation.y = a
   }
 }
 
 function teacupBase(p) {
-  cyl(p, mint, 0, 0.06, 0, 0.98, 0.12, 0.96, 30)
-  cyl(p, cream, 0, 0.15, 0, 0.93, 0.06, 0.93, 30)
-  ring(p, brass, 0, 0.18, 0, 0.94, 0.024, 32).rotation.x = turn
-  // Giant centerpiece striped teapot
-  cyl(p, mint, 0, 0.24, 0, 0.22, 0.12, 0.26, 20)
-  ball(p, cream, 0, 0.56, 0, 0.34, 0.3, 0.34, 20)
-  ring(p, coral, 0, 0.56, 0, 0.342, 0.03, 24).rotation.x = turn
-  ring(p, butter, 0, 0.72, 0, 0.27, 0.025, 24).rotation.x = turn
-  cyl(p, coral, 0, 0.87, 0, 0.2, 0.07, 0.14, 18)
-  ball(p, brass, 0, 0.96, 0, 0.075, 0.075, 0.075, 12)
-  // Spout & handle
-  rod(p, cream, [0.24, 0.52, 0], [0.46, 0.76, 0], 0.068, 0.036, 12)
-  ring(p, cream, -0.35, 0.58, 0, 0.15, 0.036, 18)
+  // Grand 3×3 circular carnival turntable platform (matching carousel scale)
+  cyl(p, mint, 0, 0.06, 0, 1.46, 0.12, 1.43, 40)
+  cyl(p, cream, 0, 0.15, 0, 1.4, 0.06, 1.4, 40)
+  ring(p, brass, 0, 0.184, 0, 1.415, 0.026, 40).rotation.x = turn
+  // Slender central pedestal lifting the striped teapot clear above all teacup rims!
+  cyl(p, mint, 0, 0.215, 0, 0.23, 0.07, 0.19, 22)
+  cyl(p, cream, 0, 0.47, 0, 0.145, 0.48, 0.135, 20)
+  ring(p, brass, 0, 0.255, 0, 0.19, 0.02, 22).rotation.x = turn
+  ring(p, brass, 0, 0.71, 0, 0.17, 0.022, 22).rotation.x = turn
+  // Elevated centerpiece striped teapot (y = 0.72..1.36, zero overlap with cups below y = 0.60)
+  ball(p, cream, 0, 0.98, 0, 0.3, 0.26, 0.3, 22)
+  ring(p, coral, 0, 0.98, 0, 0.302, 0.028, 26).rotation.x = turn
+  ring(p, butter, 0, 1.12, 0, 0.24, 0.022, 26).rotation.x = turn
+  cyl(p, coral, 0, 1.25, 0, 0.18, 0.065, 0.12, 20)
+  ball(p, brass, 0, 1.34, 0, 0.068, 0.068, 0.068, 12)
+  // Spout & handle high up on the teapot belly
+  rod(p, cream, [0.22, 0.96, 0], [0.43, 1.18, 0], 0.058, 0.032, 12)
+  ring(p, cream, -0.3, 1.0, 0, 0.13, 0.032, 20)
 }
 
 function teacupPreview(p) {
@@ -583,9 +625,17 @@ export function playgroundModel(p, id, o = null, preview = false) {
 
 // ── Synchronized runtime animation drivers ────────────────────────────────────
 export function playgroundAnim(lib, entity, id, o, s, game) {
-  const isActiveRider = () => {
+  const activeRider = () => {
+    const area = areaKey(s)
     const act = game?.ui?.activity
-    return !!act && !!o && act.id === id && act.x === o.x && act.z === o.z && act.area === areaKey(s)
+    if (act && o && act.id === id && act.x === o.x && act.z === o.z && act.area === area) return act
+    if (area === 'island' && o && game?.visitors?.length) {
+      for (const v of game.visitors) {
+        const va = v.activity
+        if (va && va.id === id && va.x === o.x && va.z === o.z) return va
+      }
+    }
+    return null
   }
   const rKey = o && s ? areaKey(s) + ':' + o.x + ',' + o.z : ''
 
@@ -596,7 +646,8 @@ export function playgroundAnim(lib, entity, id, o, s, game) {
     )
     let phase = (rKey && game?.rides?.get(rKey)) || 0
     return (time, dt) => {
-      if (isActiveRider()) phase = game.ui.activity.phase
+      const act = activeRider()
+      if (act) phase = act.phase
       else {
         phase += dt * spec.idleSpeed
         if (rKey && game?.rides) game.rides.set(rKey, phase)
@@ -619,7 +670,8 @@ export function playgroundAnim(lib, entity, id, o, s, game) {
     )
     let phase = (rKey && game?.rides?.get(rKey)) || 0
     return (time, dt) => {
-      if (isActiveRider()) phase = game.ui.activity.phase
+      const act = activeRider()
+      if (act) phase = act.phase
       else {
         phase += dt * spec.idleSpeed
         if (rKey && game?.rides) game.rides.set(rKey, phase)
@@ -643,7 +695,8 @@ export function playgroundAnim(lib, entity, id, o, s, game) {
     const cups = tones.map((t, i) => lib.spawn(entity, 'teacup-car-' + i, (p) => bigTeacup(p, ...t)))
     let phase = (rKey && game?.rides?.get(rKey)) || 0
     return (time, dt) => {
-      if (isActiveRider()) phase = game.ui.activity.phase
+      const act = activeRider()
+      if (act) phase = act.phase
       else {
         phase += dt * spec.idleSpeed
         if (rKey && game?.rides) game.rides.set(rKey, phase)
@@ -664,11 +717,10 @@ export function playgroundAnim(lib, entity, id, o, s, game) {
     let phase = (rKey && game?.rides?.get(rKey)) || 0
     let amp = spec.idleAmp
     return (time, dt) => {
-      const riding = isActiveRider()
-      if (riding) {
-        const act = game.ui.activity
+      const act = activeRider()
+      if (act) {
         phase = act.phase
-        amp = lerp(spec.idleAmp, spec.rideAmp, smooth(0, 0.45, act.age || 0)) + act.boost * spec.boostAmp
+        amp = lerp(spec.idleAmp, spec.rideAmp, smooth(0, 0.45, act.age || 0)) + (act.boost || 0) * spec.boostAmp
       } else {
         phase += dt * spec.idleSpeed
         amp += (spec.idleAmp - amp) * Math.min(1, dt * 3)
@@ -684,7 +736,7 @@ export function playgroundAnim(lib, entity, id, o, s, game) {
     topper.transform.setPosition(0, 1.84, -0.48)
     let ang = 0
     return (time, dt) => {
-      ang += dt * (isActiveRider() ? 320 : 48)
+      ang += dt * (activeRider() ? 320 : 48)
       topper.transform.setRotation(0, ang, 0)
     }
   }
@@ -696,10 +748,10 @@ export function playgroundAnim(lib, entity, id, o, s, game) {
     let tilt = spec.idleTilt
     return (time, dt) => {
       let target = spec.idleTilt
-      if (isActiveRider()) {
-        const act = game.ui.activity
+      const act = activeRider()
+      if (act) {
         const ramp = smooth(0, 0.35, act.age || 0)
-        tilt = lerp(spec.idleTilt, Math.sin(act.phase) * (spec.rideAmp + act.boost * spec.boostAmp), ramp)
+        tilt = lerp(spec.idleTilt, Math.sin(act.phase) * (spec.rideAmp + (act.boost || 0) * spec.boostAmp), ramp)
       } else {
         tilt += (target - tilt) * Math.min(1, dt * 5)
       }
@@ -713,8 +765,9 @@ export function playgroundAnim(lib, entity, id, o, s, game) {
     mat.transform.setPosition(0, spec.matY, 0)
     return () => {
       let dip = 0
-      if (isActiveRider()) {
-        const raw = Math.abs(Math.sin(game.ui.activity.phase))
+      const act = activeRider()
+      if (act) {
+        const raw = Math.abs(Math.sin(act.phase))
         dip = raw < 0.2 ? (1 - raw / 0.2) * 0.065 : 0
       }
       mat.transform.setPosition(0, spec.matY - dip, 0)
@@ -728,10 +781,10 @@ export function playgroundAnim(lib, entity, id, o, s, game) {
     let phase = (rKey && game?.rides?.get(rKey)) || 0
     let amp = spec.idleAmp
     return (time, dt) => {
-      if (isActiveRider()) {
-        const act = game.ui.activity
+      const act = activeRider()
+      if (act) {
         phase = act.phase
-        amp = lerp(spec.idleAmp, spec.rideAmp, smooth(0, 0.38, act.age || 0)) + act.boost * spec.boostAmp
+        amp = lerp(spec.idleAmp, spec.rideAmp, smooth(0, 0.38, act.age || 0)) + (act.boost || 0) * spec.boostAmp
       } else {
         phase += dt * spec.idleSpeed
         amp += (spec.idleAmp - amp) * Math.min(1, dt * 3)
