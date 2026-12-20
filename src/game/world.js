@@ -3,6 +3,7 @@ import { riverAt, beachWidth, outerGround, isOutdoorArea, isSea } from './town.j
 import {
   rooms,
   houseStyles,
+  facilities,
   inside,
   key,
   size,
@@ -438,6 +439,7 @@ export function mature(s, now = Date.now()) {
   return dirty
 }
 export function canBuild(s, id, x, z, rot = 0, moving = null) {
+  if (s.inside && Object.hasOwn(facilities, id)) return '游乐设施只能摆放在室外'
   const a = areaOf(s),
     door = entry(s)
   const base =

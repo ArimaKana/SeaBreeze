@@ -278,6 +278,7 @@ export const handmade = {
   music: '贝壳八音盒',
   lantern: '琥珀暖灯',
 }
+export const craftables = { ...handmade, ...facilities }
 export const rooms = [
   { name: '柚香小屋', w: 8, h: 6, roof: '#df5940' },
   { name: '薄荷洋房', w: 11, h: 8, roof: '#429f94' },
@@ -429,6 +430,7 @@ export const isTree = (o) => !!o && trees.includes(o.id)
 export const isPlant = (o) => !!o && Object.hasOwn(plants, o.id)
 export const isWall = (o) => !!o && Object.hasOwn(walls, o.id)
 export const isFacility = (o) => !!o && Object.hasOwn(facilities, o.id)
+export const isCraftable = (o) => !!o && Object.hasOwn(craftables, o.id)
 export const largeItems = {
   carousel: [3, 3],
   ferrisWheel: [3, 2],

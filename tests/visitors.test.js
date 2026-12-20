@@ -128,6 +128,7 @@ test('building facilities spawns visitors at town gates, celebrates on finish, a
   clearMeadow(g.s)
   const before = g.ui.visitorCount
 
+  g.s.journal.known.push('carousel', 'ferrisWheel', 'teacupRide')
   g.build()
   g.tab('设施')
   g.ui.pick = 'carousel'
@@ -291,7 +292,15 @@ test('greeting visitors awards daily tip once per island day, persists in journa
     assert.equal(g2.s.journal.coins, c2 + VISITOR_TIP, 'new island day grants visitor greeting tip again')
   }
 
-  // buildFacilities jumps directly to outdoor build mode on 设施 tab
+  // buildFacilities opens 手账 -> 手作 (游乐设施) when none are unlocked, and outdoor 建造 -> 设施 once unlocked
+  assert(g.buildFacilities())
+  assert.equal(g.ui.mode, 'walk')
+  assert.equal(g.ui.panel, 'journal')
+  assert.equal(g.ui.journalTab, '手作')
+  assert.equal(g.ui.craftTab, '设施')
+  g.panel('')
+
+  g.s.journal.known.push('carousel')
   assert(g.buildFacilities())
   assert.equal(g.ui.mode, 'build')
   assert.equal(g.ui.tab, '设施')

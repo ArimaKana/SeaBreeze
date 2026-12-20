@@ -252,6 +252,7 @@ export function createGame(s, storage) {
     avatarRevision: 0,
     journalTab: '目标',
     bookTab: '淡水鱼',
+    craftTab: '全部',
     boost: 0,
     bait: 0,
     nectar: 0,
@@ -329,8 +330,10 @@ export function createGame(s, storage) {
     save(true)
     sound(2)
   })
-  function openJournal(tab = '目标') {
+  function openJournal(tab = '目标', craftTab) {
     ui.journalTab = tab
+    if (craftTab) ui.craftTab = craftTab
+    else if (tab === '手作') ui.craftTab = '全部'
     panel('journal')
   }
   function freeHousing() {
@@ -1584,14 +1587,47 @@ export function createGame(s, storage) {
   }
   function buildFacilities() {
     if (ui.party || ui.crossing) return false
+    if (!Object.keys(journal.unlockedFacilities()).length) {
+      openJournal('手作', '设施')
+      return true
+    }
+    const switched = s.inside
     if (s.inside) {
+      if (ui.mode === 'build') finish()
       ui.upstairs = s.upstairs = false
       s.inside = ui.inside = false
       change()
     }
-    build()
+    if (ui.mode !== 'build' || switched) build()
+    else panel()
     tab('设施')
     return true
+  }
+  function placeCraft(id) {
+    if (ui.party || ui.crossing) return false
+    if (!s.journal.known.includes(id)) return false
+    if (facilities[id]) {
+      const switched = s.inside
+      if (s.inside) {
+        if (ui.mode === 'build') finish()
+        ui.upstairs = s.upstairs = false
+        s.inside = ui.inside = false
+        change()
+      }
+      if (ui.mode !== 'build' || switched) build()
+      else panel()
+      tab('设施')
+      ui.pick = id
+      return true
+    }
+    if (handmade[id]) {
+      if (ui.mode !== 'build') build()
+      else panel()
+      tab(s.inside ? '家具' : '庭院', '客厅')
+      ui.pick = id
+      return true
+    }
+    return false
   }
   const canFeed = (o) => isCrop(o) && !!o.ready && !o.fed && s.bag[COMPOST] > 0
   function openBin(o) {
@@ -2973,9 +3009,13 @@ export function createGame(s, storage) {
           .map(([k, v]) => [k, v[0]]),
       )
     return (
-      { 植物: plants, 墙体: walls, 园林: oriental, 设施: facilities, 庭院: { ...journal.unlocked(), ...garden } }[
-        ui.tab
-      ] || {}
+      {
+        植物: plants,
+        墙体: walls,
+        园林: oriental,
+        设施: journal.unlockedFacilities(),
+        庭院: { ...journal.unlocked(), ...garden },
+      }[ui.tab] || {}
     )
   }
   function clearRange() {
@@ -2993,7 +3033,7 @@ export function createGame(s, storage) {
       ui.sub = sub
       ui.theme = themes[0].name
     }
-    ui.pick = Object.keys(choices())[0] || 'erase'
+    ui.pick = Object.keys(choices())[0] || (name === '拆除' ? 'erase' : '')
     ui.target = null
     sound()
   }
@@ -3003,7 +3043,7 @@ export function createGame(s, storage) {
     ui.lifted = null
     clearRange()
     ui.rot = 0
-    ui.pick = Object.keys(choices())[0] || 'erase'
+    ui.pick = Object.keys(choices())[0] || ''
     ui.target = null
     sound()
   }
@@ -3147,6 +3187,10 @@ export function createGame(s, storage) {
       if (o?.id === 'bridge' && id !== 'water') return '请先拆除栈桥'
       return ''
     }
+    if (ui.tab === '设施' && !id) return '先去「小岛手账 → 手作」解锁游乐设施吧'
+    if (!ui.lifted && !['拆除', '移动', '地面', '地形'].includes(ui.tab) && !id) return '没有可摆放的物件'
+    if ((handmade[id] || facilities[id]) && !ui.lifted && !s.journal.known.includes(id))
+      return '请先在「小岛手账 → 手作」解锁后再摆放'
     return canBuild(s, id, x, z, ui.rot, ui.lifted)
   }
   function buildAt(p) {
@@ -3155,7 +3199,7 @@ export function createGame(s, storage) {
       id = ui.pick,
       o = itemAt(a, x, z)
     ui.target = cell(p)
-    if (handmade[id] && !ui.lifted && !s.journal.known.includes(id)) return false
+    if ((handmade[id] || facilities[id]) && !ui.lifted && !s.journal.known.includes(id)) return false
     const msg = problem(p)
     if (msg) {
       note(msg)
@@ -3755,6 +3799,7 @@ export function createGame(s, storage) {
     binTake,
     recycle,
     openJournal,
+    placeCraft,
     freeHousing,
     partyTable,
     partySetup,

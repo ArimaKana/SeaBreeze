@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { Coins, Check, ChevronRight, MapPinned, Heart, Star } from 'lucide-vue-next'
-import { butterflies, beetles, fish, seaFish, handmade, animalKinds } from '../game/catalog.js'
+import { butterflies, beetles, fish, seaFish, handmade, facilities, names, size, animalKinds } from '../game/catalog.js'
 import { price, recipes, species, FRIEND, BEST } from '../game/journal.js'
 import {
   TEAS,
@@ -49,9 +49,34 @@ const costText = (id) => {
 const guess = (id, kind) =>
   j.tea.tastes?.[id]?.[kind] ? RECIPES[FAVORITES[id]?.[kind]]?.name : '？？？'
 const guestName = (id) => game.animals.find((a) => a.id === id)?.name || id
+const handmadeIds = Object.keys(recipes).filter((id) => Object.hasOwn(handmade, id))
+const facilityIds = Object.keys(recipes).filter((id) => Object.hasOwn(facilities, id))
+const craftTabs = computed(() => {
+  const knownHandmade = handmadeIds.filter((id) => j.known.includes(id)).length
+  const knownFacilities = facilityIds.filter((id) => j.known.includes(id)).length
+  return [
+    { id: '全部', label: '全部', done: knownHandmade + knownFacilities, total: handmadeIds.length + facilityIds.length },
+    { id: '庭院', label: '庭院手作', done: knownHandmade, total: handmadeIds.length },
+    { id: '设施', label: '游乐设施', done: knownFacilities, total: facilityIds.length },
+  ]
+})
+const craftGroups = computed(() => {
+  if (ui.craftTab === '庭院') return [{ id: '庭院', title: '庭院手作', ids: handmadeIds }]
+  if (ui.craftTab === '设施') return [{ id: '设施', title: '游乐设施', ids: facilityIds }]
+  return [
+    { id: '庭院', title: '庭院手作', ids: handmadeIds },
+    { id: '设施', title: '游乐设施', ids: facilityIds },
+  ]
+})
 function show(tab) {
   report.value = ''
   ui.journalTab = tab
+  if (tab === '手作') ui.craftTab = '全部'
+  game.sound()
+}
+function pickCraftTab(id) {
+  report.value = ''
+  ui.craftTab = id
   game.sound()
 }
 function kind(name) {
@@ -59,12 +84,13 @@ function kind(name) {
   game.sound()
 }
 function make(id) {
-  if (journal.craft(id)) report.value = '学会了' + handmade[id] + '！在庭院或客厅可以反复摆放'
+  if (!journal.craft(id)) return
+  report.value = facilities[id]
+    ? '学会了' + names[id] + '！可在室外「建造 → 设施」反复摆放，吸引更多访客'
+    : '学会了' + names[id] + '！在庭院或客厅可以反复摆放'
 }
 function place(id) {
-  game.build()
-  game.tab(s.inside ? '家具' : '庭院', '客厅')
-  ui.pick = id
+  game.placeCraft(id)
 }
 function ship(name, n) {
   if (journal.sell(name, n)) report.value = '已出货 ' + name + ' × ' + n + '，收到 ' + price(name) * n + ' 柚币'
@@ -237,31 +263,55 @@ function ship(name, n) {
         </div>
       </template>
       <template v-else-if="ui.journalTab === '手作'">
-        <p v-if="!report" class="tip">集齐材料学会配方，就能在庭院和客厅反复摆放。</p>
-        <div class="task" v-for="(r, id) in recipes" :key="id">
-          <img :src="lookImage('object-' + id)" alt="" />
-          <div class="desc">
-            <b>{{ handmade[id] }}</b>
-            <p>{{ r.hint }}</p>
-            <div class="bill" v-if="!j.known.includes(id)">
-              <span v-if="r.species" :class="{ need: count < r.species }">图鉴 {{ count }}/{{ r.species }}</span>
-              <span v-if="r.known" :class="{ need: j.known.length < r.known }"
-                >已学手作 {{ j.known.length }}/{{ r.known }}</span
-              >
-              <span v-for="(n, name) in r.cost" :key="name" :class="{ need: journal.count(name) < n }"
-                >{{ name }} {{ journal.count(name) }}/{{ n }}</span
-              >
-            </div>
-          </div>
-          <button v-if="j.known.includes(id)" class="pill primary" @click="place(id)">摆放<ChevronRight /></button>
+        <p v-if="!report" class="tip">
+          集齐材料学会配方即可反复摆放；庭院手作可摆在庭院与客厅，游乐设施摆在室外「建造 → 设施」中吸引访客。
+        </p>
+        <div class="line groups kinds" role="tablist" aria-label="手作分类">
           <button
-            v-else
-            class="pill primary"
-            :disabled="!journal.affordable(r.cost) || r.species > count || (r.known || 0) > j.known.length"
-            @click="make(id)"
+            v-for="tab in craftTabs"
+            :key="tab.id"
+            role="tab"
+            :aria-selected="ui.craftTab === tab.id"
+            :class="{ on: ui.craftTab === tab.id }"
+            @click="pickCraftTab(tab.id)"
           >
-            制作
+            {{ tab.label }}<small>{{ tab.done }}/{{ tab.total }}</small>
           </button>
+        </div>
+        <div class="craft-group" v-for="group in craftGroups" :key="group.id">
+          <h3 v-if="ui.craftTab === '全部'">{{ group.title }}</h3>
+          <div class="task" v-for="id in group.ids" :key="id">
+            <img :src="lookImage('object-' + id)" alt="" />
+            <div class="desc">
+              <b>{{ names[id] }}</b
+              ><small v-if="facilities[id]">室外设施 · {{ size(id).join(' × ') }}</small>
+              <p>{{ recipes[id].hint }}</p>
+              <div class="bill" v-if="!j.known.includes(id)">
+                <span v-if="recipes[id].species" :class="{ need: count < recipes[id].species }"
+                  >图鉴 {{ count }}/{{ recipes[id].species }}</span
+                >
+                <span v-if="recipes[id].known" :class="{ need: j.known.length < recipes[id].known }"
+                  >已学手作 {{ j.known.length }}/{{ recipes[id].known }}</span
+                >
+                <span v-for="(n, name) in recipes[id].cost" :key="name" :class="{ need: journal.count(name) < n }"
+                  >{{ name }} {{ journal.count(name) }}/{{ n }}</span
+                >
+              </div>
+            </div>
+            <button v-if="j.known.includes(id)" class="pill primary" @click="place(id)">摆放<ChevronRight /></button>
+            <button
+              v-else
+              class="pill primary"
+              :disabled="
+                !journal.affordable(recipes[id].cost) ||
+                (recipes[id].species || 0) > count ||
+                (recipes[id].known || 0) > j.known.length
+              "
+              @click="make(id)"
+            >
+              制作
+            </button>
+          </div>
         </div>
       </template>
       <template v-else>
@@ -453,7 +503,7 @@ function ship(name, n) {
   color: #a58a68;
 }
 .kinds button.on small {
-  color: #e9fff7;
+  color: #7d5324;
 }
 .sheet {
   display: grid;

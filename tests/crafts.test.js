@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createGame } from '../src/game/play.js'
 import { freshWorld, put, itemAt, loadWorld } from '../src/game/world.js'
 import { recipes, catchFish } from '../src/game/journal.js'
-import { handmade, largeItems, names, species, key } from '../src/game/catalog.js'
+import { handmade, facilities, craftables, largeItems, names, species, key } from '../src/game/catalog.js'
 
 function setup(state = freshWorld()) {
   let saved
@@ -36,17 +36,24 @@ function seq(values) {
   return () => values[i++]
 }
 
-test('twelve craft recipes all have names, hints, costs and dimensions', () => {
-  assert.equal(Object.keys(recipes).length, 12)
-  assert.deepEqual(Object.keys(handmade), Object.keys(recipes))
+test('twenty-two craft recipes (12 handmade + 10 facilities) all have names, hints, costs and dimensions', () => {
+  assert.equal(Object.keys(handmade).length, 12)
+  assert.equal(Object.keys(facilities).length, 10)
+  assert.equal(Object.keys(recipes).length, 22)
+  assert.deepEqual(Object.keys(recipes).slice(0, 12), Object.keys(handmade))
+  assert.deepEqual(new Set(Object.keys(recipes)), new Set(Object.keys(craftables)))
   for (const id of Object.keys(recipes)) {
-    assert(handmade[id], id + ' has a display name')
-    assert.equal(names[id], handmade[id])
+    assert(craftables[id], id + ' has a display name')
+    assert.equal(names[id], craftables[id])
     assert(recipes[id].cost && recipes[id].hint)
+    assert(Object.keys(recipes[id].cost).length > 0)
   }
   assert.deepEqual(largeItems.fountain, [2, 2])
   assert.equal(recipes.music.species, 8)
   assert.equal(recipes.lantern.known, 3)
+  assert.equal(recipes.teacupRide.known, 4)
+  assert.equal(recipes.carousel.known, 5)
+  assert.equal(recipes.ferrisWheel.known, 6)
 })
 
 test('new recipes consume materials once and unlock placeable copies', () => {
@@ -223,4 +230,93 @@ test('new handcrafted items respond with their own actions, timers and effects',
   press(16, 22)
   assert.equal(itemAt(s.island, 16, 22).lamp, false, 'night default is lit, so one tap turns it off')
   assert.match(g.ui.toast, /关上/)
+})
+
+test('all 10 playground facilities require unlocking in 手作 before building, enforce prerequisites, and stay outdoors', () => {
+  const g = setup()
+  const s = g.s
+  meadow(s, 12, 26, 16, 12)
+
+  // Locked by default: 设施 tab is empty, empty pick cannot place anything, and forced picks are rejected.
+  g.build()
+  g.tab('设施')
+  assert.deepEqual(g.choices(), {})
+  assert.equal(g.ui.pick, '')
+  assert.equal(g.buildAt({ x: 14, z: 28 }), false)
+  assert.equal(itemAt(s.island, 14, 28), undefined)
+  for (const id of Object.keys(facilities)) {
+    g.ui.pick = id
+    assert.equal(g.buildAt({ x: 14, z: 28 }), false, `locked facility ${id} cannot be placed`)
+  }
+  g.finish()
+  assert.equal(g.placeCraft('sandbox'), false, 'placeCraft refuses locked facility')
+
+  // Crafting sandbox consumes materials & coins once and unlocks it only in outdoor 设施 tab (not 庭院 / 客厅).
+  s.bag.木材 = 5
+  s.bag.黏土 = 3
+  s.journal.coins = 50
+  assert.equal(g.journal.craft('sandbox'), false, 'not enough coins')
+  assert.equal(s.bag.木材, 5, 'failed craft is atomic')
+  s.journal.coins = 60
+  assert.equal(g.journal.craft('sandbox'), true)
+  assert.equal(g.journal.craft('sandbox'), false, 'cannot craft twice')
+  assert.equal(s.bag.木材, 1)
+  assert.equal(s.bag.黏土, undefined)
+  assert.equal(s.journal.coins, 0)
+
+  g.build()
+  g.tab('设施')
+  assert.deepEqual(g.choices(), { sandbox: '海星沙坑' })
+  assert.equal(g.ui.pick, 'sandbox')
+  assert.equal(g.buildAt({ x: 14, z: 28 }), true)
+  assert.equal(itemAt(s.island, 14, 28)?.id, 'sandbox')
+  g.tab('庭院')
+  assert.equal(g.choices().sandbox, undefined, 'facilities do not leak into 庭院')
+  g.tab('家具', '客厅')
+  assert.equal(g.choices().sandbox, undefined, 'facilities do not leak into 客厅')
+  g.finish()
+
+  // Facilities cannot be placed indoors even after unlocking; placeCraft exits indoors cleanly to outdoor 设施 tab.
+  g.s.inside = true
+  g.ui.inside = true
+  g.build()
+  g.ui.pick = 'sandbox'
+  assert.equal(g.buildAt({ x: 2, z: 2 }), false, 'unlocked facility cannot be placed indoors')
+  g.finish()
+  assert.equal(g.placeCraft('sandbox'), true)
+  assert.equal(g.s.inside, false, 'placeCraft exits indoors for outdoor facilities')
+  assert.equal(g.ui.mode, 'build')
+  assert.equal(g.ui.tab, '设施')
+  assert.equal(g.ui.pick, 'sandbox')
+  g.finish()
+
+  // Grand attractions enforce `known` prerequisites (4 / 5 / 6) alongside material & coin costs.
+  Object.assign(s.bag, { 木材: 60, 石材: 30, 铁矿石: 30, 黏土: 30, 郁金香: 10, 绣球花: 10, 琥珀: 5, 珍珠: 5, 星砂: 5 })
+  s.journal.coins = 5000
+  assert.equal(g.journal.craft('teacupRide'), false, 'teacupRide needs 4 learned crafts')
+  assert.equal(g.journal.craft('carousel'), false, 'carousel needs 5 learned crafts')
+  assert.equal(g.journal.craft('ferrisWheel'), false, 'ferrisWheel needs 6 learned crafts')
+
+  assert(g.journal.craft('springHorse'))
+  assert(g.journal.craft('seesaw'))
+  assert(g.journal.craft('swing'))
+  assert.equal(s.journal.known.length, 4)
+  assert.equal(g.journal.craft('carousel'), false, 'carousel still needs 5 learned crafts')
+  assert.equal(g.journal.craft('teacupRide'), true)
+  assert.equal(s.journal.known.length, 5)
+  assert.equal(g.journal.craft('ferrisWheel'), false, 'ferrisWheel still needs 6 learned crafts')
+  assert.equal(g.journal.craft('carousel'), true)
+  assert.equal(s.journal.known.length, 6)
+  assert.equal(g.journal.craft('ferrisWheel'), true)
+
+  // Moving an already-placed facility from an existing save still works even if its recipe is locked.
+  const legacy = setup()
+  meadow(legacy.s, 12, 26, 16, 12)
+  put(legacy.s.island, 'slide', 14, 28)
+  legacy.build()
+  legacy.tab('移动')
+  assert.equal(legacy.buildAt({ x: 14, z: 28 }), true, 'lifting legacy placed facility succeeds')
+  assert.equal(legacy.buildAt({ x: 18, z: 28 }), true, 'putting down lifted legacy facility succeeds')
+  assert.equal(itemAt(legacy.s.island, 18, 28)?.id, 'slide')
+  legacy.finish()
 })

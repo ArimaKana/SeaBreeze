@@ -1072,7 +1072,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     grid.entity.isActive = build
     for (const m of mark) m.isActive = false
     if (ghost) ghost.isActive = false
-    if (build && ui.target && inside(a, ui.target.x, ui.target.z)) {
+    if (build && ui.target && inside(a, ui.target.x, ui.target.z) && (ui.pick || ui.tab === '移动')) {
       const { x, z } = ui.target
       const wrong = game.problem(ui.target)
       const m = mark[wrong ? 1 : 0]
@@ -1088,7 +1088,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
         m.transform.setPosition(c.x, h0, c.z)
         m.transform.setScale(w, 1, h)
       }
-      if (!wrong && !['拆除', '地面', '地形'].includes(ui.tab) && (ui.tab !== '移动' || ui.lifted)) {
+      if (!wrong && ui.pick && !['拆除', '地面', '地形'].includes(ui.tab) && (ui.tab !== '移动' || ui.lifted)) {
         const o = { ...ui.lifted, id: ui.pick, x, z, rot: ui.rot }
         const mask = wallMask(a, o, ui.lifted)
         const id =

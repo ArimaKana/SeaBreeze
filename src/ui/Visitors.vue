@@ -1,12 +1,15 @@
 <script setup>
 import { computed } from 'vue'
 import { Users, Sparkles, MapPin, FerrisWheel, Check, Coins, Gift, Heart, Smile } from 'lucide-vue-next'
+import { facilities } from '../game/catalog.js'
 import { lookImage } from './lookImages.js'
 import { VISITOR_TIP, VISITOR_MOOD_GIFT } from '../game/visitors.js'
 
 const { game } = defineProps({ game: Object })
 
 const summary = computed(() => game.visitorSummary())
+const totalFacilities = Object.keys(facilities).length
+const unlockedFacilities = computed(() => Object.keys(game.journal.unlockedFacilities()).length)
 const pct = computed(() =>
   summary.value.maxVisitors ? Math.min(100, Math.round((summary.value.count / summary.value.maxVisitors) * 100)) : 0,
 )
@@ -79,11 +82,19 @@ const pct = computed(() =>
     <div v-else class="visitor-empty">
       <Users />
       <h3>海风街口还很安静</h3>
-      <p>去「建造 → 设施」摆上旋转木马、摩天轮或秋千，小城里的访客就会陆续来岛上游玩啦！</p>
+      <p>去「小岛手账 → 手作」解锁旋转木马、摩天轮或秋千并摆到室外，小城里的访客就会陆续来岛上游玩啦！</p>
     </div>
 
-    <button class="pill primary wide" @click="game.buildFacilities()">
-      <FerrisWheel />建造更多游乐设施
+    <div v-if="unlockedFacilities > 0 && unlockedFacilities < totalFacilities" class="visitor-actions">
+      <button class="pill primary" @click="game.buildFacilities()">
+        <FerrisWheel />摆放游乐设施 ({{ unlockedFacilities }})
+      </button>
+      <button class="pill" @click="game.openJournal('手作', '设施')">
+        <Sparkles />去手作解锁更多
+      </button>
+    </div>
+    <button v-else class="pill primary wide" @click="game.buildFacilities()">
+      <FerrisWheel />{{ unlockedFacilities ? '建造更多游乐设施' : '前往手作解锁游乐设施' }}
     </button>
   </div>
 </template>
@@ -360,6 +371,11 @@ const pct = computed(() =>
   font-size: 0.88em;
   max-width: 24em;
   line-height: 1.55;
+}
+.visitor-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.55em;
 }
 @media (max-width: 600px) {
   .hero-stats {

@@ -1,4 +1,4 @@
-import { animalRoster, fauna, fruit, handmade, plants, species, trees } from './catalog.js'
+import { animalRoster, craftables, fauna, fruit, plants, species, trees } from './catalog.js'
 import { COMPOST, CROP_IDS } from './farm.js'
 import { BEST, recipes } from './journal.js'
 import { INITIAL_LEARNED, RECIPES, RECIPE_IDS } from './tea.js'
@@ -91,9 +91,9 @@ export function unlockAllContent(s) {
   if (!Array.isArray(t.memories)) t.memories = []
   if (!t.heartDay || typeof t.heartDay !== 'object') t.heartDay = {}
 
-  // Unlock all 12 handcrafted recipes for庭院 & 客厅 placement.
+  // Unlock all 22 craft recipes (12 handmade crafts + 10 outdoor playground facilities).
   for (const id of Object.keys(recipes)) {
-    if (handmade[id]) addUnique(j.known, id)
+    if (craftables[id]) addUnique(j.known, id)
   }
 
   // Unlock all 29 fish, butterfly and insect codex entries.

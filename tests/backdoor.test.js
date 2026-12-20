@@ -11,7 +11,7 @@ import {
 } from '../src/game/backdoor.js'
 import { createGame } from '../src/game/play.js'
 import { freshWorld, loadWorld, put, SAVE } from '../src/game/world.js'
-import { animalRoster, handmade, rooms, species } from '../src/game/catalog.js'
+import { animalRoster, craftables, facilities, handmade, rooms, species } from '../src/game/catalog.js'
 import { CROP_IDS } from '../src/game/farm.js'
 import { BEST, recipes } from '../src/game/journal.js'
 import { FAVORITES, RECIPES, RECIPE_IDS } from '../src/game/tea.js'
@@ -99,14 +99,18 @@ test('unlockAllContent unlocks house, loft, crafts, codex, animals, tea recipes,
   // Original starter bed shifted cleanly into expanded room.
   assert(Object.values(s.room.items).some((o) => o.id === 'bed'))
 
-  // All 12 handmade crafts unlocked and selectable in 庭院 and 家具 -> 客厅.
+  // All 22 crafts (12 handmade + 10 facilities) unlocked; handmade in 庭院/客厅, facilities in outdoor 设施.
   assert.equal(s.journal.known.length, Object.keys(recipes).length)
-  for (const id of Object.keys(handmade)) assert(s.journal.known.includes(id), `craft ${id}`)
+  for (const id of Object.keys(craftables)) assert(s.journal.known.includes(id), `craft ${id}`)
   game.build()
   game.tab('庭院')
   for (const id of Object.keys(handmade)) assert(game.choices()[id], `garden choice ${id}`)
+  for (const id of Object.keys(facilities)) assert(!game.choices()[id], `facility ${id} omitted from garden`)
   game.tab('家具', '客厅')
   for (const id of Object.keys(handmade)) assert(game.choices()[id], `living room choice ${id}`)
+  for (const id of Object.keys(facilities)) assert(!game.choices()[id], `facility ${id} omitted from living room`)
+  game.tab('设施')
+  for (const id of Object.keys(facilities)) assert(game.choices()[id], `facility choice ${id}`)
   game.finish()
 
   // All 29 species discovered without downgrading existing personal records.

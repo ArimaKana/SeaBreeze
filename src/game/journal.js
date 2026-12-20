@@ -1,5 +1,5 @@
 import { reactive } from 'vue'
-import { fauna, species, fish, seaFish, isBug, isFish, handmade, animalKinds, rand, dist } from './catalog.js'
+import { fauna, species, fish, seaFish, isBug, isFish, handmade, facilities, animalKinds, rand, dist } from './catalog.js'
 import { ground, itemAt } from './world.js'
 import { COMPOST, CROP_IDS, CROPS, binPrice, binQuote, wantedOn } from './farm.js'
 import {
@@ -68,6 +68,16 @@ export const recipes = {
   lighthouse: { cost: { 星砂: 1, 木材: 5, 石材: 4, 柚币: 180 }, hint: '点亮海岸，快速打开地图' },
   music: { cost: { 木材: 2, 珍珠: 1, 琥珀: 1, 柚币: 150 }, species: 8, hint: '打开盒盖，听一段小曲' },
   lantern: { cost: { 木材: 2, 琥珀: 2, 铁矿石: 1, 柚币: 120 }, known: 3, hint: '天一黑就亮起暖光' },
+  sandbox: { cost: { 木材: 4, 黏土: 3, 柚币: 60 }, hint: '堆起海星沙堡，吸引访客驻足玩耍' },
+  springHorse: { cost: { 木材: 4, 铁矿石: 1, 柚币: 70 }, hint: '前后摇晃的弹簧小木马，可乘坐晃动' },
+  seesaw: { cost: { 木材: 5, 铁矿石: 2, 柚币: 90 }, hint: '和海风一起一上一下跷动游玩' },
+  swing: { cost: { 木材: 6, 铁矿石: 2, 郁金香: 2, 柚币: 110 }, hint: '迎着海风越荡越高的彩虹秋千' },
+  balloonCart: { cost: { 木材: 5, 黏土: 2, 绣球花: 2, 柚币: 120 }, hint: '五彩气球升上晴空，点亮游园气氛' },
+  slide: { cost: { 木材: 6, 石材: 3, 黏土: 3, 柚币: 140 }, hint: '爬上云朵小梯，顺着彩虹滑道滑下' },
+  trampoline: { cost: { 木材: 6, 铁矿石: 4, 黏土: 2, 柚币: 160 }, hint: '在弹性网面上越跳越高，欢笑不停' },
+  teacupRide: { cost: { 木材: 8, 黏土: 5, 铁矿石: 3, 琥珀: 1, 柚币: 240 }, known: 4, hint: '三只马卡龙咖啡杯公转自转，多人同乘' },
+  carousel: { cost: { 木材: 10, 铁矿石: 4, 珍珠: 1, 星砂: 1, 柚币: 320 }, known: 5, hint: '华盖彩灯下四匹小马上下起伏旋转' },
+  ferrisWheel: { cost: { 木材: 10, 石材: 6, 铁矿石: 6, 星砂: 2, 珍珠: 1, 柚币: 420 }, known: 6, hint: '六座观景座舱缓缓升空，俯瞰整座海岛' },
 }
 const gachaPool = ['苹果', '柑橘', '蜜桃', '松果', '小麦', '木材', '石材', '黏土']
 const pick = (list, random = Math.random) => list[Math.floor(random() * list.length)]
@@ -539,7 +549,10 @@ export function createJournal(s, commit) {
   function visitorGivenToday(id, dayKey) {
     return j.visitors.givenDay === dayKey ? j.visitors.givenToday?.[id] || 0 : 0
   }
-  const unlocked = () => Object.fromEntries(j.known.map((id) => [id, handmade[id]]))
+  const unlocked = () =>
+    Object.fromEntries(j.known.filter((id) => Object.hasOwn(handmade, id)).map((id) => [id, handmade[id]]))
+  const unlockedFacilities = () =>
+    Object.fromEntries(Object.keys(facilities).filter((id) => j.known.includes(id)).map((id) => [id, facilities[id]]))
   const spots = () => j.spots.filter((p) => !p.dug && openSoil(s, p))
   const spotAt = (x, z) => j.spots.find((p) => p.x === x && p.z === z && !p.dug && openSoil(s, p))
   return {
@@ -576,6 +589,7 @@ export function createJournal(s, commit) {
     visitorAffinity,
     visitorGivenToday,
     unlocked,
+    unlockedFacilities,
     spots,
     spotAt,
   }
