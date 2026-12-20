@@ -6,10 +6,11 @@ import {
   EDGE_MAX,
   OUTER_MARGIN,
   coastZ,
-  beachWidth,
+  outerBeachTopZ,
   riverCenter,
   riverHalfWidth,
   outerElevation,
+  boundaryHints,
   townLayout,
 } from '../game/town.js'
 import { seasonColors } from './seasons.js'
@@ -82,19 +83,22 @@ function paintOuterGround(ctx, season, layout) {
   // 3. Curving golden sandy beach extending seamlessly west & east from the southern shore.
   const sandPattern = ctx.createPattern(terrainSurface('sand', season), 'repeat')
   sandPattern.setTransform(new DOMMatrix().scale(1 / 56))
-  ctx.beginPath()
-  ctx.moveTo(X_MIN + 0.5, Z_MAX + 1)
-  for (let x = X_MIN; x <= X_MAX + 1; x += 1) {
-    const topZ = coastZ(x) - beachWidth(x)
-    ctx.lineTo(x + 0.5, topZ + 0.5)
+  const sandPath = new Path2D()
+  sandPath.moveTo(X_MIN + 0.5, Z_MAX + 2)
+  for (let x = X_MIN; x <= X_MAX + 0.5; x += 0.5) {
+    sandPath.lineTo(x + 0.5, outerBeachTopZ(x) + 0.5)
   }
-  ctx.lineTo(X_MAX + 1.5, Z_MAX + 1)
-  ctx.closePath()
+  sandPath.lineTo(X_MAX + 1.5, Z_MAX + 2)
+  sandPath.closePath()
   ctx.fillStyle = sandPattern
-  ctx.fill()
-  ctx.strokeStyle = '#97633238'
-  ctx.lineWidth = 0.14
-  ctx.stroke()
+  ctx.fill(sandPath)
+  ctx.save()
+  ctx.clip(sandPath)
+  ctx.lineJoin = 'round'
+  ctx.strokeStyle = '#97633237'
+  ctx.lineWidth = 0.069
+  ctx.stroke(sandPath)
+  ctx.restore()
 
   // 4. Outer town cobblestone avenues, plazas & terracotta waterfront promenades.
   const stonePat = ctx.createPattern(paveSurface('stone'), 'repeat')
@@ -213,7 +217,7 @@ function buildAxisStops(min, max, denseMin, denseMax) {
 
 function createOuterLand(lib, parent, season, layout, mobile) {
   const entity = parent.createChild('OuterTownLand')
-  const cw = mobile ? 1536 : 3072
+  const cw = mobile ? 2048 : 4096
   const ch = Math.round((cw * TEX_H) / TEX_W)
   const ctx = canvas2d(cw, ch)
   paintOuterGround(ctx, season, layout)
@@ -242,8 +246,9 @@ function createOuterLand(lib, parent, season, layout, mobile) {
       const y = outerElevation(wx, wz)
       pos.push(new Vector3(wx, y, wz))
       baseY.push(y)
-      const hx = (outerElevation(wx + eps, wz) - outerElevation(wx - eps, wz)) / (2 * eps)
-      const hz = (outerElevation(wx, wz + eps) - outerElevation(wx, wz - eps)) / (2 * eps)
+      const onPlayableRim = wx >= EDGE_MIN && wx <= EDGE_MAX && wz >= EDGE_MIN && wz <= EDGE_MAX
+      const hx = onPlayableRim ? 0 : (outerElevation(wx + eps, wz) - outerElevation(wx - eps, wz)) / (2 * eps)
+      const hz = onPlayableRim ? 0 : (outerElevation(wx, wz + eps) - outerElevation(wx, wz - eps)) / (2 * eps)
       slope.push([-hx, 1, -hz])
       nor.push(new Vector3(-hx, 1, -hz).normalize())
       uv.push(new Vector2((wx - X_MIN) / TEX_W, 1 - (wz - Z_MIN) / TEX_H))
@@ -296,7 +301,13 @@ function createOuterLand(lib, parent, season, layout, mobile) {
     mesh.setNormals(nor)
     mesh.uploadData(false)
   }
-  return { entity, bend, setSeason }
+  return {
+    entity,
+    bend,
+    setSeason,
+    texture: mat.baseTexture,
+    bounds: [X_MIN, Z_MIN, TEX_W, TEX_H],
+  }
 }
 
 function createNorthStream(engine) {
@@ -353,14 +364,14 @@ function createNorthStream(engine) {
 function windowPane(p, x, y, z, w, h, shutterColor = null) {
   const g = group(p, x, y, z)
   box(g, timber, 0, 0, 0, w + 0.14, h + 0.14, 0.1, 0.03)
-  box(g, ivory, 0, 0, 0.04, w + 0.08, h + 0.08, 0.08, 0.02)
-  box(g, glass, 0, 0, 0.09, w, h, 0.03).material = 'lit'
-  box(g, ivory, 0, 0, 0.12, 0.045, h, 0.035)
-  box(g, ivory, 0, 0, 0.12, w, 0.045, 0.035)
-  box(g, ivory, 0, -h * 0.5 - 0.04, 0.11, w + 0.18, 0.08, 0.16, 0.02)
+  box(g, ivory, 0, 0, 0.042, w + 0.08, h + 0.08, 0.08, 0.02)
+  box(g, glass, 0, 0, 0.095, w, h, 0.032).material = 'lit'
+  box(g, ivory, 0, 0, 0.126, 0.045, h, 0.034)
+  box(g, ivory, 0, 0, 0.114, w, 0.045, 0.03)
+  box(g, ivory, 0, -h * 0.5 - 0.048, 0.11, w + 0.18, 0.08, 0.16, 0.02)
   if (shutterColor) {
     for (const s of [-1, 1]) {
-      box(g, shutterColor, s * (w * 0.5 + 0.14), 0, 0.04, 0.16, h + 0.06, 0.06, 0.02)
+      box(g, shutterColor, s * (w * 0.5 + 0.14), 0, 0.045, 0.16, h + 0.06, 0.06, 0.02)
     }
   }
 }
@@ -371,9 +382,9 @@ function pitchedRoof(p, y, w, d, h, color) {
     const t = i / (steps - 1)
     const spanZ = d * (1 - t * 0.88) + 0.24
     const shade = tintHex(color, (t - 0.35) * 0.14)
-    box(p, shade, 0, y + t * h, 0, w + 0.36, h / steps + 0.1, spanZ, 0.04)
+    box(p, shade, 0, y + t * h, 0, w + 0.36 - i * 0.018, h / steps + 0.1, spanZ, 0.04)
   }
-  box(p, tintHex(color, -0.14), 0, y + h + 0.06, 0, w + 0.44, 0.14, 0.24, 0.04)
+  box(p, tintHex(color, -0.14), 0, y + h + 0.105, 0, w + 0.44, 0.14, 0.24, 0.04)
 }
 
 function stripedAwning(p, x, y, z, w, colA, colB) {
@@ -387,16 +398,17 @@ function stripedAwning(p, x, y, z, w, colA, colB) {
   }
 }
 
-function townHouse(p, roofColor, wallColor, shutterColor, twoStory = false) {
+export function townHouse(p, roofColor, wallColor, shutterColor, twoStory = false) {
   const w = 3.5,
     d = 2.65
   const bodyH = twoStory ? 3.25 : 2.15
   // Stone plinth + stucco walls
   box(p, darkStone, 0, 0.16, 0, w + 0.22, 0.34, d + 0.22, 0.06)
   box(p, wallColor, 0, 0.26 + bodyH / 2, 0, w, bodyH, d, 0.06)
-  // Corner timber posts
+  // Corner timber posts — proud of both X and Z wall faces to prevent Z-fighting
   for (const sx of [-1, 1])
-    for (const sz of [-1, 1]) box(p, oak, sx * (w * 0.48), 0.26 + bodyH / 2, sz * (d * 0.48), 0.14, bodyH + 0.04, 0.14)
+    for (const sz of [-1, 1])
+      box(p, oak, sx * (w * 0.5 - 0.025), 0.26 + bodyH / 2, sz * (d * 0.5 - 0.025), 0.14, bodyH + 0.04, 0.14, 0.02)
   // Door + porch step
   box(p, timber, 0, 0.92, d * 0.5 + 0.02, 0.76, 1.32, 0.09, 0.03)
   box(p, shutterColor, 0, 0.92, d * 0.5 + 0.05, 0.62, 1.2, 0.06, 0.02)
@@ -428,7 +440,7 @@ function townHouse(p, roofColor, wallColor, shutterColor, twoStory = false) {
   box(p, ivory, w * 0.32, 0.26 + bodyH + 1.48, -0.35, 0.56, 0.12, 0.56, 0.03)
 }
 
-function townShop(p, awningColor, roofColor, signColor) {
+export function townShop(p, awningColor, roofColor, signColor) {
   const w = 3.55,
     d = 2.7
   box(p, darkStone, 0, 0.16, 0, w + 0.2, 0.34, d + 0.2, 0.05)
@@ -437,7 +449,7 @@ function townShop(p, awningColor, roofColor, signColor) {
   windowPane(p, -0.68, 1.24, d * 0.5 + 0.02, 1.36, 0.92, null)
   // Shop door
   box(p, timber, 0.98, 0.98, d * 0.5 + 0.02, 0.8, 1.48, 0.1, 0.03)
-  box(p, glass, 0.98, 1.18, d * 0.5 + 0.06, 0.52, 0.62, 0.04).material = 'lit'
+  box(p, glass, 0.98, 1.18, d * 0.5 + 0.068, 0.52, 0.62, 0.04).material = 'lit'
   // Striped coastal awning
   stripedAwning(p, 0, 2.06, d * 0.5 + 0.32, 3.25, awningColor, ivory)
   // Roof + cute hanging signboard
@@ -450,7 +462,7 @@ function townShop(p, awningColor, roofColor, signColor) {
   }
 }
 
-function clockTower(p) {
+export function clockTower(p) {
   // Stepped masonry plinth
   box(p, darkStone, 0, 0.3, 0, 3.2, 0.62, 3.2, 0.08)
   box(p, stone, 0, 0.72, 0, 2.86, 0.3, 2.86, 0.06)
@@ -467,8 +479,8 @@ function clockTower(p) {
     const dial = cyl(side, '#fff2bc', 0, 0, 1.24, 0.54, 0.06, 0.54, 16)
     dial.rotation.x = turn
     dial.material = 'lit'
-    box(side, navy, 0, 0.14, 1.29, 0.06, 0.32, 0.04)
-    box(side, navy, 0.12, 0, 1.29, 0.24, 0.05, 0.04)
+    box(side, navy, 0, 0.14, 1.298, 0.06, 0.32, 0.034)
+    box(side, navy, 0.12, 0, 1.284, 0.24, 0.05, 0.034)
   }
   // Belfry arches & steep slate-blue spire
   box(p, navy, 0, 5.95, 0, 2.48, 0.36, 2.48, 0.05)
@@ -536,7 +548,7 @@ function windmillBlades(p) {
   }
 }
 
-function stoneArchBridge(p) {
+export function stoneArchBridge(p) {
   // Graceful curved masonry arch spanning the northern stream with open water clearance underneath.
   const segs = 9
   for (let i = 0; i < segs; i++) {
@@ -545,23 +557,24 @@ function stoneArchBridge(p) {
     const arch = Math.cos((t - 0.5) * Math.PI)
     const deckY = 0.22 + arch * 0.58
     const slope = -Math.sin((t - 0.5) * Math.PI) * 0.34
+    const dz = (i % 2) * 0.016
     const seg = group(p, x, deckY, 0).setRotation(0, 0, slope)
-    box(seg, stone, 0, 0, 0, 0.76, 0.26, 2.75, 0.04)
-    box(seg, '#dce0d6', 0, 0.13, 0, 0.74, 0.08, 2.38, 0.02)
-    for (const sz of [-1.26, 1.26]) {
-      box(seg, stone, 0, 0.4, sz, 0.76, 0.5, 0.22, 0.03)
-      box(seg, ivory, 0, 0.67, sz, 0.78, 0.09, 0.28, 0.02)
+    box(seg, stone, 0, 0, 0, 0.76, 0.26, 2.75 - dz, 0.04)
+    box(seg, '#dce0d6', 0, 0.132 + (i % 2) * 0.004, 0, 0.74, 0.08, 2.38 - dz, 0.02)
+    for (const sz of [-1.23, 1.23]) {
+      box(seg, stone, 0, 0.4, sz, 0.76, 0.5, 0.22 - dz, 0.03)
+      box(seg, ivory, 0, 0.67 + (i % 2) * 0.004, sz, 0.78, 0.09, 0.28 - dz, 0.02)
     }
   }
   // Stone bank abutments & decorative bridge-head pillars + warm crown lanterns
   for (const sx of [-2.6, 2.6]) {
-    box(p, darkStone, sx, 0.06, 0, 0.95, 0.76, 2.86, 0.05)
-    for (const sz of [-1.26, 1.26]) {
+    box(p, darkStone, sx, 0.06, 0, 0.95, 0.76, 2.9, 0.05)
+    for (const sz of [-1.23, 1.23]) {
       box(p, darkStone, sx * 0.95, 0.58, sz, 0.36, 0.86, 0.34, 0.04)
       box(p, ivory, sx * 0.95, 1.04, sz, 0.42, 0.1, 0.4, 0.03)
     }
   }
-  for (const sz of [-1.26, 1.26]) {
+  for (const sz of [-1.23, 1.23]) {
     box(p, darkStone, 0, 1.22, sz, 0.38, 0.74, 0.36, 0.04)
     cyl(p, navy, 0, 1.82, sz, 0.045, 0.52, 0.04, 6)
     ball(p, '#ffe494', 0, 2.12, sz, 0.14, 0.16, 0.14, 8).material = 'lit'
@@ -762,6 +775,198 @@ function createAirWallVisual(engine, parent) {
   }
 }
 
+// ── Proximity glowing boundary line along North, West, East borders ───
+
+const boundaryGlowVert = `
+  attribute vec3 POSITION;
+  attribute vec2 TEXCOORD_0;
+  uniform mat4 renderer_MVPMat;
+  varying vec2 v_uv;
+  void main(){
+    v_uv=TEXCOORD_0;
+    gl_Position=renderer_MVPMat*vec4(POSITION,1.);
+  }
+`
+const boundaryGlowFrag = `
+  uniform float u_power;
+  uniform float u_contact;
+  uniform float u_time;
+  uniform float u_center;
+  uniform float u_halfSpan;
+  uniform float u_waterEnd;
+  varying vec2 v_uv;
+  void main(){
+    float along = v_uv.x;
+    float endFade = 1.0 - smoothstep(u_halfSpan * 0.45, u_halfSpan, abs(along - u_center));
+    if (u_waterEnd > 0.5) endFade *= smoothstep(49.52, 49.05, along);
+    if (endFade <= 0.004 || u_power <= 0.01) discard;
+
+    float flow = 0.5 + 0.5 * sin(along * 2.2 - u_time * 3.4);
+    float dash = 0.78 + 0.22 * sin(along * 5.0 + u_time * 2.1);
+    float pulse = 0.90 + 0.10 * sin(u_time * 4.2);
+    float boost = 1.0 + u_contact * 0.35;
+
+    vec3 coreCol = vec3(1.0, 0.995, 0.90);
+    vec3 glowCol = vec3(0.14, 0.88, 1.0);
+    vec3 rimCol  = vec3(0.03, 0.44, 0.72);
+
+    if (v_uv.y < 1.5) {
+      float d = abs(v_uv.y);
+      float core = 1.0 - smoothstep(0.08, 0.28, d);
+      float halo = 1.0 - smoothstep(0.18, 0.84, d);
+      float outerContrast = (1.0 - smoothstep(0.42, 0.98, d)) * smoothstep(0.18, 0.42, d);
+
+      vec3 col = mix(rimCol, glowCol, smoothstep(0.76, 0.24, d));
+      col = mix(col, coreCol, clamp(core * (0.88 + 0.12 * flow), 0.0, 1.0));
+      col += vec3(0.12, 0.16, 0.10) * flow * halo * boost;
+
+      float alpha = (core * 0.98 + halo * 0.72 * dash + outerContrast * 0.34) * endFade * u_power * pulse;
+      gl_FragColor = vec4(col, clamp(alpha * boost, 0.0, 0.98));
+    } else {
+      float h = clamp(v_uv.y - 2.0, 0.0, 1.0);
+      float baseBright = pow(1.0 - h, 2.0);
+      float scan = 0.84 + 0.16 * sin(along * 3.2 - h * 5.2 - u_time * 3.8);
+      vec3 col = mix(coreCol, glowCol, smoothstep(0.0, 0.42, h));
+      float alpha = baseBright * scan * endFade * u_power * (0.56 + 0.28 * u_contact) * pulse;
+      if (alpha <= 0.005) discard;
+      gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.92));
+    }
+  }
+`
+
+function createBoundaryGlow(engine, parent) {
+  const name = 'pomelo-boundary-glow'
+  const shader = Shader.find(name) || Shader.create(name, boundaryGlowVert, boundaryGlowFrag)
+  const SEGS = 40
+  const HALF_SPAN = 9.0
+  const HALF_WIDTH = 0.44
+  const CREST_Y = 0.30
+  const VEIL_HEIGHT = 0.34
+
+  const sides = ['north', 'west', 'east'].map((side) => {
+    const mat = new BaseMaterial(engine, shader)
+    mat.isTransparent = true
+    mat.renderFace = RenderFace.Double
+    const entity = parent.createChild('BoundaryGlow-' + side)
+    const renderer = entity.addComponent(MeshRenderer)
+    renderer.setMaterial(mat)
+    renderer.castShadows = renderer.receiveShadows = false
+
+    // Strip 0: 3-vertex-wide raised ridge (outer foot -> raised crest above grass -> inner foot)
+    // Strip 1: 2-vertex-wide translucent upper light veil rising above the crest
+    const ridgeVerts = (SEGS + 1) * 3
+    const veilVerts = (SEGS + 1) * 2
+    const pos = Array.from({ length: ridgeVerts + veilVerts }, () => new Vector3())
+    const uv = Array.from({ length: ridgeVerts + veilVerts }, () => new Vector2())
+    const indices = []
+    for (let i = 0; i < SEGS; i++) {
+      const k = i * 3
+      indices.push(k, k + 3, k + 1, k + 1, k + 3, k + 4)
+      indices.push(k + 1, k + 4, k + 2, k + 2, k + 4, k + 5)
+    }
+    for (let i = 0; i < SEGS; i++) {
+      const k = ridgeVerts + i * 2
+      indices.push(k, k + 2, k + 1, k + 1, k + 2, k + 3)
+    }
+    const mesh = new ModelMesh(engine)
+    mesh.setPositions(pos)
+    mesh.setUVs(uv)
+    mesh.setIndices(new Uint16Array(indices))
+    mesh.addSubMesh(0, indices.length, MeshTopology.Triangles)
+    mesh.bounds.min.set(-2, -16, -2)
+    mesh.bounds.max.set(TOWN_SIZE + 2, 12, TOWN_SIZE + 2)
+    mesh.uploadData(false)
+    renderer.mesh = mesh
+    entity.isActive = false
+    return { side, entity, mat, mesh, pos, uv, lastStart: NaN, lastEnd: NaN, lastCurve: -1, lastRev: -1 }
+  })
+
+  const bySide = Object.fromEntries(sides.map((s) => [s.side, s]))
+
+  function updateStrip(slot, curve, start, end, shapeRev) {
+    if (
+      Math.abs(slot.lastStart - start) < 0.02 &&
+      Math.abs(slot.lastEnd - end) < 0.02 &&
+      slot.lastCurve === curve.version &&
+      slot.lastRev === shapeRev
+    ) {
+      return
+    }
+    slot.lastStart = start
+    slot.lastEnd = end
+    slot.lastCurve = curve.version
+    slot.lastRev = shapeRev
+    const { side, pos, uv, mesh } = slot
+    const ridgeVerts = (SEGS + 1) * 3
+    const horiz = side === 'north'
+    const nx = side === 'west' ? 1 : side === 'east' ? -1 : 0
+    const nz = side === 'north' ? 1 : 0
+    const fixed = side === 'east' ? EDGE_MAX : EDGE_MIN
+
+    for (let i = 0; i <= SEGS; i++) {
+      const along = start + ((end - start) * i) / SEGS
+      const bx = horiz ? along : fixed
+      const bz = horiz ? fixed : along
+      const cx = Math.max(0, Math.min(TOWN_SIZE - 1, bx))
+      const cz = Math.max(0, Math.min(TOWN_SIZE - 1, bz))
+      const baseY = Math.max(curve.surface(cx, cz), curve.height(bx, bz) + outerElevation(bx, bz))
+
+      // Raised luminous ridge: crest sits cleanly above 3D grass tips while feet hug the ground
+      const gx0 = bx - nx * HALF_WIDTH
+      const gz0 = bz - nz * HALF_WIDTH
+      const gx1 = bx + nx * HALF_WIDTH
+      const gz1 = bz + nz * HALF_WIDTH
+      const gy0 = Math.max(baseY, curve.height(gx0, gz0) + outerElevation(gx0, gz0)) + 0.06
+      const gy1 = Math.max(baseY, curve.surface(Math.max(0, Math.min(TOWN_SIZE - 1, gx1)), Math.max(0, Math.min(TOWN_SIZE - 1, gz1)))) + 0.06
+      const waterDrop = !horiz && along > EDGE_MAX - 1.1 ? Math.max(0, (EDGE_MAX - along) / 1.1) : 1
+      const crestY = baseY + 0.07 + (CREST_Y - 0.07) * waterDrop
+      const ri = i * 3
+      pos[ri].set(gx0, gy0, gz0)
+      pos[ri + 1].set(bx, crestY, bz)
+      pos[ri + 2].set(gx1, gy1, gz1)
+      uv[ri].set(along, -1)
+      uv[ri + 1].set(along, 0)
+      uv[ri + 2].set(along, 1)
+
+      // Upper translucent light veil rising from the luminous crest
+      const vi = ridgeVerts + i * 2
+      pos[vi].set(bx, crestY - 0.02, bz)
+      pos[vi + 1].set(bx, crestY + VEIL_HEIGHT * waterDrop, bz)
+      uv[vi].set(along, 2.0)
+      uv[vi + 1].set(along, 3.0)
+    }
+    mesh.setPositions(pos)
+    mesh.setUVs(uv)
+    mesh.uploadData(false)
+  }
+
+  return {
+    update(curve, area, player, airWall, time, shapeRev, active) {
+      const hints = active && player ? boundaryHints(area, player.x, player.z, airWall) : []
+      const seen = new Set()
+      for (const h of hints) {
+        const slot = bySide[h.side]
+        if (!slot) continue
+        seen.add(h.side)
+        slot.entity.isActive = true
+        const start = Math.max(EDGE_MIN, h.along - HALF_SPAN)
+        const end = Math.min(EDGE_MAX, h.along + HALF_SPAN)
+        updateStrip(slot, curve, start, end, shapeRev)
+        const sd = slot.mat.shaderData
+        sd.setFloat('u_power', h.intensity)
+        sd.setFloat('u_contact', h.contact)
+        sd.setFloat('u_time', time % 1024)
+        sd.setFloat('u_center', h.along)
+        sd.setFloat('u_halfSpan', HALF_SPAN)
+        sd.setFloat('u_waterEnd', h.side === 'north' ? 0 : 1)
+      }
+      for (const slot of sides) {
+        if (!seen.has(slot.side)) slot.entity.isActive = false
+      }
+    },
+  }
+}
+
 // ── Build-mode perimeter outline marking the 50x50 buildable zone ─────
 
 function createBuildBorder(engine, parent) {
@@ -837,6 +1042,7 @@ export function createTown(lib, world, initialSeason, mobile) {
   const outerLand = createOuterLand(lib, root, initialSeason, layout, mobile)
   const northStream = createNorthStream(lib.engine)
   const airWall = createAirWallVisual(lib.engine, root)
+  const boundaryGlow = createBoundaryGlow(lib.engine, root)
   const buildBorder = createBuildBorder(lib.engine, root)
 
   const builders = {
@@ -926,9 +1132,10 @@ export function createTown(lib, world, initialSeason, mobile) {
     return northStream.mesh
   }
 
-  function update(curve, visible, time, ui, active, shapeRev) {
+  function update(curve, visible, time, ui, active, shapeRev, area = null, player = null, showHints = true) {
     if (!active) {
       airWall.update(curve, null, time, false)
+      boundaryGlow.update(curve, null, null, null, time, shapeRev, false)
       buildBorder.update(curve, shapeRev, false)
       return
     }
@@ -954,8 +1161,15 @@ export function createTown(lib, world, initialSeason, mobile) {
       if (show) place(curve, t.entity, t.x, t.z, t.rot, t.y)
     }
     airWall.update(curve, ui.airWall, time, ui.mode !== 'build')
+    boundaryGlow.update(curve, area, player, ui.airWall, time, shapeRev, showHints && ui.mode !== 'build')
     buildBorder.update(curve, shapeRev, ui.mode === 'build')
   }
 
-  return { root, setSeason, bend, update }
+  return {
+    root,
+    setSeason,
+    bend,
+    update,
+    outerGround: { texture: outerLand.texture, bounds: outerLand.bounds },
+  }
 }

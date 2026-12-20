@@ -10,6 +10,15 @@ import { Vector2, Vector3, Vector4 } from '@galacean/engine-math'
 import { isPlant, rand, tiles } from '../game/catalog.js'
 import { STEP } from '../game/landform.js'
 import { terraceLevel } from '../game/terraces.js'
+import {
+  TOWN_SIZE,
+  outerGround,
+  outerElevation,
+  outerBeachTopZ,
+  outerRoadKind,
+  riverAt,
+  townLayout,
+} from '../game/town.js'
 import { canvas2d, tau } from './shapes.js'
 import { createCanvasTexture } from './geometry.js'
 
@@ -50,6 +59,7 @@ const vertex = `
   uniform mat4 renderer_MVPMat;
   uniform vec4 u_bend;
   uniform vec4 u_step;
+  uniform vec4 u_bounds;
   uniform vec3 u_light;
   uniform float u_wind;
   varying vec3 v_pos;
@@ -80,7 +90,7 @@ const vertex = `
     v_lift=lift;
     v_pos=p;
     v_uv=TEXCOORD_1;
-    v_root=vec2((POSITION.x+.5)/u_light.z,1.-(POSITION.z+.5)/u_light.z);
+    v_root=vec2((POSITION.x-u_bounds.x)/u_bounds.z,1.-(POSITION.z-u_bounds.y)/u_bounds.w);
     v_tint=mix(vec3(.134,.162,.395),vec3(.971,1.03,.939),u_light.x);
     v_tint*=vec3(1.+.35*u_light.y,1.-.15*u_light.y,1.-.347*u_light.y);
     v_tint*=.913+.102*seed+.203*lift+.051*wind;
@@ -113,11 +123,20 @@ const fragment = `
 `
 export function meadow(engine, parent, mobile) {
   const name = 'pomelo-meadow'
-  const mat = new BaseMaterial(engine, Shader.find(name) || Shader.create(name, vertex, fragment))
-  mat.renderFace = RenderFace.Double
-  mat.shaderData.setTexture('u_cover', tuftAtlas(engine))
+  const shader = Shader.find(name) || Shader.create(name, vertex, fragment)
+  const atlas = tuftAtlas(engine)
+  const makeMat = () => {
+    const m = new BaseMaterial(engine, shader)
+    m.renderFace = RenderFace.Double
+    m.shaderData.setTexture('u_cover', atlas)
+    return m
+  }
+  const mat = makeMat()
+  const outerMat = makeMat()
   const bend = new Vector4(),
     step = new Vector4(),
+    innerBounds = new Vector4(),
+    outerBounds = new Vector4(),
     light = new Vector3()
   const directions = [
     [-1, 0],
@@ -126,8 +145,42 @@ export function meadow(engine, parent, mobile) {
     [0, 1],
   ]
   const chunks = []
+  const outerChunks = []
   const clear = new Set()
+  const layout = townLayout()
   let revision = -1
+  let outerReady = false
+  function isClearOuter(X, Z) {
+    if (Z > outerBeachTopZ(X) - 0.02) return false
+    if (outerRoadKind(X, Z)) return false
+    if (Z < 0 && riverAt(X, Z)) return false
+    for (const b of layout.buildings) {
+      const pad = b.kind === 'lighthouse' || b.kind === 'clocktower' ? 2.1 : 2.35
+      if (Math.abs(X - b.x) < pad && Math.abs(Z - b.z) < pad) return false
+    }
+    for (const t of layout.trees) {
+      if (Math.hypot(X - t.x, Z - t.z) < 0.42) return false
+    }
+    return true
+  }
+  function pushTuft(pos, uv, mask, indices, root, angle, size, type) {
+    const c = Math.cos(angle) * size,
+      d = Math.sin(angle) * size,
+      start = pos.length
+    for (const [u, v] of [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ]) {
+      pos.push(root)
+      uv.push(new Vector2(u * c - v * d, v * c + u * d))
+      mask.push(
+        new Vector2((type % 2) * 0.5 + 0.25 + u * 0.25, Math.floor(type / 2) * 0.5 + 0.25 + v * 0.25),
+      )
+    }
+    indices.push(start, start + 1, start + 2, start, start + 2, start + 3)
+  }
   function populate(a, chunk) {
     const { x, z } = chunk
     const pos = [],
@@ -150,29 +203,19 @@ export function meadow(engine, parent, mobile) {
           // Taper the fringe along paths and banks. Avoid broad leaves floating
           // past a cliff wall or closing over a single-tile path.
           for (const [dx, dz] of directions) {
-            const side = index + dx + dz * a.w
-            if (a.ground[side] === 'grass' && a.heights[side] === a.heights[index] && !clear.has(side)) continue
+            const nx = i + dx,
+              nz = j + dz
+            if (nx >= 0 && nx < a.w && nz >= 0 && nz < a.h) {
+              const side = index + dx + dz * a.w
+              if (a.ground[side] === 'grass' && a.heights[side] === a.heights[index] && !clear.has(side)) continue
+            } else if (a.w === TOWN_SIZE && a.h === TOWN_SIZE && nz < a.h && a.heights[index] === 0 && outerGround(nx, nz) === 'grass') {
+              continue
+            }
             const edge = 0.5 - (X - i) * dx - (Z - j) * dz
             const limit = (edge + 0.069) * (dx ? 1.12 : 2.18)
             size = Math.min(size, limit)
           }
-          const c = Math.cos(angle) * size,
-            d = Math.sin(angle) * size
-          const type = Math.floor(r() * 4),
-            start = pos.length
-          for (const [u, v] of [
-            [-1, -1],
-            [1, -1],
-            [1, 1],
-            [-1, 1],
-          ]) {
-            pos.push(root)
-            uv.push(new Vector2(u * c - v * d, v * c + u * d))
-            mask.push(
-              new Vector2((type % 2) * 0.5 + 0.25 + u * 0.25, Math.floor(type / 2) * 0.5 + 0.25 + v * 0.25),
-            )
-          }
-          indices.push(start, start + 1, start + 2, start, start + 2, start + 3)
+          pushTuft(pos, uv, mask, indices, root, angle, size, Math.floor(r() * 4))
         }
       }
     const old = chunk.renderer.mesh
@@ -190,7 +233,61 @@ export function meadow(engine, parent, mobile) {
     } else chunk.renderer.mesh = null
     old?.destroy()
   }
-  return function update(a, curve, player, time, daylight, groundRevision, active, air, texture, wind = 0.25) {
+  function populateOuter(a, chunk) {
+    const { x, z } = chunk
+    const pos = [],
+      uv = [],
+      mask = [],
+      indices = []
+    const count = mobile ? 3 : 4
+    for (let j = z; j < z + 10; j++)
+      for (let i = x; i < x + 10; i++) {
+        if (i >= 0 && i < TOWN_SIZE && j >= 0 && j < TOWN_SIZE) continue
+        if (outerGround(i, j) !== 'grass') continue
+        const r = rand(91559 + ((i + 32) * 197 + (j + 32) * 1269))
+        for (let n = 0; n < count * count; n++) {
+          const X = i + ((n % count) + 0.1 + 0.8 * r()) / count - 0.5
+          const Z = j + (Math.floor(n / count) + 0.1 + 0.8 * r()) / count - 0.5
+          if (!isClearOuter(X, Z)) continue
+          const root = new Vector3(X, outerElevation(X, Z), Z)
+          const angle = tau * r()
+          let size = (mobile ? 0.394 : 0.343) + 0.139 * r()
+          // Taper cleanly along the curved outer sandy beach so tufts never spill onto sand.
+          const beachEdge = outerBeachTopZ(X) - Z
+          if (beachEdge < 0.5) size = Math.min(size, (beachEdge + 0.069) * 2.18)
+          for (const [dx, dz] of directions) {
+            const nx = i + dx,
+              nz = j + dz
+            if (nx >= 0 && nx < a.w && nz >= 0 && nz < a.h) {
+              const side = nz * a.w + nx
+              if (a.ground[side] === 'grass' && a.heights[side] === 0 && !clear.has(side)) continue
+            } else if (outerGround(nx, nz) === 'grass') {
+              continue
+            }
+            const edge = 0.5 - (X - i) * dx - (Z - j) * dz
+            const limit = (edge + 0.069) * (dx ? 1.12 : 2.18)
+            size = Math.min(size, limit)
+          }
+          if (size <= 0.04) continue
+          pushTuft(pos, uv, mask, indices, root, angle, size, Math.floor(r() * 4))
+        }
+      }
+    const old = chunk.renderer.mesh
+    if (pos.length) {
+      const mesh = new ModelMesh(engine)
+      mesh.setPositions(pos)
+      mesh.setUVs(uv)
+      mesh.setUVs(mask, 1)
+      mesh.setIndices(new Uint16Array(indices))
+      mesh.addSubMesh(0, indices.length, MeshTopology.Triangles)
+      mesh.bounds.min.set(x - 1, -12, z - 1)
+      mesh.bounds.max.set(x + 10, 6, z + 10)
+      mesh.uploadData(true)
+      chunk.renderer.mesh = mesh
+    } else chunk.renderer.mesh = null
+    old?.destroy()
+  }
+  return function update(a, curve, player, time, daylight, groundRevision, active, air, texture, wind = 0.25, outer = null) {
     if (!active) {
       parent.isActive = false
       return
@@ -204,6 +301,12 @@ export function meadow(engine, parent, mobile) {
         for (const [x, z] of tiles(o)) clear.add(z * a.w + x)
       }
     }
+    if (outer && !outerReady) {
+      outerMat.shaderData.setTexture('u_ground', outer.texture)
+      const [bx, bz, bw, bh] = outer.bounds
+      outerMat.shaderData.setVector4('u_bounds', outerBounds.set(bx, bz, bw, bh))
+      outerReady = true
+    }
     if (!chunks.length)
       for (let z = 0; z < a.h; z += 10)
         for (let x = 0; x < a.w; x += 10) {
@@ -213,6 +316,17 @@ export function meadow(engine, parent, mobile) {
           renderer.setMaterial(mat)
           chunks.push({ renderer, x, z })
         }
+    if (outer && !outerChunks.length && a.w === TOWN_SIZE && a.h === TOWN_SIZE) {
+      for (let z = -10; z < TOWN_SIZE; z += 10)
+        for (let x = -10; x <= TOWN_SIZE; x += 10) {
+          if (x >= 0 && x < TOWN_SIZE && z >= 0 && z < TOWN_SIZE) continue
+          const renderer = parent.createChild('OuterGrass').addComponent(MeshRenderer)
+          renderer.receiveShadows = true
+          renderer.castShadows = false
+          renderer.setMaterial(outerMat)
+          outerChunks.push({ renderer, x, z, stale: true, key: '' })
+        }
+    }
     for (const chunk of chunks) {
       const { x, z, renderer } = chunk
       if (groundRevision !== revision) {
@@ -235,11 +349,44 @@ export function meadow(engine, parent, mobile) {
       }
       renderer.enabled = visible && !!renderer.mesh
     }
+    for (const chunk of outerChunks) {
+      const { x, z, renderer } = chunk
+      if (groundRevision !== revision) {
+        // Track only the abutting inner border cells so outer fringe updates if the player edits an edge tile.
+        let key = ''
+        const i0 = Math.max(0, x - 1),
+          i1 = Math.min(a.w, x + 11)
+        const j0 = Math.max(0, z - 1),
+          j1 = Math.min(a.h, z + 11)
+        for (let j = j0; j < j1; j++)
+          for (let i = i0; i < i1; i++) {
+            const k = j * a.w + i
+            key += String.fromCharCode(66 + a.heights[k] + (a.ground[k] === 'grass' && !clear.has(k) ? 10 : 0))
+          }
+        if (chunk.key !== key) {
+          chunk.key = key
+          chunk.stale = true
+        }
+      }
+      const visible = outerReady && Math.abs(x + 4.5 - curve.x) < 17 && Math.abs(z + 4.5 - curve.z) < 17
+      if (visible && chunk.stale) {
+        populateOuter(a, chunk)
+        chunk.stale = false
+      }
+      renderer.enabled = visible && !!renderer.mesh
+    }
     revision = groundRevision
-    const data = mat.shaderData
-    data.setVector4('u_bend', bend.set(curve.x, curve.z, curve.side, curve.depth))
-    data.setVector4('u_step', step.set(player.x, player.z, time, air ? 0 : 1))
-    data.setVector3('u_light', light.set(daylight.day, daylight.sunset, a.w))
-    data.setFloat('u_wind', wind)
+    bend.set(curve.x, curve.z, curve.side, curve.depth)
+    step.set(player.x, player.z, time, air ? 0 : 1)
+    light.set(daylight.day, daylight.sunset, a.w)
+    innerBounds.set(-0.5, -0.5, a.w, a.h)
+    mat.shaderData.setVector4('u_bounds', innerBounds)
+    for (const m of outerReady ? [mat, outerMat] : [mat]) {
+      const data = m.shaderData
+      data.setVector4('u_bend', bend)
+      data.setVector4('u_step', step)
+      data.setVector3('u_light', light)
+      data.setFloat('u_wind', wind)
+    }
   }
 }

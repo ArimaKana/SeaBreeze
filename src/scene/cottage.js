@@ -124,8 +124,7 @@ function facade(p, level, lift, roof, color) {
     return
   }
   const top = 2.235 + lift
-  box(p, color, 0, 2.241 + lift / 2, 0, 4.063, lift + 0.079, 2.826, 0.04)
-  for (const s of [-1, 1]) box(p, oak, s * 1.986, 2.28 + lift / 2, 1.391, 0.149, lift + 0.104, 0.184, 0.025)
+  for (const s of [-1, 1]) box(p, oak, s * 1.986, 2.34 + lift / 2, 1.391, 0.149, Math.max(0.08, lift - 0.01), 0.184, 0.025)
   box(p, white, 0, 2.226, 1.437, 4.197, 0.154, 0.189, 0.03)
   if (level === 2) {
     canopy(p, 0, 2.49, 4.434, roof, false)
@@ -174,10 +173,10 @@ export function cottage(p, level, withDoor = true, style = 'classic') {
   const color = [cream, '#f9edca', '#f5f0da', '#ffc888', '#f8ddd6', '#fff0ba'][level]
   const attic = group(p, 0, lift, 0)
   box(p, '#bb8763', 0, 0.156, 0, 4.23, 0.38, 2.955, 0.104)
-  box(p, color, 0, 1.229, 0, 4.063, 2.137, 2.827, 0.077)
+  box(p, color, 0, 1.229 + lift / 2, 0, 4.063, 2.137 + lift, 2.827, 0.077)
   for (let i = 0; i < 16; i++) {
     const h = i / 16
-    box(attic, color, 0, 2.285 + h * 1.56, 0, 4.005 * (1 - h), 0.116, 2.817)
+    box(attic, color, 0, 2.285 + h * 1.56, 0, 4.005 * (1 - h), 0.116, 2.817 - (i % 2) * 0.008)
   }
   for (let j = 0; j < 2; j++)
     for (let i = -4; i <= 4; i++)

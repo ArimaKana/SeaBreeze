@@ -51,15 +51,15 @@ const fragment = `
     float coast=p.y-shoreZ;
     float outsideX=step(.001,u+v);
     if(u_ocean<.5 && edge<.02 && (shore.b<.01||coast<-.71))discard;
-    if(u_ocean>.5 && outsideX>.01 && coast<-.62)discard;
-    float sea=max(u_ocean,shore.b*smoothstep(-1.8,0.,coast));
+    if(u_ocean>.5 && outsideX>.01 && coast<-.71)discard;
+    float sea=max(u_ocean,max(shore.g,shore.b*smoothstep(-1.8,0.,coast)));
     float deep=mix(edge,smoothstep(.0,3.2,coast),sea);
 
     // Sand at a flat outside edge gets a shallow wash without a foam line.
-    // Use the same coordinates either side of the join between the two meshes.
+    // Use identical coordinates, sea blend and beach band on both sides of the join.
     float tide=.29+.127*sin(t*1.38+sin((p.x+p.y)*.92))+.059*cos((p.x+p.y)*2.37+t*.42);
-    float outerBeach=u_ocean*outsideX*(1.-smoothstep(-.32,.15,coast));
-    float beach=max(shore.g*(1.-smoothstep(-.32,0.,coast)),outerBeach);
+    float beachBand=1.-smoothstep(-.32,.08,coast);
+    float beach=max(shore.g,u_ocean*outsideX)*beachBand;
     deep=mix(deep,0.,beach);
     // Refract the pebble bed separately from the surface reflection. The
     // crossing light patterns travel at different depths and wave speeds.

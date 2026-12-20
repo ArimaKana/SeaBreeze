@@ -2,7 +2,7 @@
 import { watchEffect, ref } from 'vue'
 import { ground } from '../game/world.js'
 import { floors, isTree, isFacility, size, clamp } from '../game/catalog.js'
-import { coastZ, beachWidth, riverCenter, riverHalfWidth, townLayout } from '../game/town.js'
+import { coastZ, outerBeachTopZ, riverCenter, riverHalfWidth, townLayout } from '../game/town.js'
 import { seasonColors } from '../scene/seasons.js'
 const props = defineProps({ game: Object, large: Boolean })
 const emit = defineEmits(['goto'])
@@ -25,7 +25,7 @@ watchEffect(() => {
   // Outer town sandy shoreline continuing smoothly west and east.
   c.beginPath()
   c.moveTo(-4, 54)
-  for (let x = -4; x <= 54; x += 0.5) c.lineTo(x, coastZ(x - 0.5) - beachWidth(x - 0.5) + 0.5)
+  for (let x = -4; x <= 54; x += 0.5) c.lineTo(x, outerBeachTopZ(x - 0.5) + 0.5)
   c.lineTo(54, 54)
   c.closePath()
   c.fillStyle = floors.sand[1]

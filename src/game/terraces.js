@@ -131,7 +131,8 @@ export function terraceGeometry(a) {
       const t1 = cuts[j] !== h || (adj && adj.cuts[j ^ flip] !== adj.h) ? 1 - R : 1
       const cascade = id === 'water' && adj?.id === 'water'
       if (t0) bank(line(0), line(t0), cuts[k] * STEP, adj.cuts[k ^ flip] * STEP, cascade)
-      bank(line(t0), line(t1), h * STEP, adj ? adj.h * STEP : -0.22, cascade)
+      const outerTownEdge = a.w === 50 && a.h === 50 && !(z === a.h - 1 && k === 2)
+      bank(line(t0), line(t1), h * STEP, adj ? adj.h * STEP : outerTownEdge ? 0 : -0.22, cascade)
       if (t1 < 1) bank(line(t1), line(1), cuts[j] * STEP, adj.cuts[j ^ flip] * STEP, cascade)
     }
   }

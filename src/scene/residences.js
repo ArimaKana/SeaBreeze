@@ -52,9 +52,9 @@ function moonWindow(p, x, y, z) {
   glass(disk(p, '#77a59c', x, y, z + 0.091, 0.423))
   ring(p, timber, x, y, z + 0.141, 0.428, 0.047, 36)
   for (const a of [0, turn]) {
-    const m = group(p, x, y, z + 0.146).setRotation(0, 0, a)
-    for (const d of sides) box(m, wood, d * 0.219, 0, 0, 0.031, 0.706, 0.039)
-    box(m, wood, 0, 0, 0, 0.028, 0.441, 0.039)
+    const m = group(p, x, y, z + 0.146 + (a ? 0.009 : 0)).setRotation(0, 0, a)
+    for (const d of sides) box(m, wood, d * 0.219, 0, 0, 0.031, 0.706, 0.035)
+    box(m, wood, 0, 0, 0, 0.028, 0.441, 0.035)
   }
   box(p, slate, x, y - 0.495, z + 0.082, 1.039, 0.072, 0.251, 0.017)
 }
@@ -154,7 +154,7 @@ export function riverHouse(p, level) {
       0.022,
     )
   for (const d of sides) {
-    box(p, timber, d * (w * 0.5 - 0.063), y / 2 + 0.182, 1.41, 0.134, y - 0.18, 0.174, 0.011)
+    box(p, timber, d * (w * 0.5 - 0.045), y / 2 + 0.182, 1.41, 0.134, y - 0.18, 0.174, 0.011)
     const side = group(p, d * (w / 2 + 0.01), 1.311, 0).setRotation(0, d * turn, 0)
     for (const z of [-0.66, 0.66]) lattice(group(side, z, 0, 0), 0.848, 0.968)
     if (level === 0 || level === 4) moonWindow(p, d * 1.272, 1.318, 1.43)

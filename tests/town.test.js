@@ -6,14 +6,18 @@ import {
   TOWN_SIZE,
   EDGE_MIN,
   EDGE_MAX,
+  BOUNDARY_HINT_RANGE,
   coastZ,
+  outerBeachTopZ,
   riverCenter,
   outerElevation,
   outerGround,
   isLandBeyondBuild,
   airWallHit,
+  boundaryHints,
   townLayout,
 } from '../src/game/town.js'
+import { terraceGeometry } from '../src/game/terraces.js'
 import { defaultLook } from '../src/game/look.js'
 
 function setup() {
@@ -185,4 +189,169 @@ test('coastal town layout keeps all buildings and trees outside the playable zon
     assert(!insidePlayable, `outer item ${item.kind} at (${item.x}, ${item.z}) must stay outside buildable zone`)
     assert(item.z < coastZ(item.x) - 1.0, `outer land item ${item.kind} at (${item.x}, ${item.z}) must stay on land`)
   }
+})
+
+test('outer beach edge joins the playable sand border smoothly with no step or buried border banks', () => {
+  const s = freshWorld()
+  const a = s.island
+  // Find the northernmost sand cell on the leftmost (x=0) and rightmost (x=49) columns
+  let westMinZ = TOWN_SIZE,
+    eastMinZ = TOWN_SIZE
+  for (let z = 0; z < TOWN_SIZE; z++) {
+    if (ground(a, 0, z) === 'sand') westMinZ = Math.min(westMinZ, z)
+    if (ground(a, TOWN_SIZE - 1, z) === 'sand') eastMinZ = Math.min(eastMinZ, z)
+  }
+  const westEdgeZ = westMinZ - 0.5
+  const eastEdgeZ = eastMinZ - 0.5
+
+  assert.equal(outerBeachTopZ(EDGE_MIN), westEdgeZ, 'west outer beach joins inner beach with zero step')
+  assert.equal(outerBeachTopZ(EDGE_MAX), eastEdgeZ, 'east outer beach joins inner beach with zero step')
+  // Zero slope right at the join so there is no sharp kink
+  assert(Math.abs(outerBeachTopZ(EDGE_MIN - 0.1) - westEdgeZ) < 0.01)
+  assert(Math.abs(outerBeachTopZ(EDGE_MAX + 0.1) - eastEdgeZ) < 0.01)
+
+  // Outer ground tiles directly outside the beach match the inner sand/grass split
+  assert.equal(outerGround(-1, westMinZ), 'sand')
+  assert.equal(outerGround(-1, westMinZ - 1), 'grass')
+  assert.equal(outerGround(TOWN_SIZE, eastMinZ), 'sand')
+  assert.equal(outerGround(TOWN_SIZE, eastMinZ - 1), 'grass')
+
+  // Flush North/West/East edges of the 50x50 town must not emit buried cliff banks at y = 0..-0.22
+  a.heights.fill(0)
+  const { banks } = terraceGeometry(a)
+  for (const b of banks) {
+    const onSouthRim = b.ends.every(([, z]) => Math.abs(z - EDGE_MAX) < 1e-6)
+    assert(onSouthRim, `flat coastal town should only emit shoreline banks on south edge, got ${JSON.stringify(b.ends)}`)
+  }
+  // Raising a tile on the west edge emits a flush bank from STEP down to 0 (not -0.22)
+  a.heights[10 * TOWN_SIZE + 0] = 1
+  const raised = terraceGeometry(a).banks.filter((b) => b.ends.every(([x]) => Math.abs(x - EDGE_MIN) < 1e-6))
+  assert(raised.length > 0)
+  assert(raised.every((b) => b.bottom === 0 && b.top > 0))
+})
+
+test('proximity boundary bright-line hints activate smoothly near North, West and East edges', () => {
+  const s = freshWorld()
+  const a = s.island
+  // Center of town and southern beach stay completely silent
+  assert.deepEqual(boundaryHints(a, 25, 25), [])
+  assert.deepEqual(boundaryHints(a, 25, 49), [])
+  assert.deepEqual(boundaryHints(s.room, 0, 0), [])
+
+  // Approaching North, West and East within BOUNDARY_HINT_RANGE ramps smoothly from 0 to 1
+  const farWest = boundaryHints(a, BOUNDARY_HINT_RANGE + 1, 25)
+  assert.deepEqual(farWest, [])
+  const midWest = boundaryHints(a, 2.2, 25)
+  const nearWest = boundaryHints(a, 0.2, 25)
+  assert.equal(midWest.length, 1)
+  assert.equal(midWest[0].side, 'west')
+  assert.equal(nearWest.length, 1)
+  assert(nearWest[0].intensity > midWest[0].intensity && nearWest[0].intensity > 0.95)
+
+  const nearNorth = boundaryHints(a, 18, 0.3)
+  assert.equal(nearNorth.length, 1)
+  assert.equal(nearNorth[0].side, 'north')
+  assert(nearNorth[0].intensity > 0.9)
+
+  const nearEast = boundaryHints(a, 48.8, 22)
+  assert.equal(nearEast.length, 1)
+  assert.equal(nearEast[0].side, 'east')
+  assert(nearEast[0].intensity > 0.9)
+
+  // Corners light up both adjacent land edges simultaneously
+  const nw = boundaryHints(a, 0.8, 0.8)
+  assert.deepEqual(
+    nw.map((h) => h.side).sort(),
+    ['north', 'west'],
+  )
+  const ne = boundaryHints(a, 48.2, 0.8)
+  assert.deepEqual(
+    ne.map((h) => h.side).sort(),
+    ['east', 'north'],
+  )
+
+  // Contact airWall activates/boosts the matching edge even from further back (e.g. tapping outer land)
+  const tapped = boundaryHints(a, 8, 25, { side: 'west', x: EDGE_MIN, z: 25, power: 0.9 })
+  assert.equal(tapped.length, 1)
+  assert.equal(tapped[0].side, 'west')
+  assert.equal(tapped[0].intensity, 0.9)
+  assert.equal(tapped[0].contact, 0.9)
+})
+
+test('coastal town buildings have no exposed coplanar Z-fighting faces', async () => {
+  globalThis.window ??= { AudioContext: class {} }
+  const { group } = await import('../src/scene/shapes.js')
+  const { townHouse, townShop, clockTower, stoneArchBridge } = await import('../src/scene/town.js')
+
+  function exposedCoplanarPairs(builder) {
+    const root = group()
+    builder(root)
+    const parts = []
+    root.collect(null, parts)
+    const faces = []
+    for (let pi = 0; pi < parts.length; pi++) {
+      const g = parts[pi].geom
+      const pos = g.positions,
+        idx = g.indices
+      const col = g.colors ? g.colors.slice(0, 3).map((v) => Math.round(v * 255)).join(',') : 'none'
+      const count = idx ? idx.length : pos.length / 3
+      for (let t = 0; t < count; t += 3) {
+        const i0 = (idx ? idx[t] : t) * 3,
+          i1 = (idx ? idx[t + 1] : t + 1) * 3,
+          i2 = (idx ? idx[t + 2] : t + 2) * 3
+        const ax = pos[i0],
+          ay = pos[i0 + 1],
+          az = pos[i0 + 2]
+        const bx = pos[i1],
+          by = pos[i1 + 1],
+          bz = pos[i1 + 2]
+        const cx = pos[i2],
+          cy = pos[i2 + 1],
+          cz = pos[i2 + 2]
+        const nx = (by - ay) * (cz - az) - (bz - az) * (cy - ay)
+        const ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az)
+        const nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+        const len = Math.hypot(nx, ny, nz)
+        if (len < 1e-6) continue
+        const ux = nx / len,
+          uy = ny / len,
+          uz = nz / len
+        const axis = Math.abs(ux) > 0.999 ? 0 : Math.abs(uy) > 0.999 ? 1 : Math.abs(uz) > 0.999 ? 2 : -1
+        if (axis === -1) continue
+        const sign = Math.sign([ux, uy, uz][axis])
+        const pts = [
+          [ax, ay, az],
+          [bx, by, bz],
+          [cx, cy, cz],
+        ]
+        const uA = (axis + 1) % 3,
+          vA = (axis + 2) % 3
+        const uMin = Math.min(pts[0][uA], pts[1][uA], pts[2][uA]),
+          uMax = Math.max(pts[0][uA], pts[1][uA], pts[2][uA])
+        const vMin = Math.min(pts[0][vA], pts[1][vA], pts[2][vA]),
+          vMax = Math.max(pts[0][vA], pts[1][vA], pts[2][vA])
+        if (uMax - uMin < 0.015 || vMax - vMin < 0.015) continue
+        faces.push({ pi, col, axis, sign, plane: pts[0][axis], uMin, uMax, vMin, vMax })
+      }
+    }
+    const pairs = new Set()
+    for (let i = 0; i < faces.length; i++) {
+      const a = faces[i]
+      for (let j = i + 1; j < faces.length; j++) {
+        const b = faces[j]
+        if (a.pi === b.pi || a.axis !== b.axis || a.sign !== b.sign) continue
+        if (Math.abs(a.plane - b.plane) > 0.008) continue
+        const ou = Math.min(a.uMax, b.uMax) - Math.max(a.uMin, b.uMin)
+        const ov = Math.min(a.vMax, b.vMax) - Math.max(a.vMin, b.vMin)
+        if (ou > 0.05 && ov > 0.05) pairs.add(`${a.pi}-${b.pi}-${a.axis}-${a.sign}`)
+      }
+    }
+    return pairs.size
+  }
+
+  assert.equal(exposedCoplanarPairs((p) => townHouse(p, '#df5940', '#fff4d6', '#3b9b8b', false)), 0)
+  assert.equal(exposedCoplanarPairs((p) => townHouse(p, '#4e7eb5', '#fff8e8', '#e58e49', true)), 0)
+  assert.equal(exposedCoplanarPairs((p) => townShop(p, '#3d988c', '#457099', '#3d988c')), 0)
+  assert.equal(exposedCoplanarPairs((p) => clockTower(p)), 0)
+  assert.equal(exposedCoplanarPairs((p) => stoneArchBridge(p)), 0)
 })

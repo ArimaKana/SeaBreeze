@@ -45,6 +45,33 @@ export function beachWidth(x) {
   return 2.45 + 0.55 * Math.sin(x * 0.37 + 0.6) + 0.35 * Math.cos(x * 0.19 - 0.4)
 }
 
+function innerBeachEdgeZ(cellX) {
+  const minZ = Math.floor(TOWN_SIZE - 1 - beachWidth(cellX)) + 1
+  return minZ - 0.5
+}
+
+const WEST_BEACH_JOIN_Z = innerBeachEdgeZ(0)
+const EAST_BEACH_JOIN_Z = innerBeachEdgeZ(TOWN_SIZE - 1)
+
+// World-space Z coordinate of the grass-to-sand beach edge in the outer coastal town.
+// Joins the playable island's leftmost and rightmost sand rows at x = EDGE_MIN / EDGE_MAX
+// with zero step and zero slope discontinuity before curving along the coastal headlands.
+export function outerBeachTopZ(x) {
+  const raw = coastZ(x) - beachWidth(x)
+  if (x <= EDGE_MIN) {
+    const blend = smoothstep(0, 6.5, EDGE_MIN - x)
+    return WEST_BEACH_JOIN_Z + (raw - WEST_BEACH_JOIN_Z) * blend
+  }
+  if (x >= EDGE_MAX) {
+    const blend = smoothstep(0, 6.0, x - EDGE_MAX)
+    return EAST_BEACH_JOIN_Z + (raw - EAST_BEACH_JOIN_Z) * blend
+  }
+  // Keep a smooth flat apron inside the playable cutout so outer texture mipmaps
+  // never bleed grass across x = EDGE_MIN or x = EDGE_MAX.
+  const t = smoothstep(EDGE_MIN + 4, EDGE_MAX - 4, x)
+  return WEST_BEACH_JOIN_Z + (EAST_BEACH_JOIN_Z - WEST_BEACH_JOIN_Z) * t
+}
+
 export function isOceanCoord(x, z) {
   return z > coastZ(x)
 }
@@ -91,8 +118,7 @@ export function outerRoadKind(x, z) {
 export function outerGround(x, z) {
   if (isOceanCell(x, z)) return 'water'
   if (z < 0 && riverAt(x, z)) return 'water'
-  const shore = coastZ(x)
-  if (z + 0.5 > shore - beachWidth(x)) return 'sand'
+  if (z > outerBeachTopZ(x)) return 'sand'
   const road = outerRoadKind(x, z)
   if (road) return road
   return 'grass'
@@ -172,6 +198,34 @@ export function airWallHit(area, x, z, dx, dz) {
     return { side: 'east', x: EDGE_MAX, z: clamp(z, 0, TOWN_SIZE - 1), nx: -1, nz: 0 }
   }
   return null
+}
+
+export const BOUNDARY_HINT_RANGE = 4.5
+
+// Return active proximity bright-line hints for the North, West and East land
+// boundaries when the player approaches the playable town border (or bumps it).
+// South is open sea and does not display a land boundary line.
+export function boundaryHints(area, x, z, airWall = null) {
+  if (!isOutdoorArea(area)) return []
+  const hints = []
+  const add = (side, dist, playerAlong, wallAlong) => {
+    const prox = smoothstep(BOUNDARY_HINT_RANGE, 0.85, dist)
+    const contact = airWall?.side === side ? clamp(airWall.power || 0, 0, 1) : 0
+    const intensity = Math.max(prox, contact)
+    if (intensity <= 0.01) return
+    const along = prox > 0.01 ? playerAlong : wallAlong
+    hints.push({
+      side,
+      along: clamp(along, EDGE_MIN, EDGE_MAX),
+      dist: Math.max(0, dist),
+      intensity,
+      contact,
+    })
+  }
+  add('north', z - EDGE_MIN, x, airWall?.x ?? x)
+  add('west', x - EDGE_MIN, z, airWall?.z ?? z)
+  add('east', EDGE_MAX - x, z, airWall?.z ?? z)
+  return hints
 }
 
 // Deterministic catalog of coastal town buildings, landmarks, boats, piers,

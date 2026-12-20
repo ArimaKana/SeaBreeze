@@ -753,6 +753,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       ui.air,
       plane.mat.baseTexture,
       weatherBlend.wind,
+      town.outerGround,
     )
     if (!s.inside) {
       if (shapeRevision !== ui.shapeRevision) {
@@ -801,7 +802,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
         follow.z - z < maxZ + pad + (pad ? 6 : 0)
       )
     }
-    town.update(curve, visible, time, ui, !s.inside, ui.shapeRevision)
+    town.update(curve, visible, time, ui, !s.inside, ui.shapeRevision, a, p, !shot && !ui.camera)
     home.isActive = !s.inside
     const crossing = ui.crossing
     const opening = !crossing
