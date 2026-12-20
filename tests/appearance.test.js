@@ -50,9 +50,11 @@ test('all 15 hairstyles and 9 eye styles are defined and build finite 3D hair ge
   for (const id of ['doubleBun', 'hime', 'wolf', 'halfUp', 'wavy', 'parted']) {
     assert(Object.hasOwn(hairGroup.choices, id), `missing hairstyle ${id}`)
   }
-  for (const id of ['starry', 'lash', 'wink']) {
+  for (const id of ['starry', 'lash', 'phoenix', 'bead']) {
     assert(Object.hasOwn(eyeGroup.choices, id), `missing eye style ${id}`)
   }
+  assert(!Object.hasOwn(eyeGroup.choices, 'wink'), 'expression wink should not be an eye style')
+  assert(!Object.hasOwn(eyeGroup.choices, 'smile'), 'expression smile should not be an eye style')
 
   const prevWindow = globalThis.window
   if (!globalThis.window) globalThis.window = {}

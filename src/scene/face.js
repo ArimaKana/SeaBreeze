@@ -183,7 +183,8 @@ export const EYES = {
   smile: { a: 0.098, b: 0.048, closed: true },
   starry: { a: 0.119, b: 0.109, tilt: 0.02, starry: true },
   lash: { a: 0.116, b: 0.095, tilt: 0.055, lash: true },
-  wink: { a: 0.115, b: 0.103, tilt: 0.02, wink: true },
+  phoenix: { a: 0.128, b: 0.068, tilt: 0.155, phoenix: true },
+  bead: { a: 0.068, b: 0.082, tilt: 0.01, bead: true },
 }
 const EYE_X = 0.236,
   EYE_Y = -0.134
@@ -222,38 +223,70 @@ function drawEye(ctx, side, eye, look, blink) {
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
   const ink = '#623326'
-  if (!blink && eye.wink && side === 1) {
-    ctx.strokeStyle = ink
-    ctx.lineWidth = 0.023
-    ctx.beginPath()
-    ctx.moveTo(-a * 0.78, 0.004)
-    ctx.quadraticCurveTo(a * 0.08, 0.036, a * 0.84, 0.044)
-    ctx.moveTo(-a * 0.78, 0.004)
-    ctx.quadraticCurveTo(a * 0.06, -0.034, a * 0.74, -0.048)
-    ctx.stroke()
-    ctx.restore()
-    return
-  }
   if (blink || eye.closed) {
+    const w = eye.bead ? 0.092 : a
     ctx.strokeStyle = ink
     ctx.lineWidth = 0.022
     ctx.beginPath()
-    ctx.moveTo(-a * 0.85, -0.005)
-    ctx.quadraticCurveTo(0, blink ? -0.038 : 0.054, 0.87 * a, -0.005)
+    ctx.moveTo(-w * 0.85, -0.005)
+    ctx.quadraticCurveTo(0, blink ? -0.038 : 0.054, 0.87 * w, -0.005)
     ctx.stroke()
     ctx.restore()
     return
   }
   ctx.scale(a, b)
-  const top = eye.lid ?? 1
-  const lid = () => {
-    ctx.moveTo(-1, 0.06)
-    ctx.bezierCurveTo(-0.9, 0.73 * top, -0.42, top, 0.054, top)
-    ctx.bezierCurveTo(0.69, top, 1.023, 0.55 * top, 1, -0.09)
+  if (eye.bead) {
+    // Classic glossy clay-doll bead eye tinted by eyeColor with luminous lower sheen.
+    ctx.beginPath()
+    ctx.ellipse(0, 0, 1.06, 1.06, 0, 0, TAU)
+    ctx.fillStyle = ink
+    ctx.fill()
+    ctx.beginPath()
+    ctx.ellipse(0, 0, 0.96, 0.97, 0, 0, TAU)
+    const beadGrad = ctx.createLinearGradient(0, 0.96, 0, -0.96)
+    beadGrad.addColorStop(0, hex(tone(look.eyeColor, -0.26, 0.04)))
+    beadGrad.addColorStop(0.56, hex(tone(look.eyeColor, -0.08, 0.05)))
+    beadGrad.addColorStop(1, hex(tone(look.eyeColor, 0.22, 0.09, 0.035)))
+    ctx.fillStyle = beadGrad
+    ctx.fill()
+    ctx.save()
+    ctx.clip()
+    ctx.beginPath()
+    ctx.ellipse(0, -0.78, 0.68, 0.36, 0, 0, TAU)
+    ctx.fillStyle = hex(tone(look.eyeColor, 0.35, 0.07, 0.045))
+    ctx.fill()
+    ctx.beginPath()
+    ctx.ellipse(0, 0.1, 0.52, 0.56, 0, 0, TAU)
+    ctx.fillStyle = hex(tone(look.eyeColor, -0.22))
+    ctx.fill()
+    ctx.beginPath()
+    ctx.ellipse(side * 0.34, 0.36, 0.26, 0.27, 0, 0, TAU)
+    ctx.fillStyle = '#fffef7'
+    ctx.fill()
+    ctx.beginPath()
+    ctx.ellipse(-side * 0.32, -0.34, 0.11, 0.11, 0, 0, TAU)
+    ctx.fillStyle = '#fffef7'
+    ctx.fill()
+    ctx.restore()
+    ctx.restore()
+    return
   }
+  const top = eye.lid ?? 1
+  const lid = eye.phoenix
+    ? () => {
+        ctx.moveTo(-1.04, -0.14)
+        ctx.bezierCurveTo(-0.74, 0.7, -0.08, 0.98, 0.48, 0.84)
+        ctx.bezierCurveTo(0.84, 0.76, 1.04, 0.44, 1.08, 0.08)
+      }
+    : () => {
+        ctx.moveTo(-1, 0.06)
+        ctx.bezierCurveTo(-0.9, 0.73 * top, -0.42, top, 0.054, top)
+        ctx.bezierCurveTo(0.69, top, 1.023, 0.55 * top, 1, -0.09)
+      }
   ctx.beginPath()
   lid()
-  ctx.bezierCurveTo(0.969, -1.25, -0.986, -1.234, -1, 0.06)
+  if (eye.phoenix) ctx.bezierCurveTo(0.74, -0.88, -0.48, -0.96, -1.04, -0.14)
+  else ctx.bezierCurveTo(0.969, -1.25, -0.986, -1.234, -1, 0.06)
   ctx.fillStyle = '#fff9ec'
   ctx.fill()
   ctx.save()
@@ -261,21 +294,42 @@ function drawEye(ctx, side, eye, look, blink) {
 
   // One painted iris, a pale lower crescent and luminous catchlights.
   const iris = ctx.createLinearGradient(0, 0.89, 0, -0.89)
-  iris.addColorStop(0, hex(tone(look.eyeColor, eye.starry ? -0.22 : -0.177, eye.starry ? 0.04 : 0.016)))
+  iris.addColorStop(
+    0,
+    hex(tone(look.eyeColor, eye.starry || eye.phoenix ? -0.22 : -0.177, eye.starry ? 0.04 : 0.016)),
+  )
   iris.addColorStop(0.55, hex(tone(look.eyeColor, -0.013)))
   iris.addColorStop(1, hex(tone(look.eyeColor, eye.starry ? 0.26 : 0.206, 0.073, 0.036)))
+  const irisRx = eye.phoenix ? 0.65 : 0.9
+  const irisRy = eye.phoenix ? 0.96 : 1.011
   ctx.beginPath()
-  ctx.ellipse(-0.026, 0.117, 0.9, 1.011, 0, 0, TAU)
+  ctx.ellipse(-0.026, 0.117, irisRx, irisRy, 0, 0, TAU)
   ctx.fillStyle = iris
   ctx.fill()
   ctx.clip()
   ctx.beginPath()
-  ctx.ellipse(-0.035, -0.868, eye.starry ? 0.7 : 0.634, eye.starry ? 0.45 : 0.396, 0, 0, TAU)
+  ctx.ellipse(
+    -0.035,
+    eye.phoenix ? -0.82 : -0.868,
+    eye.phoenix ? 0.46 : eye.starry ? 0.7 : 0.634,
+    eye.phoenix ? 0.34 : eye.starry ? 0.45 : 0.396,
+    0,
+    0,
+    TAU,
+  )
   ctx.fillStyle = hex(tone(look.eyeColor, eye.starry ? 0.37 : 0.318, 0.06, 0.047))
   ctx.fill()
   ctx.beginPath()
-  ctx.ellipse(-0.03, 0.156, look.eyes === 'cat' ? 0.282 : eye.starry ? 0.51 : 0.49, 0.586, 0, 0, TAU)
-  ctx.fillStyle = hex(tone(look.eyeColor, eye.starry ? -0.2 : -0.158))
+  ctx.ellipse(
+    -0.03,
+    0.156,
+    look.eyes === 'cat' ? 0.282 : eye.phoenix ? 0.35 : eye.starry ? 0.51 : 0.49,
+    eye.phoenix ? 0.56 : 0.586,
+    0,
+    0,
+    TAU,
+  )
+  ctx.fillStyle = hex(tone(look.eyeColor, eye.starry || eye.phoenix ? -0.2 : -0.158))
   ctx.fill()
   if (eye.starry) {
     ctx.fillStyle = '#fffef7'
@@ -287,10 +341,18 @@ function drawEye(ctx, side, eye, look, blink) {
     drawStar4(ctx, side * 0.4, -0.35, 0.17, 0.055)
   } else {
     ctx.beginPath()
-    ctx.ellipse(side * 0.383, 0.354, 0.186, 0.205, 0, 0, TAU)
+    ctx.ellipse(
+      side * (eye.phoenix ? 0.25 : 0.383),
+      0.354,
+      eye.phoenix ? 0.145 : 0.186,
+      eye.phoenix ? 0.2 : 0.205,
+      0,
+      0,
+      TAU,
+    )
     ctx.fillStyle = '#fffef7'
     ctx.fill()
-    if (eye.lash || eye.wink) {
+    if (eye.lash) {
       ctx.beginPath()
       ctx.ellipse(-side * 0.3, -0.33, 0.092, 0.102, 0, 0, TAU)
       ctx.fillStyle = '#fffef7'
@@ -299,12 +361,34 @@ function drawEye(ctx, side, eye, look, blink) {
   }
   ctx.restore()
   ctx.beginPath()
-  lid()
-  ctx.bezierCurveTo(1, 0.729 * top, 0.627, top + 0.187, 0.028, top + 0.187)
-  ctx.bezierCurveTo(-0.616, top + 0.187, -0.964, 0.652 * top, -1, 0.06)
+  if (eye.phoenix) {
+    ctx.moveTo(-1.14, -0.24)
+    ctx.bezierCurveTo(-0.78, 0.72, -0.08, 1.0, 0.48, 0.84)
+    ctx.bezierCurveTo(0.84, 0.76, 1.06, 0.46, 1.1, 0.08)
+    ctx.quadraticCurveTo(1.26, 0.28, 1.38, 0.58)
+    ctx.bezierCurveTo(1.16, 0.78, 0.84, 1.04, 0.44, 1.14)
+    ctx.bezierCurveTo(-0.18, 1.24, -0.82, 0.88, -1.14, -0.24)
+  } else {
+    lid()
+    ctx.bezierCurveTo(1, 0.729 * top, 0.627, top + 0.187, 0.028, top + 0.187)
+    ctx.bezierCurveTo(-0.616, top + 0.187, -0.964, 0.652 * top, -1, 0.06)
+  }
   ctx.fillStyle = ink
   ctx.fill()
-  if (eye.lash) {
+  if (eye.phoenix) {
+    ctx.strokeStyle = rgba(ink, 0.76)
+    ctx.lineWidth = 0.11
+    ctx.beginPath()
+    ctx.moveTo(0.18, -0.82)
+    ctx.quadraticCurveTo(0.78, -0.62, 1.12, 0.12)
+    ctx.stroke()
+    ctx.strokeStyle = rgba(ink, 0.48)
+    ctx.lineWidth = 0.095
+    ctx.beginPath()
+    ctx.moveTo(-0.72, 0.98)
+    ctx.bezierCurveTo(-0.16, 1.46, 0.46, 1.44, 0.94, 1.12)
+    ctx.stroke()
+  } else if (eye.lash) {
     ctx.fillStyle = ink
     drawLashFlick(ctx, 0.88, 0.24, 1.18, 0.36, 1.38, 0.64, 0.095)
     drawLashFlick(ctx, 0.76, 0.58, 1.04, 0.76, 1.24, 1.06, 0.09)
