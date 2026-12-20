@@ -182,7 +182,7 @@ function press() {
               <button
                 class="view-switch cream weather-btn"
                 :data-weather="ui.weather"
-                title="查看天气预报与切换天气"
+                title="查看小岛天气与预报"
                 aria-label="天气"
                 @click="game.panel('weather')"
               >

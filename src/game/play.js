@@ -1,11 +1,13 @@
 import { islandTime, islandHour, formatHour, formatDate } from './clock.js'
-import { WEATHERS, isWeatherId, weatherAt, weatherLabel, forecast as weatherForecastList } from './weather.js'
+import { weatherAt, weatherLabel, forecast as weatherForecastList } from './weather.js'
 import {
   createCameraState,
+  setCameraLensState,
   applyCameraPreset,
   orbitCameraState,
   zoomCameraState,
   panCameraState,
+  computePhotoCameraPose,
   loadAlbum,
 } from './camera.js'
 import { landTools, initRelief, elevation, levelAt, canStep, brushLevel, reliefEdits } from './landform.js'
@@ -34,6 +36,8 @@ import {
   isFavoriteGift,
   pickVisitorGift,
   visitorDialogue,
+  releaseSelfieVisitors,
+  celebrateSelfieSnap,
 } from './visitors.js'
 import {
   TEAS,
@@ -247,6 +251,7 @@ export function createGame(s, storage) {
   initRelief(s)
   if (!Number.isFinite(s.dayStart)) s.dayStart = Date.now()
   if (!Number.isFinite(s.fastForward)) s.fastForward = 0
+  delete s.weather
   const initWeather = weatherAt(s)
   const ui = reactive({
     shapeRevision: 1,
@@ -291,7 +296,6 @@ export function createGame(s, storage) {
     weather: initWeather.id,
     weatherName: initWeather.name,
     weatherTip: initWeather.tip,
-    weatherManual: initWeather.manual,
     lifted: null,
     inside: s.inside,
     upstairs: !!s.upstairs,
@@ -302,6 +306,8 @@ export function createGame(s, storage) {
     camYaw: s.player.angle || 0,
     camPitch: 0,
     camera: null,
+    viewportAspect: 16 / 9,
+    selfieFriends: [],
     shutterTick: 0,
     albumCount: loadAlbum().length,
     tick: 0,
@@ -566,7 +572,37 @@ export function createGame(s, storage) {
     )
     return true
   }
-  function openCamera() {
+  let selfieSig = ''
+  function syncSelfieFriends() {
+    const next =
+      ui.camera?.lens === 'front' && !s.inside
+        ? visitors
+            .filter((v) => v.state === 'photo')
+            .map((v) => ({ id: v.id, name: v.name, ready: !!v.photoReady }))
+        : []
+    const sig = next.map((x) => `${x.id}:${x.ready ? 1 : 0}`).join(',')
+    if (sig !== selfieSig) {
+      selfieSig = sig
+      ui.selfieFriends = next
+    }
+  }
+  function currentSelfieContext() {
+    if (!ui.camera || ui.camera.lens !== 'front' || s.inside || ui.mode !== 'walk' || ui.party || ui.crossing) {
+      return null
+    }
+    const actObj = ui.activity ? activityItem() : null
+    const actPose = actObj ? activityPose(ui.activity, actObj) : null
+    const groundY = elevation(s.island, s.player.x, s.player.z)
+    const actLift = actPose && actObj ? Math.max(0, elevation(s.island, actObj.x, actObj.z) + actPose.y - groundY) : 0
+    const surfaceY = (x, z) => elevation(s.island, x, z)
+    const pose = computePhotoCameraPose(
+      ui.camera,
+      { x: s.player.x, z: s.player.z, groundY, actLift },
+      { inside: false, surfaceY, aspect: ui.viewportAspect || 16 / 9 },
+    )
+    return { pose }
+  }
+  function openCamera(lens = 'rear') {
     if (ui.crossing || ui.party || ui.mode !== 'walk') {
       if (ui.party) note('茶话会结束后再慢慢拍照吧')
       return false
@@ -575,18 +611,43 @@ export function createGame(s, storage) {
     panel()
     ui.seed = ''
     ui.fishing = null
-    ui.camera = createCameraState(s.player, s.inside)
+    const yaw = lens === 'rear' && ui.chase && !s.inside ? ui.camYaw : undefined
+    ui.camera = createCameraState(s.player, s.inside, { lens, yaw })
+    syncSelfieFriends()
     sound(1)
     return true
   }
   function closeCamera() {
     if (!ui.camera) return false
     ui.camera = null
+    releaseSelfieVisitors(visitors)
+    syncSelfieFriends()
     keys.clear()
     if (ui.chase) resetCamera()
     ui.tick++
     sound()
     return true
+  }
+  function setCameraLens(lens) {
+    if (!ui.camera || !setCameraLensState(ui.camera, lens, s.inside)) return false
+    if (lens === 'front' && !ui.activity) s.player.angle = ui.camera.yaw
+    if (lens !== 'front') releaseSelfieVisitors(visitors)
+    syncSelfieFriends()
+    sound(1)
+    note(lens === 'front' ? '已切换为前置自拍 · 镜头里的访客会凑过来合影' : '已切换为后置镜头')
+    return true
+  }
+  function toggleCameraLens() {
+    if (!ui.camera) return false
+    return setCameraLens(ui.camera.lens === 'rear' ? 'front' : 'rear')
+  }
+  function onPhotoCaptured() {
+    if (ui.camera?.lens === 'front' && !s.inside) {
+      const companions = celebrateSelfieSnap(visitors)
+      syncSelfieFriends()
+      return companions
+    }
+    return []
   }
   function orbitCamera(dx, dy) {
     if (!ui.camera) return false
@@ -610,7 +671,7 @@ export function createGame(s, storage) {
   }
   function resetCameraShot() {
     if (!ui.camera) return false
-    const fresh = createCameraState(s.player, s.inside)
+    const fresh = createCameraState(s.player, s.inside, { lens: ui.camera.lens })
     Object.assign(ui.camera, {
       yaw: fresh.yaw,
       pitch: fresh.pitch,
@@ -641,7 +702,11 @@ export function createGame(s, storage) {
     if (name && ui.party) return
     if (name && ui.visitorChat) ui.visitorChat = null
     if (name && ui.fishing) ui.fishing = null
-    if (name && ui.camera && name !== 'album' && name !== 'weather') ui.camera = null
+    if (name && ui.camera && name !== 'album' && name !== 'weather') {
+      ui.camera = null
+      releaseSelfieVisitors(visitors)
+      syncSelfieFriends()
+    }
     if (name && ui.activity && name !== 'album' && name !== 'weather') leaveActivity(true, null, true)
     resetMove()
     ui.panel = name
@@ -3530,21 +3595,11 @@ export function createGame(s, storage) {
     ui.weather = w.id
     ui.weatherName = w.name
     ui.weatherTip = w.tip
-    ui.weatherManual = w.manual
     if (w.id === 'rain') {
       const watered = rainWater(now)
       if (announceRain && prev !== 'rain' && !s.inside && !ui.panel && !ui.party)
         note(watered ? `下起小雨啦，自动浇灌了 ${watered} 株作物` : '海岛下起小雨啦，户外作物会自动浇水', 3)
     }
-    return w
-  }
-  function setWeather(mode = 'auto') {
-    if (mode === 'auto' || !isWeatherId(mode)) delete s.weather
-    else s.weather = mode
-    const w = syncWeather(Date.now(), false)
-    sound(1)
-    note(w.manual ? `天气切换为${w.name}` : `已恢复自动天气 · 当前${w.name}`)
-    save(true)
     return w
   }
   function weatherForecast(now = Date.now()) {
@@ -3608,9 +3663,11 @@ export function createGame(s, storage) {
         player: s.player,
         playerActivity: ui.activity,
         chattingId: ui.visitorChat?.id || null,
+        selfie: currentSelfieContext(),
         rides,
         elapsed,
       })
+      syncSelfieFriends()
       if (removed) {
         if (ui.visitorChat && !visitors.some((v) => v.id === ui.visitorChat.id && v.state !== 'leaving')) {
           ui.visitorChat = null
@@ -3921,6 +3978,7 @@ export function createGame(s, storage) {
     if (ui.camera) {
       if (k === 'KeyP') closeCamera()
       else if (k === 'Space' || k === 'Enter' || k === 'NumpadEnter') ui.shutterTick++
+      else if (k === 'KeyF') toggleCameraLens()
       else if (k === 'KeyG') ui.camera.grid = !ui.camera.grid
       else if (k === 'KeyH') ui.camera.hideUi = !ui.camera.hideUi
       else if (k === 'KeyR') resetCameraShot()
@@ -4047,6 +4105,9 @@ export function createGame(s, storage) {
     look,
     openCamera,
     closeCamera,
+    setCameraLens,
+    toggleCameraLens,
+    onPhotoCaptured,
     orbitCamera,
     zoomCamera,
     panCamera,
@@ -4056,7 +4117,6 @@ export function createGame(s, storage) {
     wearOutfit,
     tick,
     advanceTime,
-    setWeather,
     weatherForecast,
     rainWater,
     keydown,

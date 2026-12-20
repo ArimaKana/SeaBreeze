@@ -19,7 +19,6 @@ import {
   clamp,
 } from './catalog.js'
 import { isCrop, stageOf } from './farm.js'
-import { isWeatherId } from './weather.js'
 
 export const SAVE = 'pomelo-isle-v1'
 const SIZE = 50
@@ -536,7 +535,7 @@ export function parseWorld(raw) {
     s.upstairs = !!(s.inside && s.loft && s.upstairs)
     s.zoom = clamp(s.zoom || 1, 0.7, 1.55)
     s.chase = !!s.chase
-    if (!isWeatherId(s.weather)) delete s.weather
+    delete s.weather
     if (Array.isArray(s.savedOutfits))
       s.savedOutfits = s.savedOutfits.filter((o) => o && typeof o === 'object' && typeof o.top === 'string').slice(0, 4)
     else delete s.savedOutfits

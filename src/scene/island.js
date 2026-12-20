@@ -11,7 +11,7 @@ import { meadow } from './grass.js'
 import { nightSky } from './sky.js'
 import { weatherEffects } from './weather.js'
 import { WEATHERS } from '../game/weather.js'
-import { composePhoto } from '../game/camera.js'
+import { composePhoto, computePhotoCameraPose } from '../game/camera.js'
 import { gardenModel, waterLilies } from './garden.js'
 import { flowingWater } from './water.js'
 import { createTown } from './town.js'
@@ -142,7 +142,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
   const initialWeather = WEATHERS[ui.weather] || WEATHERS.sunny
   const weatherBlend = {
     rain: initialWeather.rain,
-    snow: initialWeather.snow,
+    snow: ui.season === '冬' ? initialWeather.snow : 0,
     wind: initialWeather.wind,
     cloud: initialWeather.cloud,
     petals: initialWeather.petals,
@@ -420,12 +420,13 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     CHASE_PITCH = (15 * Math.PI) / 180
   let wasChase = false,
     wasPhoto = false,
-    photoCam = { yaw: 0, pitch: 0.28, distance: 5.8, fov: 38, height: 1.15, offsetX: 0, offsetZ: 0 },
+    photoCam = { lens: 'rear', yaw: 0, pitch: 0.06, distance: 0, fov: 42, height: 1.42, offsetX: 0, offsetZ: 0 },
     chaseYaw = s.player.angle || 0,
     chaseClear = 1,
     avoidYaw = 0,
     avoidSide = 1
   const chaseInfo = { active: false, x: 0, z: 0, fx: 0, fz: 1, tan: 1, range: 34 }
+  const photoFocus = { active: false, front: false, tx: 0, tz: 0 }
   const camPos = new Vector3(),
     chaseTarget = new Vector3()
   let lastDaylight = { day: 1, sunset: 0 }
@@ -483,6 +484,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       width = w
       height = h
       aspect = w / h
+      ui.viewportAspect = aspect
       const dpr = Math.min(1.75, window.devicePixelRatio || 1, (mobile ? 1450 : 2100) / w)
       engine.canvas.width = Math.round(width * dpr)
       engine.canvas.height = Math.round(height * dpr)
@@ -540,9 +542,11 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     chaseInfo.active = chase || photo
     if (photo) {
       const targetCam = ui.camera
-      const rate = !wasPhoto || instant || !dt ? 1 : 1 - Math.exp(-10 * dt)
-      if (!wasPhoto || instant) {
+      const lensChanged = photoCam.lens !== targetCam.lens
+      const rate = !wasPhoto || lensChanged || instant || !dt ? 1 : 1 - Math.exp(-10 * dt)
+      if (!wasPhoto || lensChanged || instant) {
         Object.assign(photoCam, {
+          lens: targetCam.lens,
           yaw: targetCam.yaw,
           pitch: targetCam.pitch,
           distance: targetCam.distance,
@@ -557,39 +561,39 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
           photoCam[f] += (targetCam[f] - photoCam[f]) * rate
         }
       }
-      const tx = follow.x + photoCam.offsetX
-      const tz = follow.z + photoCam.offsetZ
-      const groundY = s.inside ? 0 : terraceLevel(a, tx, tz) * STEP
-      const ty = groundY + photoCam.height + (activeAct?.pose ? Math.max(0, activeAct.worldY - groundY) * 0.72 : 0)
-      const reach = Math.cos(photoCam.pitch) * photoCam.distance
-      const cx = tx + Math.sin(photoCam.yaw) * reach
-      const cz = tz + Math.cos(photoCam.yaw) * reach
       const surfaceY = (x, z) => (inside(a, round(x), round(z)) ? terraceLevel(a, x, z) * STEP : outerElevation(x, z))
-      const floorAtCam = s.inside ? 0.35 : surfaceY(cx, cz) + 0.35
-      const cy = Math.max(ty + Math.sin(photoCam.pitch) * photoCam.distance, floorAtCam)
-      if (targetCam.lookAtCam) {
-        s.player.angle = Math.atan2(cx - s.player.x, cz - s.player.z)
+      const baseGround = s.inside ? 0 : surfaceY(follow.x, follow.z)
+      const actLift = activeAct?.pose ? Math.max(0, activeAct.worldY - baseGround) : 0
+      const pose = computePhotoCameraPose(
+        photoCam,
+        { x: follow.x, z: follow.z, groundY: baseGround, actLift },
+        { inside: s.inside, surfaceY, aspect },
+      )
+      if (photoCam.lens === 'front' && targetCam.lookAtCam && !activeAct?.pose) {
+        s.player.angle = Math.atan2(pose.cx - s.player.x, pose.cz - s.player.z)
       }
-      span = 2 * photoCam.distance * Math.tan((photoCam.fov * Math.PI) / 360)
+      span = pose.span
       camera.isOrthographic = false
       camera.orthographicSize = span / 2
       camera.fieldOfView = photoCam.fov
-      camera.entity.transform.setPosition(cx, cy, cz)
-      camera.entity.transform.lookAt(chaseTarget.set(tx, ty, tz))
+      camera.entity.transform.setPosition(pose.cx, pose.cy, pose.cz)
+      camera.entity.transform.lookAt(chaseTarget.set(pose.tx, pose.ty, pose.tz))
       scene.shadowDistance = 36
       scene.fogStart = Math.max(18, photoCam.distance + 12)
       scene.fogEnd = Math.max(46, photoCam.distance + 34)
-      curve.follow(tx, tz, Math.max(span, 8), true)
-      const fwdX = tx - cx,
-        fwdZ = tz - cz,
-        fLen = Math.hypot(fwdX, fwdZ) || 1
-      chaseInfo.x = cx
-      chaseInfo.z = cz
-      chaseInfo.fx = fwdX / fLen
-      chaseInfo.fz = fwdZ / fLen
+      curve.follow(photoCam.lens === 'rear' ? pose.cx : pose.tx, photoCam.lens === 'rear' ? pose.cz : pose.tz, Math.max(span, 8), true)
+      chaseInfo.x = pose.cx
+      chaseInfo.z = pose.cz
+      chaseInfo.fx = pose.flatFx
+      chaseInfo.fz = pose.flatFz
       chaseInfo.tan = Math.tan((photoCam.fov * Math.PI) / 360) * aspect
       chaseInfo.range = Math.max(48, photoCam.distance + 36)
+      photoFocus.active = true
+      photoFocus.front = photoCam.lens === 'front'
+      photoFocus.tx = follow.x
+      photoFocus.tz = follow.z
     } else if (chase) {
+      photoFocus.active = false
       if (!wasChase || instant) {
         ui.camYaw = s.player.angle || 0
         ui.camPitch = 0
@@ -686,6 +690,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       chaseInfo.tan = Math.tan((fov * Math.PI) / 360) * aspect
       chaseInfo.range = 46
     } else {
+      photoFocus.active = false
       const degrees = preview ? 24 : build ? (ui.tab === '地形' ? 68 : 61) : s.inside ? 45 : 37
       const pitch = ((shot?.pitch ?? degrees) * Math.PI) / 180
       const nearHome =
@@ -725,8 +730,10 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     const targetWeather = WEATHERS[ui.weather] || WEATHERS.sunny
     const weatherRate = instant || !dt ? 1 : 1 - Math.exp(-1.8 * dt)
     for (const field of ['rain', 'snow', 'wind', 'cloud', 'petals']) {
-      weatherBlend[field] += (targetWeather[field] - weatherBlend[field]) * weatherRate
+      const targetVal = field === 'snow' && ui.season !== '冬' ? 0 : targetWeather[field]
+      weatherBlend[field] += (targetVal - weatherBlend[field]) * weatherRate
     }
+    if (ui.season !== '冬') weatherBlend.snow = 0
     if (!s.inside) {
       const fogTighten = 1 - weatherBlend.rain * 0.16 - weatherBlend.snow * 0.11
       scene.fogStart *= fogTighten
@@ -812,10 +819,27 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
         : smooth(0.01, 0.29, crossing.elapsed)
     door.transform.setRotation(0, -86 * opening, 0)
     place(curve, home, s.house.x, s.house.z)
+    function blocksPhotoLens(x, z) {
+      if (!photoFocus.active) return false
+      const cx = chaseInfo.x,
+        cz = chaseInfo.z
+      if (Math.hypot(x - cx, z - cz) < 1.38) return true
+      if (!photoFocus.front) return false
+      const sx = photoFocus.tx - cx,
+        sz = photoFocus.tz - cz,
+        seg2 = sx * sx + sz * sz
+      if (seg2 < 1e-4) return false
+      const px = x - cx,
+        pz = z - cz,
+        t = (px * sx + pz * sz) / seg2
+      if (t <= 0 || t >= 0.92) return false
+      return (px - sx * t) ** 2 + (pz - sz * t) ** 2 < 1.25 * 1.25
+    }
     for (const en of entries.values()) {
       const { entity, o, x, z, angle } = en
       entity.isActive =
         visible(x, z) &&
+        !(isTree(o) && !o.ready && blocksPhotoLens(x, z)) &&
         !(ui.lifted && o.x === ui.lifted.x && o.z === ui.lifted.z && ui.target && !game.problem(ui.target))
       if (!entity.isActive) continue
       const sway = ui.shake && o.x === ui.shake.x && o.z === ui.shake.z
@@ -858,6 +882,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       : walkPose
         ? curve.surface(walkPose.x, walkPose.z)
         : curve.surface(p.x, avatar.z) + step
+    player.root.isActive = !(wasPhoto && ui.camera?.lens === 'rear')
     player(renderAvatar, time, dt, renderUi, itemAt(a, round(renderAvatar.x), round(renderAvatar.z)), playerElev, playerGround, actPose)
     if (!shot && !ui.camera) markTool(game, time)
     if (!actPose) steps(s, ui, player.strike, time, player.ahead)
@@ -1048,6 +1073,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       entry.ui.velocity = v.speed || 0
       entry.ui.wave = (v.wave || 0) > 0
       entry.ui.cheer = (v.cheer || 0) > 0
+      entry.ui.camera = v.state === 'photo' && v.photoReady && v.photoPose ? { pose: v.photoPose } : null
       entry.rig(v, time, dt, entry.ui, itemAt(s.island, round(v.x), round(v.z)), vElev, vGround, vPose)
     }
     const beat = ui.heart ? Math.max(0, 1 - (Date.now() - ui.heart.at) / 1200) : 0

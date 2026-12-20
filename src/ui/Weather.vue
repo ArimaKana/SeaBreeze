@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue'
-import { Sun, Cloud, CloudRain, CloudSnow, Wind, Sparkles, Check } from 'lucide-vue-next'
-import { WEATHER_IDS, weatherLabel } from '../game/weather.js'
+import { Sun, Cloud, CloudRain, CloudSnow, Wind, Sparkles } from 'lucide-vue-next'
+import { SEASON_WEATHERS, weatherLabel } from '../game/weather.js'
 
 const { game } = defineProps({ game: Object })
 const { ui } = game
@@ -21,11 +21,11 @@ const upcoming = computed(() => {
   return game.weatherForecast()
 })
 
-const choices = computed(() =>
-  WEATHER_IDS.map((id) => ({
+const seasonalPool = computed(() =>
+  (SEASON_WEATHERS[ui.season] || SEASON_WEATHERS.春).map((id) => ({
     id,
     name: weatherLabel(id, ui.season),
-    icon: icons[id],
+    icon: icons[id] || Sun,
   })),
 )
 </script>
@@ -39,36 +39,28 @@ const choices = computed(() =>
       <div class="weather-info">
         <div class="weather-title">
           <h3>{{ ui.weatherName }}</h3>
-          <span class="weather-mode">{{ ui.weatherManual ? '手动锁定' : '自然变化' }}</span>
+          <span class="weather-mode"><Sparkles />自动变换</span>
         </div>
         <p>{{ ui.weatherTip }}</p>
       </div>
     </div>
 
     <div class="weather-section">
-      <h4>天气切换</h4>
-      <div class="weather-grid">
-        <button
-          class="weather-chip"
-          :class="{ on: !ui.weatherManual }"
-          :aria-pressed="!ui.weatherManual"
-          @click="game.setWeather('auto')"
-        >
-          <Sparkles /><span>自动</span>
-          <i v-if="!ui.weatherManual"><Check /></i>
-        </button>
-        <button
-          v-for="item in choices"
+      <h4>{{ ui.season }}季自然天气</h4>
+      <div class="season-pool">
+        <span
+          v-for="item in seasonalPool"
           :key="item.id"
-          class="weather-chip"
-          :class="{ on: ui.weatherManual && ui.weather === item.id }"
-          :aria-pressed="ui.weatherManual && ui.weather === item.id"
-          @click="game.setWeather(item.id)"
+          class="season-pill"
+          :class="{ current: ui.weather === item.id }"
+          :data-weather="item.id"
         >
-          <component :is="item.icon" /><span>{{ item.name }}</span>
-          <i v-if="ui.weatherManual && ui.weather === item.id"><Check /></i>
-        </button>
+          <component :is="item.icon" />{{ item.name }}
+        </span>
       </div>
+      <p class="weather-note">
+        岛上天气随季节与时段自动变换（每 6 小时更新一次），不可手动切换；飘雪仅在冬季出现，春夏秋不会下雪。
+      </p>
     </div>
 
     <div class="weather-section">
@@ -156,12 +148,19 @@ const choices = computed(() =>
   color: #63442a;
 }
 .weather-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28em;
   font-size: 0.78em;
   padding: 0.16em 0.62em;
   border-radius: 1em;
   background: #fff9e5;
-  color: #8c653e;
-  box-shadow: inset 0 0 0 1px #e2cfa4;
+  color: #2c8a6e;
+  box-shadow: inset 0 0 0 1px #cfe8dc;
+}
+.weather-mode svg {
+  width: 0.95em;
+  height: 0.95em;
 }
 .weather-info p {
   margin: 0;
@@ -174,50 +173,52 @@ const choices = computed(() =>
   font-size: 0.96em;
   color: #2f8f74;
 }
-.weather-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.55em;
-}
-.weather-chip {
-  position: relative;
+.season-pool {
   display: flex;
+  flex-wrap: wrap;
+  gap: 0.45em;
+  margin-bottom: 0.55em;
+}
+.season-pill {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 0.42em;
-  padding: 0.68em 0.75em;
-  border-radius: 1.15em;
+  gap: 0.34em;
+  padding: 0.38em 0.78em;
+  border-radius: 1.1em;
   background: #f6edd8;
   color: #765334;
-  box-shadow: 0 0.16em 0 #dfcda4;
+  font-size: 0.88em;
+  font-weight: 700;
 }
-.weather-chip svg {
-  width: 1.22em;
-  height: 1.22em;
-  stroke-width: 2.4;
+.season-pill svg {
+  width: 1.12em;
+  height: 1.12em;
+  stroke-width: 2.3;
+  color: #e49c2b;
 }
-.weather-chip.on {
+.season-pill[data-weather='rain'] svg {
+  color: #4686b8;
+}
+.season-pill[data-weather='snow'] svg {
+  color: #5594d4;
+}
+.season-pill[data-weather='cloudy'] svg {
+  color: #6b889c;
+}
+.season-pill[data-weather='breeze'] svg {
+  color: #db6b8a;
+}
+.season-pill.current {
   background: #dbf3cf;
   color: #216f58;
-  box-shadow: inset 0 0 0 0.18em #3bb18e;
+  box-shadow: inset 0 0 0 0.14em #3bb18e;
 }
-.weather-chip i {
-  position: absolute;
-  top: -0.25em;
-  right: -0.25em;
-  width: 1.32em;
-  height: 1.32em;
-  border-radius: 50%;
-  background: #36b593;
-  color: #fff;
-  display: grid;
-  place-items: center;
-  outline: 0.12em solid #fffbec;
-}
-.weather-chip i svg {
-  width: 0.86em;
-  height: 0.86em;
-  stroke-width: 3.4;
+.weather-note {
+  margin: 0;
+  font-size: 0.84em;
+  line-height: 1.5;
+  color: #8c6a4a;
+  font-weight: 600;
 }
 .forecast-row {
   display: grid;

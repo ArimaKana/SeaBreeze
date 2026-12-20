@@ -13,14 +13,28 @@ import {
   accessoryGroup,
 } from '../src/game/outfits.js'
 import { DAY_MS } from '../src/game/clock.js'
-import { WEATHERS, WEATHER_IDS, weatherAt, weatherForSlot, weatherLabel, forecast } from '../src/game/weather.js'
+import {
+  WEATHERS,
+  WEATHER_IDS,
+  SEASON_WEATHERS,
+  isWeatherAllowedInSeason,
+  weatherAt,
+  weatherForSlot,
+  weatherLabel,
+  forecast,
+} from '../src/game/weather.js'
 import {
   ALBUM_KEY,
   MAX_PHOTOS,
   PHOTO_FILTERS,
   PHOTO_FRAMES,
   PHOTO_POSES,
+  CAMERA_LENSES,
   CAMERA_PRESETS,
+  REAR_CAMERA_PRESETS,
+  filterCss,
+  computePhotoCameraPose,
+  isPointInCameraLens,
   loadAlbum,
   savePhotoToAlbum,
   deletePhotoFromAlbum,
@@ -80,13 +94,29 @@ test('beach footprint plane aims toes forward (+Z), heel backward (-Z), and norm
   }
 })
 
-test('weather starts sunny on day 1, follows seasonal pools, forecasts ahead, and persists manual overrides', () => {
+test('weather is strictly automatic by season, never snows in summer/spring/autumn, and strips legacy manual overrides', () => {
   const g = setup()
   assert.equal(g.ui.weather, 'sunny')
   assert.equal(g.ui.weatherName, '晴朗')
-  assert.equal(g.ui.weatherManual, false)
+  assert.equal(g.setWeather, undefined, 'manual weather switching API is removed')
 
-  // Every season produces valid weather states; winter can snow and never rains naturally.
+  // Every season stays strictly within its allowed pool: spring/summer/autumn NEVER snow; winter NEVER rains.
+  for (const season of ['春', '夏', '秋']) {
+    const seen = new Set()
+    for (let d = 1; d <= 15; d++) {
+      for (let p = 0; p < 4; p++) {
+        const w = weatherForSlot(season, d, p)
+        assert(WEATHER_IDS.includes(w))
+        assert(SEASON_WEATHERS[season].includes(w), `${season} weather ${w} must be in seasonal pool`)
+        assert.notEqual(w, 'snow', `${season} must never snow`)
+        seen.add(w)
+      }
+    }
+    assert(seen.has('sunny'))
+    assert(seen.has('rain'))
+    assert.equal(isWeatherAllowedInSeason('snow', season), false)
+  }
+
   const winterSeen = new Set()
   for (let d = 1; d <= 15; d++) {
     for (let p = 0; p < 4; p++) {
@@ -97,11 +127,13 @@ test('weather starts sunny on day 1, follows seasonal pools, forecasts ahead, an
     }
   }
   assert(winterSeen.has('snow'), 'winter schedule includes snow')
+  assert.equal(isWeatherAllowedInSeason('snow', '冬'), true)
   assert.equal(weatherLabel('breeze', '春'), '落樱')
+  assert.equal(weatherLabel('breeze', '夏'), '海风')
   assert.equal(weatherLabel('breeze', '秋'), '落叶')
   assert.equal(weatherLabel('breeze', '冬'), '轻雪')
 
-  // Forecast covers next 4 periods cleanly across day boundaries.
+  // Forecast covers next 4 periods cleanly across day boundaries and never predicts snow in summer.
   const list = forecast(g.s, g.s.dayStart, 4)
   assert.equal(list.length, 4)
   assert.equal(list[0].slot, '午后')
@@ -109,16 +141,17 @@ test('weather starts sunny on day 1, follows seasonal pools, forecasts ahead, an
   assert.equal(list[2].slot, '深夜')
   assert.equal(list[2].day, 2)
 
-  // Manual weather persists through save/parse and resets to auto cleanly.
-  g.setWeather('rain')
-  assert.equal(g.ui.weather, 'rain')
-  assert.equal(g.ui.weatherManual, true)
-  assert.equal(g.restore().weather, 'rain')
-  assert.equal(parseWorld(JSON.stringify({ ...g.s, weather: 'bogus' })).weather, undefined)
-
-  g.setWeather('auto')
-  assert.equal(g.ui.weatherManual, false)
-  assert.equal(g.restore().weather, undefined)
+  // Legacy saves with manual weather (even snow in summer!) are stripped and ignored cleanly.
+  const summerState = { ...g.s, dayStart: g.s.dayStart - 15 * DAY_MS, weather: 'snow' }
+  const summerNow = weatherAt(summerState)
+  assert.equal(summerNow.season, '夏')
+  assert.equal(summerNow.manual, false)
+  assert.notEqual(summerNow.id, 'snow', 'summer must never snow even if legacy save had weather: snow')
+  for (const slot of forecast(summerState, g.s.dayStart, 60)) {
+    if (slot.season !== '冬') assert.notEqual(slot.id, 'snow')
+  }
+  assert.equal(parseWorld(JSON.stringify(summerState)).weather, undefined)
+  assert.equal(parseWorld(JSON.stringify({ ...g.s, weather: 'rain' })).weather, undefined)
 
   // Advancing into winter updates season and natural weather.
   g.s.dayStart -= 45 * DAY_MS
@@ -127,14 +160,22 @@ test('weather starts sunny on day 1, follows seasonal pools, forecasts ahead, an
   assert(Object.hasOwn(WEATHERS, winterNow.id))
 })
 
-test('rain automatically waters outdoor growing crops and saplings', () => {
+test('natural rain automatically waters outdoor growing crops and saplings', () => {
   const g = setup()
   const a = g.s.island
   delete a.items['23,27']
   paint(a, 23, 27, 'soil')
   put(a, 'strawberry', 23, 27, 0, { ready: Date.now() + 40000, span: 40000, stage: 0 })
   assert.equal(a.items['23,27'].wet, undefined)
-  g.setWeather('rain')
+  let hitRain = false
+  for (let i = 0; i < 40; i++) {
+    g.advanceTime()
+    if (g.ui.weather === 'rain') {
+      hitRain = true
+      break
+    }
+  }
+  assert(hitRain, 'advancing time in spring naturally reaches rain')
   assert.equal(a.items['23,27'].wet, true)
 })
 
@@ -174,7 +215,7 @@ test('four-season outfits cover every season, seasonal randomizer respects filte
   assert.equal(parsed.savedOutfits[0].extra, 'sakuraPin')
 })
 
-test('camera mode opens outdoors and indoors, orbits/zooms/pans/presets, swaps outfits, and stores album separately', () => {
+test('camera mode supports rear/front lens switching, omits B&W filter, orbits/zooms/pans/presets, swaps outfits, and stores album separately', () => {
   const prevWindow = globalThis.window
   globalThis.window = { matchMedia: () => ({ matches: false }) }
   try {
@@ -182,8 +223,26 @@ test('camera mode opens outdoors and indoors, orbits/zooms/pans/presets, swaps o
     assert.equal(g.ui.camera, null)
     assert.equal(g.openCamera(), true)
     assert(g.ui.camera)
+    assert.equal(g.ui.camera.lens, 'rear')
     assert.equal(g.ui.camera.preset, 'classic')
     assert.equal(g.toggleView(), false, 'cannot toggle chase view while in camera mode')
+
+    // Rear camera zooms focal length (FOV) and preserves look direction when flipping to front selfie.
+    const rearFov = g.ui.camera.fov
+    assert.equal(g.zoomCamera(0.5), true)
+    assert(g.ui.camera.fov < rearFov, 'zooming in on rear lens tightens FOV')
+    assert.equal(g.setCameraPreset('wide'), true)
+    assert.equal(g.ui.camera.fov, REAR_CAMERA_PRESETS.wide.fov)
+
+    const rearPose = computePhotoCameraPose(g.ui.camera, { x: g.s.player.x, z: g.s.player.z, groundY: 0 })
+    assert.equal(g.setCameraLens('front'), true)
+    assert.equal(g.ui.camera.lens, 'front')
+    assert.equal(g.ui.camera.preset, 'selfie')
+    const frontPose = computePhotoCameraPose(g.ui.camera, { x: g.s.player.x, z: g.s.player.z, groundY: 0 })
+    assert(
+      rearPose.flatFx * frontPose.flatFx + rearPose.flatFz * frontPose.flatFz > 0.99,
+      'flipping rear -> front preserves the scenic background direction in frame',
+    )
 
     const startYaw = g.ui.camera.yaw
     const startDist = g.ui.camera.distance
@@ -198,7 +257,7 @@ test('camera mode opens outdoors and indoors, orbits/zooms/pans/presets, swaps o
     assert.equal(g.ui.camera.distance, CAMERA_PRESETS.closeup.distance)
     assert.equal(g.ui.camera.offsetX, 0)
 
-    // Keyboard shortcuts in camera mode
+    // Keyboard shortcuts in camera mode (including F for front/rear toggle)
     const press = (code) =>
       g.keydown({ code, altKey: false, metaKey: false, ctrlKey: false, repeat: false, target: null, preventDefault() {} })
     const beforeShutter = g.ui.shutterTick
@@ -209,7 +268,11 @@ test('camera mode opens outdoors and indoors, orbits/zooms/pans/presets, swaps o
     press('KeyH')
     assert.equal(g.ui.camera.hideUi, true)
     press('KeyR')
-    assert.equal(g.ui.camera.preset, 'classic')
+    assert.equal(g.ui.camera.preset, 'selfie')
+    press('KeyF')
+    assert.equal(g.ui.camera.lens, 'rear')
+    press('KeyF')
+    assert.equal(g.ui.camera.lens, 'front')
 
     // Live outfit swap in camera mode
     const beforeRev = g.ui.avatarRevision
@@ -245,11 +308,108 @@ test('camera mode opens outdoors and indoors, orbits/zooms/pans/presets, swaps o
     deletePhotoFromAlbum(loaded[0].id, store)
     assert.equal(loadAlbum(store).length, MAX_PHOTOS - 1)
 
-    assert(PHOTO_FILTERS.length >= 6)
+    assert.equal(CAMERA_LENSES.length, 2)
+    assert.equal(PHOTO_FILTERS.length, 5)
+    assert.equal(PHOTO_FILTERS.some((f) => f.id === 'mono' || f.name === '黑白'), false, 'B&W filter must be removed')
+    assert.equal(filterCss('mono'), 'none')
     assert(PHOTO_FRAMES.length >= 4)
     assert(PHOTO_POSES.length >= 6)
   } finally {
     if (prevWindow === undefined) delete globalThis.window
     else globalThis.window = prevWindow
   }
+})
+
+test('visitors inside the front selfie camera lens gather beside the player for a group photo while out-of-frame visitors stay put', () => {
+  const g = setup()
+  // Clear a flat open courtyard around player at (22, 30)
+  for (let x = 14; x <= 30; x++) {
+    for (let z = 20; z <= 38; z++) {
+      delete g.s.island.items[`${x},${z}`]
+      g.s.island.ground[z * 50 + x] = 'grass'
+      g.s.island.heights[z * 50 + x] = 0
+    }
+  }
+  put(g.s.island, 'carousel', 12, 22)
+  put(g.s.island, 'swing', 12, 27)
+  put(g.s.island, 'seesaw', 12, 31)
+  g.change(true)
+  assert(g.visitors.length >= 3, `expected >= 3 visitors, got ${g.visitors.length}`)
+
+  // Player stands at (22, 30) facing North (Math.PI) toward visitors A & B in front of them; visitor C stands behind to the South.
+  g.s.player.x = 22
+  g.s.player.z = 30
+  g.s.player.angle = Math.PI
+
+  const [vIn1, vIn2, vBehind, ...restVisitors] = g.visitors
+  for (const v of [vIn1, vIn2, vBehind]) {
+    v.activity = null
+    v.transition = null
+    v.state = 'idle'
+    v.route = []
+    v.timer = 99
+  }
+  for (const v of restVisitors) {
+    v.activity = null
+    v.transition = null
+    v.state = 'idle'
+    v.route = []
+    v.timer = 99
+    v.x = 46
+    v.z = 46
+  }
+  vIn1.x = 20.5
+  vIn1.z = 24.5
+  vIn2.x = 23.5
+  vIn2.z = 25.0
+  vBehind.x = 22.0
+  vBehind.z = 36.5
+
+  // Rear lens does NOT summon visitors for a selfie
+  assert.equal(g.openCamera(), true)
+  assert.equal(g.ui.camera.lens, 'rear')
+  for (let i = 0; i < 10; i++) g.tick(0.08, Date.now())
+  assert.notEqual(vIn1.state, 'photo')
+  assert.notEqual(vIn2.state, 'photo')
+  assert.equal(g.ui.selfieFriends.length, 0)
+
+  // Switch to front selfie: background still looks North so vIn1 & vIn2 are inside the selfie lens, vBehind is behind the camera!
+  assert.equal(g.setCameraLens('front'), true)
+  const selfiePose = computePhotoCameraPose(g.ui.camera, { x: g.s.player.x, z: g.s.player.z, groundY: 0 })
+  assert.equal(isPointInCameraLens(selfiePose, { x: vIn1.x, y: 0.85, z: vIn1.z }), true)
+  assert.equal(isPointInCameraLens(selfiePose, { x: vIn2.x, y: 0.85, z: vIn2.z }), true)
+  assert.equal(isPointInCameraLens(selfiePose, { x: vBehind.x, y: 0.85, z: vBehind.z }), false)
+
+  // Step frames so in-lens visitors trot over to flank the player and strike poses facing the camera
+  for (let i = 0; i < 80; i++) g.tick(0.08, Date.now())
+  assert.equal(vIn1.state, 'photo')
+  assert.equal(vIn2.state, 'photo')
+  assert.equal(vIn1.photoReady, true)
+  assert.equal(vIn2.photoReady, true)
+  assert.notEqual(vBehind.state, 'photo', 'visitor outside camera lens must not be pulled into selfie')
+  assert(Math.hypot(vIn1.x - g.s.player.x, vIn1.z - g.s.player.z) < 2.3, 'vIn1 crowds near player')
+  assert(Math.hypot(vIn2.x - g.s.player.x, vIn2.z - g.s.player.z) < 2.3, 'vIn2 crowds near player')
+  assert(Math.hypot(vIn1.x - vIn2.x, vIn1.z - vIn2.z) >= 0.7, 'gathering visitors keep comfortable spacing')
+  assert(g.ui.selfieFriends.length >= 2)
+  assert(g.ui.selfieFriends.every((f) => f.ready))
+
+  // Visitors face the selfie camera
+  const expectedAng1 = Math.atan2(selfiePose.cx - vIn1.x, selfiePose.cz - vIn1.z)
+  const diffAng1 = Math.abs(Math.atan2(Math.sin(expectedAng1 - vIn1.angle), Math.cos(expectedAng1 - vIn1.angle)))
+  assert(diffAng1 < 0.25, `vIn1 should face camera (angle diff=${diffAng1})`)
+
+  // Capturing the selfie lifts companions' mood once and celebrates
+  const moodBefore = vIn1.mood
+  const companions = g.onPhotoCaptured()
+  assert(companions.includes(vIn1.name))
+  assert(companions.includes(vIn2.name))
+  assert(vIn1.mood > moodBefore)
+  assert(vIn1.cheer > 0)
+
+  // Switching back to rear lens releases visitors cleanly
+  assert.equal(g.setCameraLens('rear'), true)
+  assert.notEqual(vIn1.state, 'photo')
+  assert.notEqual(vIn2.state, 'photo')
+  assert.equal(g.ui.selfieFriends.length, 0)
+  g.closeCamera()
 })

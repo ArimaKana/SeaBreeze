@@ -3,6 +3,7 @@
 import {
   facilities,
   isFacility,
+  isTree,
   oriental,
   handmade,
   furnitureNames,
@@ -22,6 +23,7 @@ import { outfits } from './outfits.js'
 import { colors } from './look.js'
 import { ground, itemAt } from './world.js'
 import { levelAt, canStep, elevation } from './landform.js'
+import { isPointInCameraLens } from './camera.js'
 import {
   RIDE_SPEC,
   RIDE_META,
@@ -721,6 +723,11 @@ function createVisitor(profile, spot, index, s = null) {
     lastSpot: '',
     lineIdx: 0,
     chatIdx: 0,
+    photoSpot: null,
+    photoReady: false,
+    photoPose: '',
+    photoUnreachable: false,
+    photoGreeted: false,
   }
 }
 
@@ -925,10 +932,274 @@ function chooseNextAction(v, list, s, ctx) {
 }
 
 export const VISITOR_SPEED = 2.15
+const SELFIE_SPEED = 2.85
 const SEP_GAP = 0.78
+export const MAX_SELFIE_GUESTS = 6
+
+const SELFIE_POSES = ['wave', 'cheer', 'hips', 'shy', 'wave', 'cheer']
+const SELFIE_SLOTS = [
+  { side: -0.98, back: 0.22 },
+  { side: 0.98, back: 0.22 },
+  { side: -1.8, back: 0.52 },
+  { side: 1.8, back: 0.52 },
+  { side: -0.55, back: 1.05 },
+  { side: 0.55, back: 1.05 },
+  { side: -1.48, back: 1.25 },
+  { side: 1.48, back: 1.25 },
+  { side: 0, back: 1.32 },
+  { side: -2.25, back: 0.9 },
+  { side: 2.25, back: 0.9 },
+]
+
+function poseForVisitor(v) {
+  let h = 0
+  for (let i = 0; i < v.id.length; i++) h = (h * 31 + v.id.charCodeAt(i)) % 997
+  return SELFIE_POSES[h % SELFIE_POSES.length]
+}
+
+function canJoinSelfie(v) {
+  if (!v || v.state === 'leaving' || v.state === 'party') return false
+  if (v.state === 'play' && (v.activity?.id === 'ferrisWheel' || v.activity?.id === 'slide')) return false
+  return true
+}
+
+function clearLine(s, from, to) {
+  const a = s.island
+  const baseLevel = levelAt(a, round(from.x), round(from.z))
+  const steps = Math.max(2, Math.ceil(dist(from, to) * 2.5))
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps
+    const x = from.x + (to.x - from.x) * t
+    const z = from.z + (to.z - from.z) * t
+    if (!openTile(s, round(x), round(z))) return false
+    if (Math.abs(levelAt(a, round(x), round(z)) - baseLevel) > 1) return false
+  }
+  return true
+}
+
+function hasClearCameraSight(s, pose, player, pt) {
+  const sx = pt.x - pose.cx,
+    sz = pt.z - pose.cz
+  const seg2 = sx * sx + sz * sz
+  if (seg2 < 1e-4) return true
+  const psx = player.x - pose.cx,
+    psz = player.z - pose.cz,
+    pseg2 = psx * psx + psz * psz
+  const segLen = Math.sqrt(seg2)
+  for (const o of Object.values(s.island?.items || {})) {
+    if (!o) continue
+    let r = 0
+    const tree = isTree(o) && !o.ready
+    if (tree) r = 1.1
+    else if (isFacility(o)) r = 1.05
+    else if (oriental[o.id]) r = 0.9
+    if (!r) continue
+    const c = center(o)
+    // Trees engulfed by or directly between the selfie lens and the player are hidden by the renderer.
+    if (tree) {
+      if (Math.hypot(c.x - pose.cx, c.z - pose.cz) < 1.38) continue
+      if (pseg2 > 1e-4) {
+        const ptT = ((c.x - pose.cx) * psx + (c.z - pose.cz) * psz) / pseg2
+        if (ptT > 0 && ptT < 0.92 && (c.x - pose.cx - psx * ptT) ** 2 + (c.z - pose.cz - psz * ptT) ** 2 < 1.25 * 1.25)
+          continue
+      }
+    }
+    const px = c.x - pose.cx,
+      pz = c.z - pose.cz
+    const t = (px * sx + pz * sz) / seg2
+    if (t <= 0.05 || t >= 0.98) continue
+    if (t * segLen < 0.35) continue
+    const d2 = (px - sx * t) ** 2 + (pz - sz * t) ** 2
+    if (d2 < r * r) return false
+  }
+  return true
+}
+
+function pickSelfieSlots(s, player, pose, count) {
+  const a = s.island
+  const pLevel = levelAt(a, round(player.x), round(player.z))
+  const clearSlots = []
+  const fallbackSlots = []
+  const seen = []
+  const tryAdd = (sx, sz, side) => {
+    const x = clamp(sx, 1.2, a.w - 2.2)
+    const z = clamp(sz, 1.2, a.h - 2.2)
+    if (!openTile(s, round(x), round(z))) return false
+    if (Math.abs(levelAt(a, round(x), round(z)) - pLevel) > 1) return false
+    if (dist({ x, z }, player) < 0.78) return false
+    if (seen.some((o) => dist(o, { x, z }) < 0.74)) return false
+    const slot = { x, z, side }
+    seen.push(slot)
+    if (hasClearCameraSight(s, pose, player, slot)) clearSlots.push(slot)
+    else fallbackSlots.push(slot)
+    return true
+  }
+  for (const c of SELFIE_SLOTS) {
+    if (clearSlots.length >= count) break
+    tryAdd(player.x + pose.rx * c.side + pose.flatFx * c.back, player.z + pose.rz * c.side + pose.flatFz * c.back, c.side)
+  }
+  if (clearSlots.length < count) {
+    for (const r of [1.15, 1.75, 2.25]) {
+      for (const deg of [-70, 70, -40, 40, -105, 105, 0, -135, 135]) {
+        if (clearSlots.length >= count) break
+        const rad = (deg * Math.PI) / 180
+        const side = Math.sin(rad) * r
+        const back = Math.cos(rad) * r
+        tryAdd(player.x + pose.rx * side + pose.flatFx * back, player.z + pose.rz * side + pose.flatFz * back, side)
+      }
+    }
+  }
+  return [...clearSlots, ...fallbackSlots].slice(0, count)
+}
+
+export function releaseSelfieVisitors(list) {
+  if (!Array.isArray(list)) return false
+  let released = false
+  for (const v of list) {
+    if (v.state !== 'photo') continue
+    v.state = 'idle'
+    v.photoSpot = null
+    v.photoReady = false
+    v.photoPose = ''
+    v.photoUnreachable = false
+    v.photoGreeted = false
+    v.route = []
+    v.moving = false
+    v.speed = 0
+    v.wave = Math.max(v.wave || 0, 1.1)
+    v.timer = 0.8
+    released = true
+  }
+  return released
+}
+
+export function celebrateSelfieSnap(list) {
+  if (!Array.isArray(list)) return []
+  const namesOut = []
+  for (const v of list) {
+    if (v.state !== 'photo') continue
+    v.cheer = Math.max(v.cheer || 0, 1.9)
+    if (!v.photoGreeted) {
+      adjustVisitorMood(v, 4)
+      v.photoGreeted = true
+    }
+    namesOut.push(v.name)
+  }
+  return namesOut
+}
+
+function updateSelfieGathering(list, s, selfie, player) {
+  const pose = selfie?.pose
+  if (!pose || !player) {
+    releaseSelfieVisitors(list)
+    return
+  }
+  const inLens = (v) =>
+    isPointInCameraLens(pose, {
+      x: v.x,
+      y: elevation(s.island, v.x, v.z) + 0.85,
+      z: v.z,
+    })
+
+  // Release far-away visitors who are no longer inside the rotated selfie lens.
+  for (const v of list) {
+    if (v.state !== 'photo') continue
+    if (!inLens(v) && dist(v, player) > 3.6) {
+      v.state = 'idle'
+      v.photoSpot = null
+      v.photoReady = false
+      v.photoPose = ''
+      v.photoUnreachable = false
+      v.photoGreeted = false
+      v.route = []
+      v.moving = false
+      v.speed = 0
+      v.timer = 0.7
+    }
+  }
+
+  const current = list.filter((v) => v.state === 'photo')
+  const candidates = list.filter((v) => v.state !== 'photo' && canJoinSelfie(v) && inLens(v))
+  candidates.sort((a, b) => dist(a, player) - dist(b, player))
+
+  for (const v of candidates) {
+    if (current.length >= MAX_SELFIE_GUESTS) break
+    if (v.activity) dismountVisitor(v, s)
+    v.state = 'photo'
+    v.targetItem = null
+    v.route = []
+    v.photoSpot = null
+    v.photoReady = false
+    v.photoUnreachable = false
+    v.photoGreeted = false
+    v.photoPose = poseForVisitor(v)
+    v.cheer = Math.max(v.cheer || 0, 1.2)
+    current.push(v)
+  }
+
+  if (!current.length) return
+  const slots = pickSelfieSlots(s, player, pose, Math.max(current.length, 2))
+  if (!slots.length) return
+
+  // Sticky slot matching: visitors who already hold a valid slot near the current
+  // camera framing keep it so newcomers never bump posing friends into musical chairs.
+  const freeSlots = slots.map((slot) => ({ ...slot }))
+  const needsSlot = []
+  for (const v of current) {
+    if (v.photoSpot && !v.photoUnreachable) {
+      let bestIdx = -1,
+        bestD = 0.65
+      for (let i = 0; i < freeSlots.length; i++) {
+        const d = dist(v.photoSpot, freeSlots[i])
+        if (d < bestD) {
+          bestD = d
+          bestIdx = i
+        }
+      }
+      if (bestIdx >= 0) {
+        freeSlots.splice(bestIdx, 1)
+        if (!v.photoPose) v.photoPose = poseForVisitor(v)
+        continue
+      }
+    }
+    needsSlot.push(v)
+  }
+
+  // Greedily match unassigned visitors to their nearest open flanking slot so they never
+  // cross in front of the player when an open slot is already right on their side.
+  for (const v of needsSlot) {
+    let bestIdx = 0
+    let bestD = Infinity
+    for (let i = 0; i < freeSlots.length; i++) {
+      const d = dist(v, freeSlots[i])
+      if (d < bestD) {
+        bestD = d
+        bestIdx = i
+      }
+    }
+    const slot = freeSlots.length ? freeSlots.splice(bestIdx, 1)[0] : slots[0]
+    if (!v.photoPose) v.photoPose = poseForVisitor(v)
+    v.photoSpot = { x: slot.x, z: slot.z }
+    v.photoReady = false
+    v.photoUnreachable = false
+    if (dist(v, slot) <= 2.8 && clearLine(s, v, slot)) {
+      v.route = []
+    } else {
+      const path = findPath(s, v, slot, 950)
+      const end = path.length ? path[path.length - 1] : v
+      if (dist(end, slot) <= 2.6) {
+        v.route = path
+      } else {
+        v.route = []
+        v.photoSpot = { x: v.x, z: v.z }
+        v.photoUnreachable = true
+      }
+    }
+  }
+}
 
 function separateWalkingVisitors(list, s, player) {
-  const walkers = list.filter((v) => !v.activity && v.state !== 'party')
+  const walkers = list.filter((v) => !v.activity && v.state !== 'party' && !(v.state === 'photo' && v.photoReady))
   for (let i = 0; i < walkers.length; i++) {
     for (let j = i + 1; j < walkers.length; j++) {
       const a = walkers[i],
@@ -974,8 +1245,11 @@ export function stepVisitors(list, s, dt, ctx = {}) {
   if (!list.length) return false
   const rides = ctx.rides
   const playerAct = ctx.playerActivity
+  const selfie = ctx.selfie || null
   const steppedRides = new Set()
   let removed = false
+
+  updateSelfieGathering(list, s, selfie, ctx.player)
 
   for (let i = list.length - 1; i >= 0; i--) {
     const v = list[i]
@@ -988,6 +1262,66 @@ export function stepVisitors(list, s, dt, ctx = {}) {
       if (v.transition.elapsed >= v.transition.duration) v.transition = null
     }
     const isChatting = ctx.chattingId === v.id
+
+    // 0. Gathering & posing beside player for a front-camera group selfie
+    if (v.state === 'photo' && selfie?.pose) {
+      if (v.transition) {
+        v.moving = false
+        v.speed = 0
+        continue
+      }
+      const spot = v.photoSpot
+      const camPos = selfie.pose
+      if (spot && !v.photoUnreachable) {
+        if (v.route.length && !openTile(s, v.route[0].x, v.route[0].z)) {
+          v.route = findPath(s, v, spot, 700)
+        }
+        const wp = v.route.length ? v.route[0] : spot
+        let dx = wp.x - v.x,
+          dz = wp.z - v.z
+        const d = Math.hypot(dx, dz)
+        if (v.route.length || d > 0.16) {
+          // Gently sidestep around the player if walking directly across them.
+          if (ctx.player && d > 0.2) {
+            const px = ctx.player.x - v.x,
+              pz = ctx.player.z - v.z,
+              pd = Math.hypot(px, pz)
+            if (pd > 0.01 && pd < 0.9 && (px * dx + pz * dz) / (pd * d) > 0.65) {
+              const sideSign = px * dz - pz * dx >= 0 ? 1 : -1
+              dx += (-pz / pd) * sideSign * 0.9
+              dz += (px / pd) * sideSign * 0.9
+            }
+          }
+          const mLen = Math.hypot(dx, dz) || 1
+          const step = Math.min(d, SELFIE_SPEED * dt)
+          if (d > 1e-4) {
+            v.x += (dx / mLen) * step
+            v.z += (dz / mLen) * step
+            const targetAng = Math.atan2(dx, dz)
+            const dAng = Math.atan2(Math.sin(targetAng - v.angle), Math.cos(targetAng - v.angle))
+            v.angle += dAng * Math.min(1, dt * 12)
+          }
+          v.moving = true
+          v.speed = SELFIE_SPEED
+          v.photoReady = false
+          if (v.route.length && d <= step + 0.08) {
+            v.x = wp.x
+            v.z = wp.z
+            v.route.shift()
+          }
+          continue
+        }
+        v.x = spot.x
+        v.z = spot.z
+      }
+      v.moving = false
+      v.speed = 0
+      v.photoReady = true
+      const faceAng = Math.atan2(camPos.cx - v.x, camPos.cz - v.z)
+      const dAng = Math.atan2(Math.sin(faceAng - v.angle), Math.cos(faceAng - v.angle))
+      v.angle += dAng * Math.min(1, dt * 11)
+      continue
+    }
 
     // 1. Greeting / active conversation pause: face player & stay put
     if (v.state === 'greet' || (isChatting && !v.activity && v.state !== 'leaving')) {
@@ -1180,6 +1514,7 @@ export function visitorStatusText(v) {
   if (!v) return ''
   if (v.state === 'party') return '正在参加茶话会'
   if (v.state === 'leaving') return '准备回城啦'
+  if (v.state === 'photo') return '正在和你一起自拍合影'
   if (v.state === 'greet') return '正在和你打招呼'
   if (v.state === 'play' && v.activity) {
     const label = names[v.activity.id] || '设施'

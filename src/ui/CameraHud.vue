@@ -3,18 +3,21 @@ import { ref, computed, watch } from 'vue'
 import {
   X,
   Camera,
+  SwitchCamera,
   Images,
   Grid3x3,
   Eye,
   EyeOff,
   RotateCcw,
   UserCheck,
+  Users,
   ZoomIn,
   ZoomOut,
   ArrowUp,
   ArrowDown,
   Download,
   CloudSun,
+  Clock,
   Shirt,
   Sparkles,
   Frame,
@@ -25,11 +28,10 @@ import {
   PHOTO_FILTERS,
   PHOTO_FRAMES,
   PHOTO_POSES,
-  CAMERA_PRESETS,
+  presetsForLens,
   savePhotoToAlbum,
   loadAlbum,
 } from '../game/camera.js'
-import { WEATHER_IDS, weatherLabel } from '../game/weather.js'
 import { outfits, outfitGroups, outfitKeysForSeason } from '../game/outfits.js'
 import { formatDate, formatHour } from '../game/clock.js'
 
@@ -41,7 +43,7 @@ const latest = ref(null)
 let latestTimer = null
 
 const cam = computed(() => ui.camera)
-const presets = Object.values(CAMERA_PRESETS)
+const presets = computed(() => presetsForLens(cam.value?.lens || 'rear'))
 const tabs = [
   ['机位', SlidersHorizontal],
   ['动作', Smile],
@@ -51,9 +53,13 @@ const tabs = [
   ['换装', Shirt],
 ]
 
-const weatherChoices = computed(() =>
-  WEATHER_IDS.map((id) => ({ id, name: weatherLabel(id, ui.season) })),
-)
+const selfieFriends = computed(() => (cam.value?.lens === 'front' ? ui.selfieFriends || [] : []))
+const selfieBanner = computed(() => {
+  const list = selfieFriends.value
+  if (!list.length) return ''
+  const names = list.slice(0, 3).map((x) => x.name).join('、') + (list.length > 3 ? ` 等 ${list.length} 人` : '')
+  return list.every((x) => x.ready) ? `${names} 正在和你一起合影！` : `${names} 正凑过来一起合影…`
+})
 
 const quickSets = computed(() => {
   const seasonal = outfitKeysForSeason(ui.season)
@@ -74,6 +80,19 @@ function triggerFlash() {
   })
 }
 
+function selectPose(id) {
+  if (!cam.value) return
+  cam.value.pose = id
+  if (cam.value.lens === 'rear') game.setCameraLens('front')
+  else game.sound()
+}
+
+function selectOutfit(outfit) {
+  if (!cam.value) return
+  game.wearOutfit(outfit)
+  if (cam.value.lens === 'rear') game.setCameraLens('front')
+}
+
 function snap() {
   if (!cam.value || typeof game.capturePhoto !== 'function') return
   const dataUrl = game.capturePhoto({
@@ -82,6 +101,7 @@ function snap() {
     caption: captionText.value,
     subCaption: subCaptionText.value,
   })
+  const companions = typeof game.onPhotoCaptured === 'function' ? game.onPhotoCaptured() : []
   game.shutterSound()
   triggerFlash()
   const photo = {
@@ -93,6 +113,7 @@ function snap() {
     weather: ui.weatherName,
     filter: cam.value.filter,
     frame: cam.value.frame,
+    lens: cam.value.lens,
     createdAt: Date.now(),
   }
   const list = savePhotoToAlbum(photo)
@@ -102,7 +123,12 @@ function snap() {
   latestTimer = setTimeout(() => {
     latest.value = null
   }, 5500)
-  game.note('已拍下照片并存入相册', 2)
+  if (companions.length) {
+    const names = companions.slice(0, 3).join('、') + (companions.length > 3 ? '等' : '')
+    game.note(`已拍下与${names}的合影并存入相册`, 2.4)
+  } else {
+    game.note('已拍下照片并存入相册', 2)
+  }
 }
 
 function downloadPhoto(photo) {
@@ -180,10 +206,31 @@ watch(
           <button class="cam-pill" aria-label="打开相册" title="查看我的相册" @click="openAlbum">
             <Images />相册 <b v-if="ui.albumCount">{{ ui.albumCount }}</b>
           </button>
+          <div class="lens-switch" role="group" aria-label="镜头切换">
+            <button
+              class="lens-opt"
+              :class="{ on: cam.lens === 'rear' }"
+              :aria-pressed="cam.lens === 'rear'"
+              title="后置镜头 · 拍摄海岛风景 (F)"
+              @click="game.setCameraLens('rear')"
+            >
+              后置
+            </button>
+            <button
+              class="lens-opt"
+              :class="{ on: cam.lens === 'front' }"
+              :aria-pressed="cam.lens === 'front'"
+              title="前置自拍 · 镜头里的访客会凑过来合影 (F)"
+              @click="game.setCameraLens('front')"
+            >
+              前置自拍
+            </button>
+          </div>
           <span class="cam-meta">{{ subCaptionText }}</span>
         </div>
         <div class="cam-top-right">
           <button
+            v-if="cam.lens === 'front'"
             class="cam-icon-btn"
             :class="{ on: cam.lookAtCam }"
             :aria-pressed="cam.lookAtCam"
@@ -226,6 +273,11 @@ watch(
           </button>
         </div>
       </header>
+
+      <!-- Live group-selfie companion indicator -->
+      <div v-if="selfieBanner" class="selfie-banner" role="status" aria-live="polite">
+        <Users /><span>{{ selfieBanner }}</span>
+      </div>
 
       <!-- Fresh capture preview card -->
       <div v-if="latest" class="shot-card">
@@ -288,13 +340,8 @@ watch(
                 v-for="p in PHOTO_POSES"
                 :key="p.id"
                 class="cam-opt"
-                :class="{ on: cam.pose === p.id }"
-                @click="
-                  () => {
-                    cam.pose = p.id
-                    game.sound()
-                  }
-                "
+                :class="{ on: cam.lens === 'front' && cam.pose === p.id }"
+                @click="selectPose(p.id)"
               >
                 {{ p.name }}
               </button>
@@ -335,17 +382,12 @@ watch(
             </template>
 
             <template v-else-if="cam.tab === '场景'">
-              <button
-                v-for="w in weatherChoices"
-                :key="w.id"
-                class="cam-opt"
-                :class="{ on: ui.weather === w.id }"
-                @click="game.setWeather(w.id)"
-              >
-                {{ w.name }}
-              </button>
+              <span class="cam-status">
+                <CloudSun />{{ ui.season }}季 · {{ ui.weatherName }}（自动变换）
+              </span>
               <span class="cam-sep"></span>
-              <button class="cam-opt" @click="game.advanceTime()">+3小时</button>
+              <button class="cam-opt with-icon" @click="game.advanceTime()"><Clock />+3小时</button>
+              <button class="cam-opt" @click="game.panel('weather')">天气预报</button>
             </template>
 
             <template v-else-if="cam.tab === '换装'">
@@ -353,7 +395,7 @@ watch(
                 v-for="(fav, i) in s.savedOutfits || []"
                 :key="'fav-' + i"
                 class="cam-opt"
-                @click="game.wearOutfit(fav)"
+                @click="selectOutfit(fav)"
               >
                 收藏{{ i + 1 }}
               </button>
@@ -362,18 +404,34 @@ watch(
                 :key="set.id"
                 class="cam-opt"
                 :class="{ on: s.look?.top === set.outfit.top && s.look?.bottom === set.outfit.bottom }"
-                @click="game.wearOutfit(set.outfit)"
+                @click="selectOutfit(set.outfit)"
               >
                 {{ set.name }}
               </button>
             </template>
           </div>
-          <p class="cam-tip">拖动旋转视角 · 滚轮/双指缩放 · 右键或 WASD 平移 · 空格拍照</p>
+          <p class="cam-tip">
+            {{
+              cam.lens === 'front'
+                ? '前置自拍 · 镜头里的访客会凑过来合影 · F 切换后置 · 空格拍照'
+                : '后置镜头 · 拖动调整视角 · 滚轮缩放焦距 · F 切到前置自拍 · 空格拍照'
+            }}
+          </p>
         </div>
 
-        <button class="shutter-btn" aria-label="拍照" title="按下快门 (Space)" @click="snap">
-          <span><Camera /></span>
-        </button>
+        <div class="cam-shoot-group">
+          <button
+            class="flip-btn"
+            aria-label="切换前后摄像头"
+            :title="cam.lens === 'rear' ? '切换到前置自拍 (F)' : '切换到后置镜头 (F)'"
+            @click="game.toggleCameraLens()"
+          >
+            <SwitchCamera />
+          </button>
+          <button class="shutter-btn" aria-label="拍照" title="按下快门 (Space)" @click="snap">
+            <span><Camera /></span>
+          </button>
+        </div>
       </footer>
     </template>
   </div>
@@ -541,6 +599,7 @@ watch(
   display: flex;
   align-items: center;
   gap: 0.48em;
+  flex-wrap: wrap;
 }
 .cam-pill,
 .cam-icon-btn {
@@ -574,6 +633,29 @@ watch(
   color: #6d4116;
   box-shadow: 0 0.18em 0 #dfa941;
 }
+.lens-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.18em;
+  border-radius: 2em;
+  background: #fffbeae8;
+  border: 0.14em solid #fffdf5;
+  box-shadow: 0 0.18em 0 #ddc99d;
+  pointer-events: auto;
+}
+.lens-opt {
+  padding: 0.3em 0.78em;
+  border-radius: 1.6em;
+  color: #7c5838;
+  font-size: 0.88em;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.lens-opt.on {
+  background: #38b795;
+  color: #fff;
+  box-shadow: 0 0.1em 0 #268c70;
+}
 .cam-meta {
   padding: 0.38em 0.85em;
   border-radius: 2em;
@@ -581,6 +663,31 @@ watch(
   color: #fffced;
   font-size: 0.84em;
   white-space: nowrap;
+}
+.selfie-banner {
+  position: absolute;
+  top: calc(var(--base) + 3.1em);
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42em;
+  padding: 0.44em 1.05em;
+  border-radius: 2em;
+  background: #fff8e2f0;
+  border: 0.14em solid #fffdf7;
+  color: #6b451f;
+  font-size: 0.88em;
+  font-weight: 800;
+  box-shadow: 0 0.22em 0.8em #3e2b1730;
+  white-space: nowrap;
+  animation: pop-in 0.2s ease-out;
+}
+.selfie-banner svg {
+  width: 1.15em;
+  height: 1.15em;
+  color: #36b593;
+  stroke-width: 2.5;
 }
 .restore-ui {
   position: absolute;
@@ -644,7 +751,7 @@ watch(
 .cam-deck {
   border-radius: 1.5em;
   padding: 0.56em 0.88em 0.52em;
-  max-width: min(82vw, 44em);
+  max-width: min(76vw, 44em);
   pointer-events: auto;
 }
 .cam-tabs {
@@ -690,6 +797,15 @@ watch(
   font-size: 0.86em;
   white-space: nowrap;
 }
+.cam-opt.with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+}
+.cam-opt.with-icon svg {
+  width: 1em;
+  height: 1em;
+}
 .cam-opt.icon-only {
   padding: 0.38em 0.54em;
   display: grid;
@@ -703,6 +819,23 @@ watch(
   background: #38b795;
   color: white;
 }
+.cam-status {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  padding: 0.36em 0.82em;
+  border-radius: 1.1em;
+  background: #eef7f1;
+  color: #267860;
+  font-size: 0.84em;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.cam-status svg {
+  width: 1.1em;
+  height: 1.1em;
+}
 .cam-sep {
   width: 1px;
   height: 1.4em;
@@ -715,6 +848,31 @@ watch(
   font-size: 0.74em;
   color: #997450;
   font-weight: 600;
+}
+.cam-shoot-group {
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+  flex: none;
+}
+.flip-btn {
+  flex: none;
+  width: 3.1em;
+  height: 3.1em;
+  border-radius: 50%;
+  background: #fffbeae8;
+  border: 0.14em solid #fffdf5;
+  color: #6c4b31;
+  display: grid;
+  place-items: center;
+  box-shadow:
+    0 0.2em 0 #d8c499,
+    0 0.35em 0.9em #33261a33;
+}
+.flip-btn svg {
+  width: 1.45em;
+  height: 1.45em;
+  stroke-width: 2.3;
 }
 .shutter-btn {
   flex: none;
@@ -749,8 +907,12 @@ watch(
     display: none;
   }
   .cam-deck {
-    max-width: calc(100vw - 6.6em);
+    max-width: calc(100vw - 9.8em);
     padding: 0.44em 0.65em;
+  }
+  .flip-btn {
+    width: 2.65em;
+    height: 2.65em;
   }
   .shutter-btn {
     width: 3.8em;

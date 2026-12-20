@@ -243,7 +243,8 @@ export function weatherEffects(engine, parent, mobile) {
   }
 
   return function update(curve, camera, focus, time, season, blend, active, daylight) {
-    const strength = Math.max(blend.rain, blend.snow, blend.petals)
+    const snowBlend = season === '冬' ? blend.snow : 0
+    const strength = Math.max(blend.rain, snowBlend, blend.petals)
     airEntity.isActive = active && strength > 0.015
     splashEntity.isActive = active && blend.rain > 0.04
     if (!airEntity.isActive && !splashEntity.isActive) return
@@ -260,9 +261,9 @@ export function weatherEffects(engine, parent, mobile) {
       spanY = 10.5
 
     // Pick the dominant airborne layer (transitions smoothly via alpha).
-    const isRain = blend.rain >= blend.snow && blend.rain >= blend.petals
-    const isSnow = !isRain && blend.snow >= blend.petals
-    const layerAlpha = isRain ? blend.rain : isSnow ? blend.snow : blend.petals
+    const isRain = blend.rain >= snowBlend && blend.rain >= blend.petals
+    const isSnow = !isRain && snowBlend >= blend.petals
+    const layerAlpha = isRain ? blend.rain : isSnow ? snowBlend : blend.petals
 
     if (airEntity.isActive) {
       const palette = SEASON_PETAL_COLORS[season] || SEASON_PETAL_COLORS.春

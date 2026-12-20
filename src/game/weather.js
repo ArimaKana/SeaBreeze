@@ -71,6 +71,13 @@ export const WEATHERS = {
 
 export const WEATHER_IDS = Object.keys(WEATHERS)
 
+export const SEASON_WEATHERS = {
+  春: ['sunny', 'breeze', 'cloudy', 'rain'],
+  夏: ['sunny', 'breeze', 'cloudy', 'rain'],
+  秋: ['sunny', 'breeze', 'cloudy', 'rain'],
+  冬: ['sunny', 'cloudy', 'snow', 'breeze'],
+}
+
 // Cumulative seasonal probabilities for natural weather transitions.
 const WEIGHTS = {
   春: [
@@ -103,6 +110,11 @@ export function isWeatherId(id) {
   return typeof id === 'string' && Object.hasOwn(WEATHERS, id)
 }
 
+export function isWeatherAllowedInSeason(id, season = '春') {
+  const pool = SEASON_WEATHERS[season] || SEASON_WEATHERS.春
+  return pool.includes(id)
+}
+
 export function weatherLabel(id, season = '春') {
   const def = WEATHERS[id] || WEATHERS.sunny
   return def.seasonNames?.[season] || def.name
@@ -126,22 +138,27 @@ export function weatherForSlot(season, day, period) {
   if (season === '春' && day === 1 && period === 1) return 'sunny'
   const roll = hashSlot(season, day, period)
   const table = WEIGHTS[season] || WEIGHTS.春
-  for (const [id, edge] of table) if (roll < edge) return id
-  return table.at(-1)[0]
+  let picked = table.at(-1)[0]
+  for (const [id, edge] of table) {
+    if (roll < edge) {
+      picked = id
+      break
+    }
+  }
+  return isWeatherAllowedInSeason(picked, season) ? picked : 'sunny'
 }
 
 export function weatherAt(state, now = Date.now()) {
   const time = islandTime(state, now)
   const period = Math.floor(time.hour / PERIOD_HOURS) % 4
-  const natural = weatherForSlot(time.season, time.day, period)
-  const manual = isWeatherId(state?.weather)
-  const id = manual ? state.weather : natural
+  const raw = weatherForSlot(time.season, time.day, period)
+  const id = isWeatherAllowedInSeason(raw, time.season) ? raw : 'sunny'
   const def = WEATHERS[id]
   return {
     ...def,
     id,
-    natural,
-    manual,
+    natural: id,
+    manual: false,
     period,
     season: time.season,
     day: time.day,

@@ -67,31 +67,16 @@ try {
   await closeNews(page)
   await button('背包').waitFor()
 
-  // ── 2. Weather system (panel, forecast, breeze/petals, rain, snow) ──
+  // ── 2. Weather system (auto-only panel & natural forecast, no manual switches) ──
   await click('天气')
-  await page.getByRole('dialog', { name: '小岛天气' }).waitFor()
-  await click('落樱')
+  const weatherDialog = page.getByRole('dialog', { name: '小岛天气' })
+  await weatherDialog.waitFor()
+  assert.equal(await weatherDialog.getByRole('button', { name: '飘雪', exact: true }).count(), 0)
+  assert.equal(await weatherDialog.getByRole('button', { name: '小雨', exact: true }).count(), 0)
+  assert.equal(await weatherDialog.getByRole('button', { name: '自动', exact: true }).count(), 0)
   await shot('weather-panel')
   await click('关闭')
-  await page.waitForTimeout(700)
-  await shot('weather-petals')
-
-  await click('天气')
-  await click('小雨')
-  await click('关闭')
-  await page.waitForTimeout(700)
-  await shot('weather-rain')
-
-  await click('天气')
-  await click('飘雪')
-  await click('关闭')
-  await page.waitForTimeout(700)
-  await shot('weather-snow')
-
-  await click('天气')
-  await click('晴朗')
-  await click('关闭')
-  await page.waitForTimeout(600)
+  await page.waitForTimeout(350)
 
   // ── 3. Beach footprints orientation (walk along southern beach) ──
   await click('地图')
@@ -114,14 +99,29 @@ try {
   await page.keyboard.up('a')
   await shot('beach-footprints')
 
-  // ── 4. Camera photo mode, filter, frame, shutter capture & album ──
+  // ── 4. Camera photo mode: rear/front lens switch, no B&W filter, no manual weather, shutter & album ──
   await page.keyboard.press('p')
   await button('退出相机').waitFor()
-  await page.getByRole('button', { name: '特写', exact: true }).click()
+  assert.equal(await button('后置').getAttribute('aria-pressed'), 'true')
+  await shot('camera-rear')
+
+  // Check 场景 tab has no manual weather buttons
+  await page.getByRole('button', { name: '场景', exact: true }).click()
+  assert.equal(await page.getByRole('button', { name: '飘雪', exact: true }).count(), 0)
+  assert.equal(await page.getByRole('button', { name: '小雨', exact: true }).count(), 0)
+
+  // Check 滤镜 tab has 5 filters and NO 黑白 filter
+  await page.getByRole('button', { name: '滤镜', exact: true }).click()
+  assert.equal(await page.getByRole('button', { name: '黑白', exact: true }).count(), 0)
+  await page.getByRole('button', { name: '暖阳', exact: true }).click()
+
+  // Switch to Front Selfie lens
+  await click('前置自拍')
+  assert.equal(await button('前置自拍').getAttribute('aria-pressed'), 'true')
+  await page.getByRole('button', { name: '机位', exact: true }).click()
+  await page.getByRole('button', { name: '自拍', exact: true }).click()
   await page.getByRole('button', { name: '动作', exact: true }).click()
   await page.getByRole('button', { name: '招手', exact: true }).click()
-  await page.getByRole('button', { name: '滤镜', exact: true }).click()
-  await page.getByRole('button', { name: '暖阳', exact: true }).click()
   await page.getByRole('button', { name: '画框', exact: true }).click()
   await page.getByRole('button', { name: '拍立得', exact: true }).click()
   await page.waitForTimeout(500)
@@ -144,6 +144,22 @@ try {
   await page.getByRole('dialog', { name: '我的相册' }).waitFor()
   await shot('album')
   await click('关闭')
+  await page.keyboard.press('Escape')
+  await button('背包').waitFor()
+
+  // ── 5. Group selfie: visit a live island visitor, open rear camera, flip to front selfie and verify they gather to pose ──
+  await click('访客')
+  await page.getByRole('dialog', { name: '海岛访客' }).waitFor()
+  await button('去看看').click()
+  await page.waitForTimeout(350)
+  await page.keyboard.press('p')
+  await button('退出相机').waitFor()
+  assert.equal(await button('后置').getAttribute('aria-pressed'), 'true')
+  await page.keyboard.press('f')
+  assert.equal(await button('前置自拍').getAttribute('aria-pressed'), 'true')
+  await page.locator('.selfie-banner').filter({ hasText: '正在和你一起合影！' }).waitFor({ timeout: 8000 })
+  await page.waitForTimeout(500)
+  await shot('selfie-group')
   await page.keyboard.press('Escape')
   await button('背包').waitFor()
 
