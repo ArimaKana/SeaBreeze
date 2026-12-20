@@ -157,22 +157,41 @@ export function printedSkirt(p, { bottom, bottomColor: color }, engine) {
     box(buckle, leather, 0, 0, 0.009, 0.078, 0.042, 0.018, 0.008)
     box(buckle, gold, 0.022, 0, 0.018, 0.054, 0.012, 0.012, 0.004)
   } else if (bottom === 'sakura') {
+    // Long crisp-pleated spring hanami outing skirt with ivory-matcha waist sash & dangling sakura cords.
     mesh = drape(
       [
-        [0.44, 0.255],
-        [0.415, 0.34],
-        [0.365, 0.5],
-        [0.295, 0.662],
+        [0.424, 0.212],
+        [0.402, 0.315],
+        [0.362, 0.465],
+        [0.326, 0.575],
+        [0.295, 0.663],
       ],
-      14,
-      0.022,
-      0.012,
+      18,
+      0.015,
     )
-    const ribbon = tintHex(color, -0.26)
-    sash(p, ribbon)
-    backBow(p, ribbon)
-    pendant = group(null, 0.088, 0.66, 0.266)
-    flowerPin(group(pendant).setRotation(-0.24, 0.28, 0).setScale(1.05), '#ffe6f0', gold)
+    sash(p, '#fffaf0')
+    lathe(
+      p,
+      '#5ea867',
+      0,
+      0,
+      0,
+      [
+        [0.294, 0.692],
+        [0.287, 0.707],
+      ],
+      48,
+    ).scale.z = 0.89
+    backBow(p, '#fffaf0')
+    pendant = group(null, -0.095, 0.66, 0.265)
+    const cord = group(pendant).setRotation(-0.24, -0.28, 0)
+    for (const s of [-1, 1]) {
+      const x = s * 0.03,
+        y = -0.12 + s * 0.024
+      rod(cord, gold, [0, 0, 0], [x, y, 0], 0.006)
+      ball(cord, s > 0 ? '#ffe4ee' : '#ffffff', x, y - 0.012, 0, 0.022, 0.028, 0.014)
+    }
+    flowerPin(group(cord, 0, 0, 0.006).setScale(0.95), '#ffe4ee', gold)
   } else if (bottom === 'breeze') {
     mesh = drape(
       [

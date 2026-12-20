@@ -157,22 +157,34 @@ function meadow(ctx, color) {
 }
 
 function sakuraPrint(ctx, color) {
-  fade(ctx, tintHex(color, 0.48), color)
+  fade(ctx, tintHex(color, 0.16), tintHex(color, -0.16))
+  // Sweeping spring breeze ribbons carrying falling white & blush sakura blossoms
+  ctx.strokeStyle = '#ffffff36'
+  ctx.lineWidth = 2.4
+  for (let row = 0; row < 2; row++) {
+    ctx.beginPath()
+    for (let x = 0; x <= 512; x += 4) ctx.lineTo(x, 48 + row * 34 + 10 * Math.sin((x * tau) / 128 + row * 1.6))
+    ctx.stroke()
+  }
   for (let i = 0; i < 8; i++) {
     const x = i * 64
-    blossom(ctx, x + 22, 68, 14, '#fff4f8', '#ffcf6e', 5)
-    blossom(ctx, x + 50, 38, 10, '#ffe3ee', '#ffcf6e', 5)
+    blossom(ctx, x + 22, 74, 13.5, '#ffffff', '#ffd65c', 5)
+    blossom(ctx, x + 50, 42, 9.5, '#ffe0ec', '#ffd65c', 5)
     for (const [dx, y, a] of [
-      [8, 92, 0.5],
-      [42, 86, -0.7],
-      [34, 24, 0.8],
-      [56, 66, -0.3],
+      [8, 92, 0.55],
+      [42, 88, -0.75],
+      [34, 26, 0.82],
+      [56, 66, -0.35],
     ])
-      oval(ctx, '#fff0f6', x + dx, y, 3.2, 6, a)
+      oval(ctx, '#fff2f7', x + dx, y, 3, 6.2, a)
   }
-  ctx.fillStyle = ivory
-  ctx.fillRect(0, 114, 512, 14)
-  for (let i = 0; i < 32; i++) oval(ctx, ivory, i * 16 + 8, 114, 8.2, 7.5)
+  // Crisp ivory & gold spring outing hem border
+  ctx.fillStyle = '#fff9f0'
+  ctx.fillRect(0, 113, 512, 15)
+  ctx.fillStyle = gold
+  ctx.fillRect(0, 115, 512, 2.5)
+  ctx.fillStyle = tintHex(color, -0.28)
+  ctx.fillRect(0, 122, 512, 6)
 }
 
 function seaWavePrint(ctx, color) {

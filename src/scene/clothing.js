@@ -19,6 +19,7 @@ function longSleeves(wear) {
     'cherries',
     'trench',
     'coat',
+    'bolero',
     'smock',
     'yukata',
     'shawl',

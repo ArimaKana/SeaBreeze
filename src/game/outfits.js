@@ -27,7 +27,7 @@ function ensemble(top, t, bottom, b, shoes, s, bag, k) {
   }
 }
 export const outfits = {
-  sakura: ensemble('bolero', 4, 'sakura', 9, 'flats', 5, 'wicker', 11),
+  sakura: ensemble('bolero', 12, 'sakura', 3, 'ankleBoots', 2, 'wicker', 11),
   clover: ensemble('vest', 0, 'clover', 7, 'maryjane', 11, 'wreath', 0),
   wisteria: ensemble('laceCollar', 5, 'wisteria', 4, 'maryjane', 0, 'none', 0),
   gardener: ensemble('smock', 11, 'culottes', 1, 'lace', 3, 'wicker', 11),

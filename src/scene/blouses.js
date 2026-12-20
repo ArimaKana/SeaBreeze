@@ -143,35 +143,52 @@ function cherries(p, bib) {
 }
 
 function bolero(p, bib, color) {
-  // Spring scalloped bolero over an ivory blouse with a pink sakura pin.
-  const trim = tintHex(color, -0.22)
+  // Spring open-front sakura haori-bolero over a soft blush blouse with golden clasp & sakura sprig.
+  const rose = '#d94d6c'
+  const inner = '#ffe3ec'
+  const trim = color === '#f7fbff' ? '#f398b2' : tintHex(color, -0.22)
   const v = [
-    [bib ? 0.85 : 0.72, 0.088],
-    [0.86, 0.115],
-    [0.95, 0.142],
-    [1.015, 0.125],
+    [bib ? 0.855 : 0.695, 0.082],
+    [0.83, 0.092],
+    [0.915, 0.112],
+    [0.965, 0.118],
+    [1.002, 0.114],
   ]
   front(
     p,
-    ivory,
+    inner,
     v.map(([y, r]) => [y, -r, r]),
-    0.011,
+    0.012,
   )
+  // Vertical front lapels framing the open spring bolero
   for (const s of [-1, 1]) {
     front(
       p,
       trim,
-      v.map(([y, r]) => [y, s * r - 0.014, s * r + 0.014]),
-      0.015,
+      v.map(([y, r]) => [y, s * r - 0.018, s * r + 0.018]),
+      0.016,
+    )
+    front(
+      p,
+      rose,
+      v.map(([y, r]) => [y, s * (r - 0.014) - 0.006, s * (r - 0.014) + 0.006]),
+      0.019,
     )
   }
-  const tie = group(p, 0, bib ? 0.945 : 0.922, 0.236).setScale(bib ? 0.65 : 0.86)
-  bow(tie, '#ea6c92')
-  ball(tie, ivory, 0, 0.005, 0.044, 0.018)
+  // Delicate golden haori cord clasp connecting the two open bolero fronts
+  const claspY = bib ? 0.935 : 0.885
+  const claspZ = shirtDepth * shirtRadius(claspY) + 0.022
+  rod(p, gold, [-0.095, claspY, claspZ - 0.012], [0, claspY - 0.012, claspZ], 0.007)
+  rod(p, gold, [0.095, claspY, claspZ - 0.012], [0, claspY - 0.012, claspZ], 0.007)
+  for (const s of [-1, 1]) ball(p, rose, s * 0.096, claspY, claspZ - 0.008, 0.016, 0.016, 0.01)
+  ball(p, '#fff9ec', 0, claspY - 0.012, claspZ + 0.006, 0.02)
   if (!bib) {
-    const pin = group(p, 0.128, 0.862, 0.214).setRotation(0, 0.42, 0.14).setScale(0.84)
-    ball(pin, '#69b36b', 0.042, -0.025, -0.004, 0.02, 0.048, 0.008).rotation.z = -0.82
-    flowerPin(pin, '#ffd5e4', '#ffbe4f')
+    for (const y of [0.745, 0.808]) ball(p, '#fffdf6', 0, y, 0.214, 0.014, 0.014, 0.009)
+    // Sculpted sakura blossom & fresh matcha leaf pinned along the left lapel
+    const pin = group(p, 0.116, 0.922, 0.202).setRotation(0, 0.42, 0.15).setScale(0.95)
+    ball(pin, '#5ea867', 0.044, -0.022, -0.004, 0.02, 0.052, 0.008).rotation.z = -0.82
+    ball(pin, '#7ec278', -0.036, 0.028, -0.004, 0.016, 0.04, 0.008).rotation.z = 0.75
+    flowerPin(pin, '#fff4f8', '#ffcf54')
   }
 }
 
@@ -874,6 +891,27 @@ export function blouseSleeve(p, { top, topColor: color }) {
     )
     cyl(p, jade, 0, -0.158, 0, 0.139, 0.037, 0.135, 28)
     cyl(p, gold, 0, -0.126, 0, 0.132, 0.009, 0.13, 28)
+  } else if (top === 'bolero') {
+    // Graceful mid-flared spring sakura cardigan sleeves with blush-pink cuff & gold edge
+    lathe(
+      p,
+      color,
+      0,
+      0,
+      0,
+      [
+        [0, -0.172],
+        [0.128, -0.172],
+        [0.132, -0.148],
+        [0.106, -0.042],
+        [0.096, 0.014],
+        [0.072, 0.052],
+        [0, 0.074],
+      ],
+      28,
+    )
+    cyl(p, '#f398b2', 0, -0.158, 0, 0.135, 0.036, 0.131, 28)
+    cyl(p, gold, 0, -0.132, 0, 0.133, 0.011, 0.131, 28)
   } else if (top === 'yukata') {
     // Wide open festival kimono sleeve with crimson & gold cuff bands
     lathe(
