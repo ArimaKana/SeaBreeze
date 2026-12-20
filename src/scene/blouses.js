@@ -263,7 +263,595 @@ function coat(p, bib, color) {
   }
 }
 
-export const blouses = { ribbon, petal, wrap, cardigan, moon, cherries, bolero, sundress, trench, coat }
+function vest(p, bib, color) {
+  // Spring knitted sweater-vest over crisp white shirt with green V-trim & 4-leaf clover pin.
+  const trim = '#4c8f58'
+  const dark = tintHex(color, -0.22)
+  const v = [
+    [bib ? 0.875 : 0.815, 0.012],
+    [0.91, 0.092],
+    [0.955, 0.128],
+    [0.995, 0.148],
+    [1.022, 0.118],
+  ]
+  const inset = (scale) =>
+    v.map(([y, x]) => {
+      const r = Math.min(0.185, x * scale * (bib ? 0.62 : 1))
+      return [y, -r, r]
+    })
+  front(p, trim, inset(1.32), 0.01)
+  front(p, gold, inset(1.17), 0.013)
+  front(p, '#ffffff', inset(1.01), 0.016)
+  // Crisp white shirt collar points
+  for (const s of [-1, 1]) {
+    ball(p, '#ffffff', s * 0.072, 1.005, 0.145, 0.078, 0.038, 0.028, 16).setRotation(0.68, -s * 0.28, s * 0.48)
+  }
+  if (!bib) {
+    // Raised argyle knit stripes and wooden vest buttons
+    front(
+      p,
+      dark,
+      [
+        [0.685, -0.018, 0.018],
+        [0.822, -0.018, 0.018],
+      ],
+      0.011,
+    )
+    for (const y of [0.715, 0.77, 0.825]) ball(p, '#8a5534', 0, y, 0.22 - (y - 0.7) * 0.05, 0.017, 0.017, 0.011)
+    // Trim hem band around lower vest
+    const hem = (t, u) => {
+      const a = tau * u
+      const y = 0.685 + t * 0.036
+      const r = shirtRadius(y) + 0.013
+      return [r * Math.sin(a), y, r * shirtDepth * Math.cos(a)]
+    }
+    panel(p, trim, [0, 1], hem, 48)
+    // Four-leaf clover brooch on chest
+    const pin = group(p, 0.118, 0.862, 0.198).setRotation(0, 0.42, 0.1)
+    for (let i = 0; i < 4; i++) {
+      const a = (i * tau) / 4 + Math.PI / 4
+      ball(pin, '#57aa5b', 0.025 * Math.sin(a), 0.025 * Math.cos(a), 0, 0.02, 0.026, 0.011).rotation.z = -a
+    }
+    ball(pin, gold, 0, 0, 0.012, 0.014)
+  }
+}
+
+function laceCollar(p, bib, color) {
+  // Spring cottagecore square lace collar with scalloped trim & front satin corset lacing.
+  const lace = '#fffdf6'
+  const ribbonCol = tintHex(color, -0.3)
+  if (!bib) {
+    const edge = (t, u) => {
+      const a = tau * u
+      const frontFlat = Math.cos(a) > 0.25 ? 0.128 : 0.088 + 0.03 * Math.cos(a) ** 2
+      const scallop = 0.014 * Math.cos(14 * a)
+      const y = 1.038 - t * (frontFlat + scallop)
+      const r = shirtRadius(y) + 0.02
+      return [r * Math.sin(a), y, r * 0.848 * Math.cos(a)]
+    }
+    panel(p, tintHex(color, 0.38), [1, 0.9], edge, 84)
+    panel(p, lace, [0.9, 0.6, 0.3, 0], edge, 84)
+    // Ivory front corset inset panel with criss-cross ribbon lacing
+    front(
+      p,
+      ivory,
+      [
+        [0.685, -0.075, 0.075],
+        [0.78, -0.078, 0.078],
+        [0.88, -0.082, 0.082],
+      ],
+      0.012,
+    )
+    for (const s of [-1, 1]) {
+      front(
+        p,
+        ribbonCol,
+        [
+          [0.685, s * 0.075 - 0.01, s * 0.075 + 0.01],
+          [0.88, s * 0.082 - 0.01, s * 0.082 + 0.01],
+        ],
+        0.016,
+      )
+    }
+    for (const [y0, y1] of [
+      [0.71, 0.765],
+      [0.77, 0.825],
+      [0.83, 0.88],
+    ]) {
+      const z0 = shirtDepth * Math.sqrt(Math.max(0, shirtRadius(y0) ** 2 - 0.068 ** 2)) + 0.019
+      const z1 = shirtDepth * Math.sqrt(Math.max(0, shirtRadius(y1) ** 2 - 0.068 ** 2)) + 0.019
+      rod(p, ribbonCol, [-0.064, y0, z0], [0.064, y1, z1], 0.008)
+      rod(p, ribbonCol, [0.064, y0, z0], [-0.064, y1, z1], 0.008)
+    }
+  }
+  const tie = group(p, 0, bib ? 0.946 : 0.902, 0.244).setScale(bib ? 0.62 : 0.82)
+  bow(tie, ribbonCol)
+  ball(tie, '#e4d4ff', 0, 0.005, 0.044, 0.02)
+}
+
+function smock(p, bib, color) {
+  // Spring botanical smock with Peter Pan collar, coral neckerchief & tulip chest pocket.
+  const scarf = '#f08758'
+  const shade = tintHex(color, -0.22)
+  for (const s of [-1, 1]) {
+    ball(p, ivory, s * 0.086, 0.992, 0.155, 0.1, 0.072, 0.032, 20).setRotation(0.74, s * 0.3, 0)
+  }
+  // Knotted neckerchief tucked at throat
+  const knot = group(p, 0, bib ? 0.944 : 0.922, 0.236).setScale(bib ? 0.72 : 0.92)
+  ball(knot, scarf, 0, 0.006, 0.012, 0.036, 0.028, 0.028)
+  for (const s of [-1, 1]) {
+    rod(knot, scarf, [0, 0, 0.006], [s * 0.056, -0.095, 0.018], 0.022, 0.011)
+  }
+  if (!bib) {
+    front(
+      p,
+      ivory,
+      [
+        [0.685, -0.024, 0.024],
+        [0.9, -0.024, 0.024],
+      ],
+      0.011,
+    )
+    for (const y of [0.73, 0.8, 0.865]) ball(p, '#9b643b', 0, y, 0.222 - (y - 0.72) * 0.05, 0.016, 0.016, 0.01)
+    // Left chest utility pocket with a tiny red tulip peeking out
+    const pk = group(p, 0.115, 0.785, 0.194).setRotation(0, 0.44, 0)
+    front(
+      p,
+      shade,
+      [
+        [0.735, 0.068, 0.165],
+        [0.818, 0.068, 0.165],
+      ],
+      0.015,
+    )
+    rod(pk, '#4f9c58', [0, 0.012, 0.008], [0.008, 0.065, 0.012], 0.008)
+    ball(pk, '#5bb05d', -0.018, 0.044, 0.01, 0.014, 0.032, 0.007).rotation.z = 0.45
+    ball(pk, '#ef5e6b', 0.008, 0.076, 0.014, 0.024, 0.028, 0.016)
+    ball(pk, '#ff98a4', 0.008, 0.088, 0.018, 0.015, 0.016, 0.01)
+  }
+}
+
+function yukata(p, bib, color) {
+  // Summer festival yukata with diagonal kimono lapel, coral-red & gold piping, and firework motif.
+  const red = '#e04850'
+  for (const s of [1, -1]) {
+    const cut = [0.915, 0.96, 0.995, 1.025]
+    if (s === 1) cut.unshift(0.884)
+    else if (bib) cut.unshift(0.855)
+    else cut.unshift(0.695, 0.79, 0.87)
+    const lapel = (offset, width) =>
+      cut.map((y) => {
+        const x = s * ((y - 0.879) * 0.8 + offset)
+        return [y, x - width / 2, x + width / 2]
+      })
+    const lift = s > 0 ? 0.008 : 0.018
+    front(p, red, lapel(0, 0.098), lift)
+    front(p, ivory, lapel(-0.01, 0.056), lift + 0.004)
+    front(p, gold, lapel(0.034, 0.01), lift + 0.005)
+  }
+  if (!bib) {
+    // Sparkling summer firework pin on the right chest
+    const spark = group(p, -0.118, 0.832, 0.198).setRotation(0, -0.44, 0)
+    for (let i = 0; i < 8; i++) {
+      const a = (i * tau) / 8
+      rod(spark, i % 2 ? '#ff9db3' : gold, [0, 0, 0], [Math.sin(a) * 0.048, Math.cos(a) * 0.048, 0], 0.005)
+      ball(spark, i % 2 ? '#ffe588' : '#ff7b89', Math.sin(a) * 0.052, Math.cos(a) * 0.052, 0.002, 0.009)
+    }
+    ball(spark, '#fff8d4', 0, 0, 0.008, 0.014)
+  }
+}
+
+function aloha(p, bib, color) {
+  // Tropical summer camp-collar Aloha shirt with coconut buttons & sculpted hibiscus blossoms.
+  const lapelCol = tintHex(color, 0.16)
+  // Open camp collar V revealing warm ivory undershirt
+  front(
+    p,
+    ivory,
+    [
+      [0.9, -0.008, 0.008],
+      [0.96, -0.072, 0.072],
+      [1.015, -0.098, 0.098],
+    ],
+    0.011,
+  )
+  for (const s of [-1, 1]) {
+    const flap = group(p, s * 0.118, 0.976, 0.166).setRotation(0.56, s * 0.42, -s * 0.48)
+    ball(flap, lapelCol, 0, 0, 0, 0.088, 0.062, 0.018, 18)
+  }
+  if (!bib) {
+    front(
+      p,
+      tintHex(color, -0.14),
+      [
+        [0.685, -0.019, 0.019],
+        [0.9, -0.019, 0.019],
+      ],
+      0.012,
+    )
+    for (const y of [0.735, 0.805, 0.875]) ball(p, '#8a522d', 0, y, 0.222 - (y - 0.72) * 0.05, 0.017, 0.017, 0.011)
+  }
+  // Sculpted tropical hibiscus blossoms + palm leaf fronds
+  const blooms = bib
+    ? [[0.115, 0.918, 0.196, 0.42, 0.74, '#ffe169']]
+    : [
+        [0.122, 0.858, 0.198, 0.44, 0.95, '#ffe169'],
+        [-0.126, 0.742, 0.194, -0.46, 0.86, '#fff5e4'],
+      ]
+  for (const [x, y, z, ry, sc, pet] of blooms) {
+    const fl = group(p, x, y, z).setRotation(0, ry, 0.15).setScale(sc)
+    for (const [lx, ly, rz] of [
+      [-0.042, -0.025, 0.95],
+      [0.044, 0.026, -0.82],
+    ])
+      ball(fl, '#3f9d60', lx, ly, -0.005, 0.02, 0.054, 0.008).rotation.z = rz
+    flowerPin(fl, pet, '#e8514d')
+  }
+}
+
+function halter(p, bib, color) {
+  // Breezy summer ruffled sweetheart blouse with mint ribbon ties & sunny lemon slice brooch.
+  const mint = '#4bb39b'
+  if (!bib) {
+    const edge = (t, u) => {
+      const a = tau * u
+      const ruffle = 0.015 * Math.sin(14 * a)
+      const dip = 0.052 + 0.075 * Math.cos(a) ** 2 + ruffle
+      const y = 1.036 - t * dip
+      const r = shirtRadius(y) + 0.022
+      return [r * Math.sin(a), y, r * 0.85 * Math.cos(a)]
+    }
+    panel(p, mint, [1, 0.89], edge, 84)
+    panel(p, '#fffef7', [0.89, 0.62, 0.32, 0], edge, 84)
+    for (const s of [-1, 1]) {
+      front(
+        p,
+        tintHex(color, -0.14),
+        [
+          [0.695, s * 0.072 - 0.007, s * 0.072 + 0.007],
+          [0.865, s * 0.072 - 0.007, s * 0.072 + 0.007],
+        ],
+        0.012,
+      )
+    }
+    for (const y of [0.745, 0.815]) ball(p, '#fffef7', 0, y, 0.218, 0.015, 0.015, 0.01)
+  }
+  // Twin mint shoulder bows
+  for (const s of [-1, 1]) {
+    bow(group(p, s * 0.145, 0.978, 0.148).setRotation(0.45, s * 0.55, 0).setScale(0.48), mint, false)
+  }
+  // Sculpted sunny lemon slice charm at center neckline
+  const lemon = group(p, 0, bib ? 0.935 : 0.895, 0.248).setScale(bib ? 0.72 : 0.95)
+  cyl(lemon, '#ffcf38', 0, 0, 0, 0.048, 0.015, 0.048, 20).rotation.x = Math.PI / 2
+  cyl(lemon, '#fffdf2', 0, 0, 0.003, 0.04, 0.013, 0.04, 20).rotation.x = Math.PI / 2
+  cyl(lemon, '#ffe05c', 0, 0, 0.006, 0.032, 0.011, 0.032, 16).rotation.x = Math.PI / 2
+  for (let i = 0; i < 6; i++) {
+    const a = (i * tau) / 6
+    rod(lemon, '#fffdf2', [0, 0, 0.012], [Math.sin(a) * 0.032, Math.cos(a) * 0.032, 0.012], 0.003)
+  }
+  ball(lemon, '#4fb36b', 0.044, 0.032, 0.002, 0.018, 0.036, 0.008).rotation.z = -0.82
+}
+
+function shawl(p, bib, color) {
+  // Autumn blouse draped with a cozy cinnamon-striped knit shawl & golden ginkgo brooch.
+  const knit = '#c66838'
+  const stripe = '#f5ba4a'
+  const edge = (t, u) => {
+    const a = tau * u
+    const backV = 0.145 * (1 - Math.cos(a)) * 0.5
+    const frontDrop = 0.095 * Math.max(0, Math.cos(a))
+    const y = 1.04 - t * (0.075 + backV + frontDrop)
+    const r = shirtRadius(y) + 0.026
+    return [r * Math.sin(a), y, r * 0.855 * Math.cos(a)]
+  }
+  panel(p, stripe, [1, 0.86], edge, 76)
+  panel(p, ivory, [0.86, 0.78], edge, 76)
+  panel(p, knit, [0.78, 0.5, 0.25, 0], edge, 76)
+  // Knotted shawl ends hanging neatly down the center chest
+  ball(p, tintHex(knit, -0.14), 0, bib ? 0.935 : 0.892, 0.25, 0.056, 0.044, 0.036)
+  if (!bib) {
+    for (const s of [-1, 1]) {
+      front(
+        p,
+        knit,
+        [
+          [0.735, s * 0.015 + (s > 0 ? 0 : -0.058), s * 0.015 + (s > 0 ? 0.058 : 0)],
+          [0.885, s * 0.005 + (s > 0 ? 0 : -0.048), s * 0.005 + (s > 0 ? 0.048 : 0)],
+        ],
+        0.022,
+      )
+      for (let i = 0; i < 3; i++) {
+        const fx = s * (0.022 + i * 0.02)
+        rod(p, stripe, [fx, 0.735, 0.228], [fx, 0.7, 0.234], 0.007)
+      }
+    }
+  }
+  // Fan-shaped golden ginkgo brooch pinned on the knot
+  const ginkgo = group(p, 0, bib ? 0.942 : 0.898, 0.286).setScale(bib ? 0.8 : 1)
+  for (const a of [-0.42, 0, 0.42]) {
+    ball(ginkgo, '#ffcb3d', Math.sin(a) * 0.028, 0.016 + Math.cos(a) * 0.02, 0, 0.022, 0.034, 0.01).rotation.z = -a
+  }
+  rod(ginkgo, '#8f5928', [0, 0.006, 0], [0, -0.032, 0], 0.006)
+}
+
+function flannel(p, bib, color) {
+  // Autumn harvest plaid-yoke workshirt with neckerchief & dual flap pockets.
+  const yoke = '#4e784c'
+  const plaid = '#ffe59c'
+  const deep = tintHex(color, -0.26)
+  const edge = (t, u) => {
+    const a = tau * u
+    const y = 1.036 - t * 0.115
+    const r = shirtRadius(y) + 0.016
+    return [r * Math.sin(a), y, r * 0.848 * Math.cos(a)]
+  }
+  panel(p, plaid, [1, 0.88], edge, 64)
+  panel(p, yoke, [0.88, 0.45, 0], edge, 64)
+  // Folded shirt collar points & warm russet bandana knot
+  for (const s of [-1, 1]) {
+    ball(p, deep, s * 0.082, 0.996, 0.158, 0.086, 0.052, 0.026, 18).setRotation(0.7, -s * 0.26, s * 0.5)
+  }
+  const bandana = group(p, 0, bib ? 0.942 : 0.922, 0.24).setScale(bib ? 0.72 : 0.95)
+  ball(bandana, '#c44530', 0, 0.008, 0.01, 0.044, 0.032, 0.026)
+  ball(bandana, '#d95b38', 0, -0.028, 0.014, 0.058, 0.042, 0.016).rotation.z = Math.PI / 4
+  if (!bib) {
+    front(
+      p,
+      deep,
+      [
+        [0.685, -0.022, 0.022],
+        [0.895, -0.022, 0.022],
+      ],
+      0.013,
+    )
+    for (const y of [0.735, 0.805, 0.875]) ball(p, gold, 0, y, 0.224 - (y - 0.72) * 0.05, 0.016, 0.016, 0.01)
+    for (const s of [-1, 1]) {
+      const lo = s > 0 ? 0.068 : -0.158
+      const hi = s > 0 ? 0.158 : -0.068
+      front(
+        p,
+        yoke,
+        [
+          [0.745, lo, hi],
+          [0.825, lo, hi],
+        ],
+        0.016,
+      )
+      ball(p, gold, s * 0.112, 0.812, 0.202, 0.013)
+    }
+  }
+}
+
+function poncho(p, bib, color) {
+  // Cozy autumn wool poncho with mock turtleneck, scalloped camel trim & golden osmanthus brooch.
+  const trim = '#d99848'
+  const deep = tintHex(color, -0.22)
+  // Snug mock turtleneck collar
+  lathe(
+    p,
+    deep,
+    0,
+    0,
+    0,
+    [
+      [0.148, 1.005],
+      [0.154, 1.045],
+      [0.132, 1.072],
+      [0.1, 1.068],
+    ],
+    28,
+  ).scale.z = 0.89
+  if (!bib) {
+    const edge = (t, u) => {
+      const a = tau * u
+      const point = 0.135 * Math.cos(a) ** 2 + 0.045
+      const wave = 0.014 * Math.cos(12 * a)
+      const y = 1.036 - t * (0.115 + point + wave)
+      const r = shirtRadius(y) + 0.028 + 0.018 * t
+      return [r * Math.sin(a), y, r * 0.86 * Math.cos(a)]
+    }
+    panel(p, gold, [1, 0.93], edge, 80)
+    panel(p, trim, [0.93, 0.82], edge, 80)
+    panel(p, color, [0.82, 0.55, 0.28, 0], edge, 80)
+    // Twin braided golden frog-clasp closures
+    for (const y of [0.835, 0.915]) {
+      const z = 0.256 - (y - 0.82) * 0.07
+      rod(p, gold, [-0.056, y, z], [0.056, y, z], 0.008)
+      for (const s of [-1, 1]) ball(p, trim, s * 0.056, y, z + 0.004, 0.016, 0.014, 0.01)
+      ball(p, gold, 0, y, z + 0.008, 0.018)
+    }
+  }
+  // Golden osmanthus cluster brooch on lapel
+  const osm = group(p, 0.118, bib ? 0.932 : 0.896, 0.236).setRotation(0, 0.42, 0.12)
+  ball(osm, '#4c7848', 0.028, -0.026, -0.004, 0.018, 0.046, 0.008).rotation.z = -0.82
+  for (const [ox, oy] of [
+    [0, 0.016],
+    [-0.022, -0.006],
+    [0.02, -0.01],
+    [0.002, -0.024],
+  ]) {
+    ball(osm, '#ffcf45', ox, oy, 0.008, 0.015, 0.015, 0.01)
+  }
+}
+
+function frostCape(p, bib, color) {
+  // Winter frosted velvet capelet with crystalline scalloped lace & sparkling 6-point snowflake brooch.
+  const frost = '#eef8ff'
+  const ice = '#8fd8f6'
+  if (!bib) {
+    const edge = (t, u) => {
+      const a = tau * u
+      const point = 0.024 * Math.cos(10 * a)
+      const drop = 0.045 + Math.cos(a) ** 2 * 0.105 + 0.055 * (1 - Math.cos(a)) * 0.5 + point
+      const y = 1.04 - t * drop
+      const r = shirtRadius(y) + 0.024
+      return [r * Math.sin(a), y, r * 0.852 * Math.cos(a)]
+    }
+    panel(p, ice, [1, 0.88], edge, 88)
+    panel(p, frost, [0.88, 0.58, 0.28, 0], edge, 88)
+    // Vertical pearl bodice trim
+    for (const y of [0.72, 0.77, 0.82]) ball(p, frost, 0, y, 0.226 - (y - 0.72) * 0.06, 0.015)
+  }
+  // Sparkling 6-point ice crystal brooch at the throat
+  const gem = group(p, 0, bib ? 0.94 : 0.902, 0.255).setScale(bib ? 0.76 : 1)
+  for (let i = 0; i < 6; i++) {
+    const a = (i * tau) / 6
+    rod(gem, '#ffffff', [0, 0, 0], [Math.sin(a) * 0.052, Math.cos(a) * 0.052, 0], 0.006)
+    ball(gem, ice, Math.sin(a) * 0.054, Math.cos(a) * 0.054, 0.002, 0.01)
+  }
+  ball(gem, '#7eefff', 0, 0, 0.012, 0.024, 0.024, 0.014)
+  if (!bib) {
+    rod(p, '#d8f1ff', [0, 0.855, 0.246], [0, 0.812, 0.242], 0.005)
+    ball(p, '#9bf0ff', 0, 0.802, 0.244, 0.017, 0.028, 0.014)
+  }
+}
+
+function turtleneck(p, bib, color) {
+  // Cozy chunky cable-knit winter turtleneck with Nordic diamond yoke & raised vertical braids.
+  const ribCol = tintHex(color, 0.08)
+  const yarn = tintHex(color, -0.14)
+  const nordicA = '#c9503d'
+  const nordicB = '#6e4532'
+  // Tall plush folded turtleneck collar
+  lathe(
+    p,
+    ribCol,
+    0,
+    0,
+    0,
+    [
+      [0.158, 0.998],
+      [0.166, 1.028],
+      [0.158, 1.064],
+      [0.132, 1.078],
+      [0.095, 1.072],
+    ],
+    28,
+  ).scale.z = 0.89
+  for (let i = 0; i < 12; i++) {
+    const a = (i * tau) / 12
+    rod(
+      p,
+      yarn,
+      [0.154 * Math.sin(a), 1.008, 0.138 * Math.cos(a)],
+      [0.148 * Math.sin(a), 1.068, 0.132 * Math.cos(a)],
+      0.008,
+    )
+  }
+  // Nordic Fair-Isle band across upper chest/shoulders
+  const band = (t, u) => {
+    const a = tau * u
+    const y = 0.915 + t * 0.062
+    const r = shirtRadius(y) + 0.014
+    return [r * Math.sin(a), y, r * shirtDepth * Math.cos(a)]
+  }
+  panel(p, nordicB, [0, 0.18], band, 48)
+  panel(p, nordicA, [0.18, 0.82], band, 48)
+  panel(p, nordicB, [0.82, 1], band, 48)
+  for (let i = -3; i <= 3; i++) {
+    const a = i * 0.28
+    const r = shirtRadius(0.946) + 0.019
+    ball(p, ivory, r * Math.sin(a), 0.946, r * shirtDepth * Math.cos(a), 0.017, 0.022, 0.01)
+  }
+  if (!bib) {
+    // Three raised vertical cable-knit braids down the front
+    for (const bx of [-0.088, 0, 0.088]) {
+      for (let k = 0; k < 5; k++) {
+        const y = 0.705 + k * 0.044
+        const r = shirtRadius(y)
+        const z = shirtDepth * Math.sqrt(Math.max(0, r * r - bx * bx)) + 0.012
+        ball(p, ribCol, bx, y, z, 0.024, 0.026, 0.014).rotation.z = k % 2 ? 0.36 : -0.36
+      }
+    }
+  }
+}
+
+function paddedCoat(p, bib, color) {
+  // Festive Chinese quilted winter cotton jacket (棉袄) with fluffy white fur trim & gold frog clasps.
+  const fur = '#fafcff'
+  // Stand-up Mandarin collar + plush white fur rim around neckline
+  lathe(
+    p,
+    color,
+    0,
+    0,
+    0,
+    [
+      [0.148, 1.008],
+      [0.146, 1.062],
+      [0.122, 1.074],
+      [0.095, 1.064],
+    ],
+    28,
+  ).scale.z = 0.89
+  for (let i = 0; i < 14; i++) {
+    const a = (i * tau) / 14
+    ball(p, fur, 0.165 * Math.sin(a), 1.022, 0.148 * Math.cos(a), 0.044, 0.038, 0.042, 10)
+  }
+  // Diagonal right-over-left Tang placket fur trim & 3 golden cloud-knot frog buttons (盘扣)
+  const diag = [
+    [0.985, 0.0],
+    [0.955, 0.072],
+    [0.905, 0.142],
+  ]
+  if (!bib) diag.push([0.82, 0.156], [0.735, 0.158])
+  for (let i = 0; i < diag.length; i++) {
+    const [y, x] = diag[i]
+    const r = shirtRadius(y)
+    const z = shirtDepth * Math.sqrt(Math.max(0, r * r - x * x)) + 0.011
+    ball(p, fur, x, y, z, 0.022, 0.022, 0.016, 10)
+  }
+  const frogs = bib
+    ? [[0.975, 0.02, 0]]
+    : [
+        [0.975, 0.02, -0.15],
+        [0.935, 0.105, -0.35],
+        [0.835, 0.154, 0],
+      ]
+  for (const [y, x, tilt] of frogs) {
+    const r = shirtRadius(y)
+    const z = shirtDepth * Math.sqrt(Math.max(0, r * r - x * x)) + 0.032
+    const clasp = group(p, x, y, z).setRotation(0, x * 2.4, tilt)
+    rod(clasp, gold, [-0.038, 0, 0], [0.038, 0, 0], 0.009)
+    ball(clasp, gold, 0, 0, 0.008, 0.018)
+    for (const s of [-1, 1]) ball(clasp, '#ffe48a', s * 0.038, 0, 0.005, 0.014, 0.014, 0.009)
+  }
+  if (!bib) {
+    // Gold brocade lower hem + snow fur trim around the jacket waist
+    const hem = (t, u) => {
+      const a = tau * u
+      const y = 0.682 + t * 0.03
+      const r = shirtRadius(y) + 0.016
+      return [r * Math.sin(a), y, r * shirtDepth * Math.cos(a)]
+    }
+    panel(p, gold, [0, 1], hem, 48)
+  }
+}
+
+export const blouses = {
+  ribbon,
+  petal,
+  wrap,
+  cardigan,
+  moon,
+  cherries,
+  bolero,
+  sundress,
+  trench,
+  coat,
+  vest,
+  laceCollar,
+  smock,
+  yukata,
+  aloha,
+  halter,
+  shawl,
+  flannel,
+  poncho,
+  frostCape,
+  turtleneck,
+  paddedCoat,
+}
 
 export function blouseSleeve(p, { top, topColor: color }) {
   if (top === 'wrap') {
@@ -286,7 +874,28 @@ export function blouseSleeve(p, { top, topColor: color }) {
     )
     cyl(p, jade, 0, -0.158, 0, 0.139, 0.037, 0.135, 28)
     cyl(p, gold, 0, -0.126, 0, 0.132, 0.009, 0.13, 28)
-  } else if (top === 'coat') {
+  } else if (top === 'yukata') {
+    // Wide open festival kimono sleeve with crimson & gold cuff bands
+    lathe(
+      p,
+      color,
+      0,
+      0,
+      0,
+      [
+        [0, -0.174],
+        [0.145, -0.174],
+        [0.148, -0.145],
+        [0.118, -0.045],
+        [0.098, 0.014],
+        [0.074, 0.052],
+        [0, 0.074],
+      ],
+      28,
+    )
+    cyl(p, '#e04850', 0, -0.158, 0, 0.151, 0.038, 0.146, 28)
+    cyl(p, gold, 0, -0.128, 0, 0.144, 0.011, 0.141, 28)
+  } else if (top === 'coat' || top === 'paddedCoat') {
     lathe(
       p,
       color,
@@ -303,12 +912,76 @@ export function blouseSleeve(p, { top, topColor: color }) {
       ],
       24,
     )
+    if (top === 'paddedCoat') cyl(p, gold, 0, -0.12, 0, 0.103, 0.014, 0.105, 22)
     // Plush snowy fur cuffs around the wrists
     for (let i = 0; i < 10; i++) {
       const a = (i * tau) / 10
       ball(p, '#f7f8fc', 0.088 * Math.sin(a), -0.156, 0.088 * Math.cos(a), 0.042, 0.038, 0.042, 10)
     }
-  } else if (top === 'trench') {
+  } else if (top === 'frostCape') {
+    // Sleek winter sleeve with icy scalloped white-aqua cuff & crystal bead
+    lathe(
+      p,
+      color,
+      0,
+      0,
+      0,
+      [
+        [0, -0.17],
+        [0.088, -0.168],
+        [0.098, -0.09],
+        [0.096, 0.012],
+        [0.068, 0.054],
+        [0, 0.073],
+      ],
+      24,
+    )
+    cyl(p, '#eef8ff', 0, -0.152, 0, 0.096, 0.042, 0.099, 22)
+    cyl(p, '#8fd8f6', 0, -0.128, 0, 0.098, 0.012, 0.1, 22)
+    ball(p, '#7eefff', 0.094, -0.15, 0.02, 0.016)
+  } else if (top === 'turtleneck') {
+    // Chunky knit winter sleeve with plump folded rib cuff
+    lathe(
+      p,
+      color,
+      0,
+      0,
+      0,
+      [
+        [0, -0.17],
+        [0.096, -0.166],
+        [0.122, -0.11],
+        [0.114, -0.032],
+        [0.098, 0.014],
+        [0.07, 0.054],
+        [0, 0.074],
+      ],
+      26,
+    )
+    cyl(p, tintHex(color, 0.08), 0, -0.154, 0, 0.106, 0.056, 0.11, 22)
+    cyl(p, '#c9503d', 0, -0.115, 0, 0.123, 0.018, 0.126, 24)
+  } else if (top === 'smock') {
+    // Softly puffed gathered botanical sleeve with crisp white ruffled elastic cuff
+    lathe(
+      p,
+      color,
+      0,
+      0,
+      0,
+      [
+        [0, -0.17],
+        [0.084, -0.165],
+        [0.124, -0.106],
+        [0.118, -0.036],
+        [0.096, 0.014],
+        [0.068, 0.055],
+        [0, 0.073],
+      ],
+      26,
+    )
+    cyl(p, ivory, 0, -0.162, 0, 0.098, 0.034, 0.088, 22)
+    cyl(p, '#f08758', 0, -0.142, 0, 0.092, 0.012, 0.094, 22)
+  } else if (top === 'trench' || top === 'flannel' || top === 'poncho' || top === 'shawl') {
     lathe(
       p,
       color,
@@ -325,8 +998,10 @@ export function blouseSleeve(p, { top, topColor: color }) {
       ],
       24,
     )
-    cyl(p, tintHex(color, -0.26), 0, -0.15, 0, 0.094, 0.052, 0.098, 22)
-    ball(p, gold, 0.088, -0.15, 0.02, 0.016)
+    const cuffCol = top === 'flannel' ? '#4e784c' : top === 'shawl' ? '#c66838' : tintHex(color, -0.26)
+    cyl(p, cuffCol, 0, -0.15, 0, 0.094, 0.052, 0.098, 22)
+    if (top === 'poncho') cyl(p, gold, 0, -0.126, 0, 0.098, 0.011, 0.1, 22)
+    else ball(p, gold, 0.088, -0.15, 0.02, 0.016)
   } else {
     const knit = top === 'cherries'
     lathe(

@@ -226,6 +226,233 @@ export function printedSkirt(p, { bottom, bottomColor: color }, engine) {
       rod(cords, '#f7f9fd', [0, 0, 0], [x, y, 0], 0.007)
       ball(cords, '#ffffff', x, y - 0.015, 0, 0.032)
     }
+  } else if (bottom === 'clover') {
+    mesh = drape(
+      [
+        [0.432, 0.272],
+        [0.404, 0.37],
+        [0.356, 0.52],
+        [0.295, 0.662],
+      ],
+      14,
+      0.02,
+      0.011,
+    )
+    const ribbon = tintHex(color, -0.25)
+    sash(p, ribbon)
+    backBow(p, ribbon)
+    pendant = group(null, -0.088, 0.658, 0.266)
+    bow(group(pendant).setRotation(-0.26, -0.28, -0.08).setScale(0.84), ivory)
+  } else if (bottom === 'wisteria') {
+    mesh = drape(
+      [
+        [0.438, 0.198],
+        [0.422, 0.29],
+        [0.38, 0.43],
+        [0.34, 0.55],
+        [0.296, 0.662],
+      ],
+      12,
+      0.016,
+      0.008,
+    )
+    const silk = tintHex(color, -0.3)
+    sash(p, silk)
+    backBow(p, tintHex(color, 0.24))
+    pendant = group(null, 0.1, 0.658, 0.264)
+    const knot = group(pendant).setRotation(-0.26, 0.3, 0)
+    for (const s of [-1, 1]) {
+      const x = s * 0.028,
+        y = -0.125 + s * 0.026
+      rod(knot, gold, [0, 0, 0], [x, y, 0], 0.006)
+      cyl(knot, '#b99be8', x, y - 0.04, 0, 0.022, 0.08, 0.01)
+      ball(knot, ivory, x, y, 0, 0.015)
+    }
+    flowerPin(knot.setScale(0.92), '#ede2ff', gold)
+  } else if (bottom === 'yukataSkirt') {
+    // Sleek straight-drape festival kimono skirt with wide crimson Obi & sculpted Obi back bow.
+    mesh = drape(
+      [
+        [0.372, 0.205],
+        [0.365, 0.31],
+        [0.348, 0.46],
+        [0.322, 0.575],
+        [0.296, 0.665],
+      ],
+      10,
+      0.009,
+    )
+    const obi = '#d93f4b'
+    lathe(
+      p,
+      obi,
+      0,
+      0,
+      0,
+      [
+        [0.285, 0.578],
+        [0.328, 0.582],
+        [0.322, 0.648],
+        [0.304, 0.712],
+        [0.26, 0.715],
+      ],
+      48,
+    ).scale.z = 0.89
+    // Golden obijime waist cord + ivory obidome clasp
+    lathe(
+      p,
+      gold,
+      0,
+      0,
+      0,
+      [
+        [0.33, 0.635],
+        [0.33, 0.654],
+      ],
+      48,
+    ).scale.z = 0.89
+    ball(p, ivory, 0, 0.644, 0.296, 0.036, 0.026, 0.016)
+    ball(p, gold, 0, 0.644, 0.31, 0.015)
+    // Iconic sculpted Obi ribbon bow at the back
+    const backObi = group(p, 0, 0.65, -0.292).setScale(1.42)
+    backObi.setRotation(0.32, Math.PI, 0)
+    bow(backObi, obi)
+  } else if (bottom === 'citrus') {
+    // Bouncy double-tiered summer soda bubble skirt with sunny yellow bow.
+    mesh = join([
+      drape(
+        [
+          [0.432, 0.315],
+          [0.422, 0.36],
+          [0.368, 0.475],
+          [0.31, 0.562],
+        ],
+        16,
+        0.024,
+        0.014,
+      ),
+      drape(
+        [
+          [0.402, 0.468],
+          [0.392, 0.502],
+          [0.352, 0.582],
+          [0.295, 0.662],
+        ],
+        12,
+        0.02,
+        0.015,
+      ),
+    ])
+    sash(p, '#ffd84a')
+    backBow(p, '#ffd84a')
+    pendant = group(null, 0.088, 0.66, 0.265)
+    bow(group(pendant).setRotation(-0.24, 0.28, 0.08).setScale(0.82), '#fffef4')
+  } else if (bottom === 'ginkgo') {
+    // Autumn accordion-pleated midi skirt with chestnut belt & golden buckle.
+    mesh = drape(
+      [
+        [0.418, 0.242],
+        [0.394, 0.355],
+        [0.348, 0.51],
+        [0.295, 0.663],
+      ],
+      18,
+      0.017,
+    )
+    const leather = '#5c3621'
+    sash(p, leather)
+    const buckle = group(p, 0, 0.668, 0.268).setRotation(-0.26, 0, 0)
+    box(buckle, gold, 0, 0, 0, 0.104, 0.068, 0.02, 0.01)
+    box(buckle, leather, 0, 0, 0.009, 0.07, 0.038, 0.018, 0.008)
+    pendant = group(null, 0.102, 0.656, 0.264)
+    const tassel = group(pendant).setRotation(-0.26, 0.28, 0)
+    rod(tassel, gold, [0, 0, 0], [0, -0.095, 0], 0.006)
+    cyl(tassel, '#f3b232', 0, -0.125, 0, 0.024, 0.068, 0.01)
+    ball(tassel, gold, 0, -0.092, 0, 0.015)
+  } else if (bottom === 'osmanthus') {
+    mesh = drape(
+      [
+        [0.428, 0.228],
+        [0.405, 0.34],
+        [0.358, 0.5],
+        [0.296, 0.662],
+      ],
+      14,
+      0.016,
+      0.008,
+    )
+    sash(p, '#4a2e20')
+    lathe(
+      p,
+      gold,
+      0,
+      0,
+      0,
+      [
+        [0.314, 0.662],
+        [0.31, 0.674],
+      ],
+      48,
+    ).scale.z = 0.89
+    pendant = group(null, -0.098, 0.658, 0.264)
+    const charm = group(pendant).setRotation(-0.26, -0.28, 0)
+    rod(charm, gold, [0, 0, 0], [0, -0.11, 0], 0.006)
+    cyl(charm, '#d99848', 0, -0.145, 0, 0.024, 0.072, 0.01)
+    ball(charm, '#ffcf45', 0, -0.04, 0.006, 0.026, 0.026, 0.014)
+    ball(charm, '#4c7848', 0, -0.04, 0.016, 0.012)
+  } else if (bottom === 'frostSkirt') {
+    // Frosted two-tier winter figure-skating skirt with jewelled aqua belt & icy back bow.
+    mesh = join([
+      drape(
+        [
+          [0.456, 0.278],
+          [0.438, 0.35],
+          [0.382, 0.475],
+          [0.314, 0.562],
+        ],
+        12,
+        0.022,
+        0.016,
+      ),
+      drape(
+        [
+          [0.425, 0.435],
+          [0.408, 0.485],
+          [0.356, 0.575],
+          [0.294, 0.661],
+        ],
+        10,
+        0.022,
+        0.018,
+      ),
+    ])
+    jewelledBelt(p, '#e4f5ff', '#7eefff')
+    backBow(p, '#d9f2ff')
+  } else if (bottom === 'plumSnow') {
+    // Festive winter Mamian-inspired pleated long skirt with crimson silk sash & gold tassels.
+    mesh = drape(
+      [
+        [0.435, 0.205],
+        [0.415, 0.31],
+        [0.372, 0.46],
+        [0.334, 0.57],
+        [0.296, 0.662],
+      ],
+      16,
+      0.014,
+    )
+    const crimson = '#c43140'
+    sash(p, crimson)
+    pendant = group(null, 0, 0.658, 0.272)
+    const knot = group(pendant).setRotation(-0.24, 0, 0)
+    ball(knot, gold, 0, 0, 0.008, 0.028, 0.024, 0.015)
+    for (const s of [-1, 1]) {
+      const x = s * 0.036,
+        y = -0.135 + s * 0.022
+      rod(knot, gold, [0, 0, 0], [x, y, 0], 0.006)
+      cyl(knot, crimson, x, y - 0.044, 0, 0.024, 0.086, 0.01)
+      ball(knot, gold, x, y, 0, 0.016)
+    }
   } else {
     mesh = drape(
       [

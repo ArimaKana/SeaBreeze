@@ -139,21 +139,28 @@ test('rain automatically waters outdoor growing crops and saplings', () => {
 })
 
 test('four-season outfits cover every season, seasonal randomizer respects filter, and saved outfits persist', () => {
+  const expectedBySeason = {
+    春: ['sakura', 'clover', 'wisteria', 'gardener'],
+    夏: ['sunshine', 'fireworks', 'aloha', 'lemonade'],
+    秋: ['maple', 'ginkgo', 'harvest', 'osmanthus'],
+    冬: ['snowfall', 'frost', 'cocoa', 'plumSnow'],
+  }
+  const minCountBySeason = { 春: 8, 夏: 8, 秋: 8, 冬: 7 }
   for (const season of SEASONS) {
     const keys = outfitKeysForSeason(season)
-    assert(keys.length >= 4, `season ${season} should have at least 4 outfits`)
+    assert(keys.length >= minCountBySeason[season], `season ${season} should have at least ${minCountBySeason[season]} outfits`)
     for (const k of keys) {
       assert.equal(outfitSeason[k], season)
       assert(Object.hasOwn(outfits, k))
+    }
+    for (const id of expectedBySeason[season]) {
+      assert(keys.includes(id), `missing seasonal outfit ${id} in season ${season}`)
     }
     const sample = { ...defaultLook(), ...outfits[keys[0]] }
     const picked = randomOutfit(sample, season)
     const pickedId = currentOutfit({ ...sample, ...picked })
     assert.equal(outfitSeason[pickedId], season)
     assert.notEqual(pickedId, keys[0])
-  }
-  for (const id of ['sakura', 'sunshine', 'maple', 'snowfall']) {
-    assert(Object.hasOwn(outfits, id), `missing seasonal flagship outfit ${id}`)
   }
   for (const extra of ['sakuraPin', 'sunglasses', 'beret', 'beanie']) {
     assert(Object.hasOwn(accessoryGroup.choices, extra), `missing seasonal accessory ${extra}`)

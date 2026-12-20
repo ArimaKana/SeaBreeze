@@ -261,6 +261,324 @@ function snowflakePrint(ctx, color) {
   for (let i = 0; i < 32; i++) oval(ctx, '#f8fbff', i * 16 + 8, 108, 9, 7)
 }
 
+function cloverPrint(ctx, color) {
+  fade(ctx, tintHex(color, 0.34), color)
+  // Soft spring gingham checks
+  ctx.fillStyle = '#ffffff26'
+  for (let i = 0; i < 16; i++) ctx.fillRect(i * 32, 0, 14, 128)
+  for (let j = 0; j < 4; j++) ctx.fillRect(0, j * 32, 512, 14)
+  // Clovers & tiny white spring daisies
+  for (let i = 0; i < 8; i++) {
+    const x = i * 64
+    for (const [dx, y, r, leaves] of [
+      [18, 72, 10, 4],
+      [48, 42, 8.5, 3],
+    ]) {
+      for (let k = 0; k < leaves; k++) {
+        const a = (k * tau) / leaves + 0.4
+        oval(ctx, '#468d4b', x + dx + Math.sin(a) * r * 0.54, y - Math.cos(a) * r * 0.54, r * 0.38, r * 0.52, a)
+        oval(ctx, '#7ac668', x + dx + Math.sin(a) * r * 0.46, y - Math.cos(a) * r * 0.46, r * 0.22, r * 0.34, a)
+      }
+      oval(ctx, '#386f3e', x + dx, y, r * 0.16)
+    }
+    blossom(ctx, x + 46, 86, 8.5, '#fffdf5', '#ffcb4d', 6)
+    blossom(ctx, x + 16, 30, 6.5, '#fffdf5', '#ffcb4d', 6)
+  }
+  ctx.fillStyle = ivory
+  ctx.fillRect(0, 113, 512, 15)
+  for (let i = 0; i < 32; i++) {
+    const cx = i * 16 + 8
+    oval(ctx, ivory, cx, 113, 8.2, 7.5)
+    oval(ctx, color, cx, 117, 2.1, 2.6)
+  }
+}
+
+function wisteriaPrint(ctx, color) {
+  fade(ctx, tintHex(color, -0.06), tintHex(color, 0.54))
+  // Cascading wisteria racemes dripping gently down the long skirt
+  for (let i = 0; i < 8; i++) {
+    const x = i * 64 + 32
+    const len = i % 2 ? 78 : 96
+    ctx.strokeStyle = '#5c7c56'
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.moveTo(x, 0)
+    ctx.quadraticCurveTo(x + (i % 2 ? 4 : -4), len * 0.5, x, len)
+    ctx.stroke()
+    for (let row = 0; row < 10; row++) {
+      const t = row / 9
+      const y = 8 + t * (len - 6)
+      const spread = (1 - t * 0.72) * 14
+      const col = row < 3 ? '#7c5bb8' : row < 7 ? '#b797ea' : '#f4ecff'
+      oval(ctx, col, x - spread * 0.55, y, 4.4, 6.2, 0.28)
+      oval(ctx, col, x + spread * 0.55, y + 1, 4.4, 6.2, -0.28)
+      oval(ctx, row > 5 ? '#ffffff' : '#d6c1f8', x, y + 3, 4.2, 5.8)
+    }
+    oval(ctx, gold, x + 22, 54 + (i % 2) * 18, 2.5, 4, 0.6)
+    oval(ctx, '#fff8ff', x - 20, 74 - (i % 2) * 12, 2.2, 3.6, -0.5)
+  }
+  ctx.fillStyle = tintHex(color, -0.34)
+  ctx.fillRect(0, 116, 512, 12)
+  ctx.fillStyle = gold
+  ctx.fillRect(0, 118, 512, 2.5)
+}
+
+function fireworksPrint(ctx, color) {
+  fade(ctx, tintHex(color, -0.24), tintHex(color, 0.08))
+  // Shimmering summer festival night-water ripples near the lower skirt
+  ctx.strokeStyle = '#7da2e042'
+  ctx.lineWidth = 1.8
+  for (let row = 0; row < 2; row++) {
+    ctx.beginPath()
+    for (let x = 0; x <= 512; x += 4) ctx.lineTo(x, 96 + row * 12 + 3.5 * Math.sin((x * tau) / 64 + row * 2))
+    ctx.stroke()
+  }
+  const palettes = [
+    ['#ff7a96', '#ffe378'],
+    ['#7ae8e2', '#fff8d4'],
+    ['#ffb35c', '#ff6d7a'],
+    ['#c5a3ff', '#ffe994'],
+  ]
+  for (let i = 0; i < 8; i++) {
+    const cx = i * 64 + 32
+    const cy = i % 2 ? 42 : 66
+    const r = i % 2 ? 17 : 22
+    const [c1, c2] = palettes[i % palettes.length]
+    ctx.lineCap = 'round'
+    for (let k = 0; k < 12; k++) {
+      const a = (k * tau) / 12
+      ctx.strokeStyle = k % 2 ? c1 : c2
+      ctx.lineWidth = 1.7
+      ctx.beginPath()
+      ctx.moveTo(cx + Math.sin(a) * r * 0.28, cy + Math.cos(a) * r * 0.28)
+      ctx.lineTo(cx + Math.sin(a) * r, cy + Math.cos(a) * r)
+      ctx.stroke()
+      oval(ctx, c2, cx + Math.sin(a) * (r + 3.5), cy + Math.cos(a) * (r + 3.5), 1.9)
+    }
+    oval(ctx, '#fffef2', cx, cy, 3)
+    // Tiny red festival goldfish swimming below
+    const gx = i * 64 + 18,
+      gy = 98 + (i % 2) * 8
+    oval(ctx, '#ff594d', gx, gy, 6.2, 3.6, -0.1)
+    oval(ctx, '#ff9885', gx + 7.5, gy - 1.5, 4.2, 2.1, -0.5)
+    oval(ctx, '#ff9885', gx + 7.5, gy + 1.8, 4.2, 2.1, 0.5)
+  }
+  ctx.fillStyle = '#d9424b'
+  ctx.fillRect(0, 116, 512, 12)
+  ctx.fillStyle = gold
+  ctx.fillRect(0, 118, 512, 2.5)
+}
+
+function citrusPrint(ctx, color) {
+  fade(ctx, tintHex(color, 0.42), color)
+  for (let i = 0; i < 8; i++) {
+    const x = i * 64
+    // Juicy lemon & lime slices with crisp citrus wedges
+    for (const [dx, y, r, rind, pulp] of [
+      [22, 74, 15, '#ffcf33', '#fff078'],
+      [50, 42, 11, '#79cc52', '#c8f084'],
+    ]) {
+      oval(ctx, '#3e965c', x + dx + r * 0.8, y - r * 0.65, 4, 8.5, 0.78)
+      oval(ctx, rind, x + dx, y, r)
+      oval(ctx, '#fffef5', x + dx, y, r * 0.82)
+      oval(ctx, pulp, x + dx, y, r * 0.68)
+      ctx.strokeStyle = '#fffef5'
+      ctx.lineWidth = 1.6
+      for (let k = 0; k < 6; k++) {
+        const a = (k * tau) / 6
+        ctx.beginPath()
+        ctx.moveTo(x + dx, y)
+        ctx.lineTo(x + dx + Math.sin(a) * r * 0.72, y + Math.cos(a) * r * 0.72)
+        ctx.stroke()
+      }
+    }
+    // Fizzy white soda bubbles
+    for (const [bx, by, br] of [
+      [10, 34, 4.2],
+      [40, 86, 3.6],
+      [56, 70, 2.6],
+      [32, 22, 2.4],
+    ]) {
+      ctx.strokeStyle = '#ffffffcc'
+      ctx.lineWidth = 1.4
+      ctx.beginPath()
+      ctx.arc(x + bx, by, br, 0, tau)
+      ctx.stroke()
+      oval(ctx, '#ffffff', x + bx - br * 0.35, by - br * 0.35, br * 0.28)
+    }
+  }
+  ctx.fillStyle = '#ffe052'
+  ctx.fillRect(0, 108, 512, 4)
+  ctx.fillStyle = '#fffef7'
+  ctx.fillRect(0, 114, 512, 14)
+  for (let i = 0; i < 32; i++) oval(ctx, '#fffef7', i * 16 + 8, 114, 8.2, 7)
+}
+
+function ginkgoPrint(ctx, color) {
+  fade(ctx, tintHex(color, 0.24), tintHex(color, -0.18))
+  // Fine subtle autumn tweed lines
+  ctx.fillStyle = '#6c42231c'
+  for (let i = 0; i < 32; i++) ctx.fillRect(i * 16, 0, 2, 128)
+  for (let j = 0; j < 6; j++) ctx.fillRect(0, j * 22, 512, 1.5)
+  const ginkgoLeaf = (cx, cy, r, tilt, fill) => {
+    ctx.save()
+    ctx.translate(cx, cy)
+    ctx.rotate(tilt)
+    ctx.strokeStyle = '#8b5727'
+    ctx.lineWidth = 1.8
+    ctx.beginPath()
+    ctx.moveTo(0, 0)
+    ctx.lineTo(0, r * 0.75)
+    ctx.stroke()
+    ctx.fillStyle = fill
+    ctx.beginPath()
+    ctx.moveTo(0, 0)
+    ctx.arc(0, 0, r, -Math.PI * 0.85, -Math.PI * 0.53)
+    ctx.lineTo(0, -r * 0.52)
+    ctx.arc(0, 0, r, -Math.PI * 0.47, -Math.PI * 0.15)
+    ctx.closePath()
+    ctx.fill()
+    ctx.restore()
+  }
+  for (let i = 0; i < 8; i++) {
+    const x = i * 64
+    ginkgoLeaf(x + 22, 82, 16, -0.25, '#ffd445')
+    ginkgoLeaf(x + 50, 48, 13, 0.35, '#f4a22b')
+    ginkgoLeaf(x + 48, 96, 11, -0.42, '#e27b29')
+    oval(ctx, ivory, x + 12, 40, 2.2)
+  }
+  ctx.fillStyle = '#5e3823'
+  ctx.fillRect(0, 111, 512, 17)
+  ctx.fillStyle = gold
+  ctx.fillRect(0, 114, 512, 2.5)
+  ctx.fillRect(0, 121, 512, 2)
+}
+
+function osmanthusPrint(ctx, color) {
+  fade(ctx, tintHex(color, -0.18), tintHex(color, 0.14))
+  // Undulating golden autumn mist curves
+  ctx.strokeStyle = '#ffdf8652'
+  ctx.lineWidth = 2
+  for (let r = 0; r < 2; r++) {
+    ctx.beginPath()
+    for (let x = 0; x <= 512; x += 4) ctx.lineTo(x, 62 + r * 26 + 8 * Math.sin((x * tau) / 128 + r * 1.4))
+    ctx.stroke()
+  }
+  for (let i = 0; i < 4; i++) {
+    const x = i * 128 + 10
+    ctx.strokeStyle = '#4c3222'
+    ctx.lineWidth = 2.4
+    ctx.lineCap = 'round'
+    ctx.beginPath()
+    ctx.moveTo(x, 96)
+    ctx.quadraticCurveTo(x + 42, 66, x + 98, 72)
+    ctx.stroke()
+    for (const [dx, y, tilt] of [
+      [26, 84, -0.7],
+      [64, 65, 0.65],
+      [92, 78, -0.8],
+    ])
+      oval(ctx, '#4f6e44', x + dx, y, 3.6, 8.2, tilt)
+    // Clusters of 4-petal golden osmanthus blossoms
+    for (const [bx, by] of [
+      [34, 72],
+      [46, 66],
+      [54, 76],
+      [78, 60],
+      [88, 68],
+      [104, 66],
+    ])
+      blossom(ctx, x + bx, by, 6.5, '#ffd84d', '#fff7c2', 4)
+  }
+  ctx.fillStyle = '#472b1e'
+  ctx.fillRect(0, 110, 512, 18)
+  ctx.fillStyle = gold
+  ctx.fillRect(0, 113, 512, 2.5)
+  for (let i = 0; i < 32; i++) {
+    const cx = i * 16 + 8
+    ctx.beginPath()
+    ctx.moveTo(cx, 118)
+    ctx.lineTo(cx + 4, 122)
+    ctx.lineTo(cx, 126)
+    ctx.lineTo(cx - 4, 122)
+    ctx.closePath()
+    ctx.fill()
+  }
+}
+
+function frostPrint(ctx, color) {
+  fade(ctx, color, tintHex(color, 0.64))
+  // Intricate ice-crystal snowflakes & glittering aqua glints
+  ctx.lineCap = 'round'
+  for (let i = 0; i < 16; i++) {
+    const cx = i * 32 + 16
+    const cy = i % 2 ? 78 : 56
+    const r = i % 2 ? 12 : 9.5
+    ctx.strokeStyle = '#ffffff'
+    ctx.lineWidth = 1.8
+    for (let k = 0; k < 6; k++) {
+      const a = (k * tau) / 6
+      const ex = cx + Math.sin(a) * r,
+        ey = cy + Math.cos(a) * r
+      ctx.beginPath()
+      ctx.moveTo(cx, cy)
+      ctx.lineTo(ex, ey)
+      ctx.stroke()
+      oval(ctx, '#c8f5ff', ex, ey, 1.8)
+    }
+    sparkle(ctx, cx + 14, i % 2 ? 36 : 92, 5.5, '#e8fbff')
+    oval(ctx, '#ffffffcc', cx - 10, 26 + (i % 3) * 14, 2)
+  }
+  // Scalloped frosted icicle lace hem
+  ctx.fillStyle = '#f2fbff'
+  ctx.fillRect(0, 110, 512, 18)
+  for (let i = 0; i < 32; i++) {
+    const cx = i * 16 + 8
+    oval(ctx, '#f2fbff', cx, 110, 8.5, 7)
+    oval(ctx, '#8cdcf7', cx, 119, 2.8, 4.2)
+  }
+}
+
+function plumSnowPrint(ctx, color) {
+  fade(ctx, tintHex(color, 0.36), color)
+  // Winter crimson plum branches blooming against snowy cream silk
+  const bark = '#59332c'
+  ctx.lineCap = 'round'
+  for (let i = 0; i < 4; i++) {
+    const x = i * 128 + 6
+    ctx.strokeStyle = bark
+    ctx.lineWidth = 2.8
+    ctx.beginPath()
+    ctx.moveTo(x, 106)
+    ctx.quadraticCurveTo(x + 36, 78, x + 70, 74)
+    ctx.quadraticCurveTo(x + 98, 68, x + 114, 42)
+    ctx.moveTo(x + 44, 78)
+    ctx.lineTo(x + 62, 50)
+    ctx.stroke()
+    for (const [dx, y, r, col] of [
+      [26, 86, 11, '#d9384a'],
+      [56, 54, 9.5, '#f06a7c'],
+      [74, 76, 10, '#d9384a'],
+      [104, 48, 11.5, '#cf2c40'],
+      [114, 76, 7.5, '#f48596'],
+    ])
+      blossom(ctx, x + dx, y, r, col, '#ffd662', 5)
+    for (const [sx, sy] of [
+      [18, 36],
+      [44, 30],
+      [88, 28],
+      [96, 92],
+      [42, 96],
+    ])
+      oval(ctx, '#ffffff', x + sx, sy, 2.8)
+  }
+  ctx.fillStyle = '#c43140'
+  ctx.fillRect(0, 110, 512, 18)
+  ctx.fillStyle = gold
+  ctx.fillRect(0, 113, 512, 2.8)
+  ctx.fillRect(0, 122, 512, 3)
+}
+
 export const prints = {
   tiers: frosting,
   blossom: plum,
@@ -271,6 +589,14 @@ export const prints = {
   breeze: seaWavePrint,
   corduroy: maplePrint,
   winter: snowflakePrint,
+  clover: cloverPrint,
+  wisteria: wisteriaPrint,
+  yukataSkirt: fireworksPrint,
+  citrus: citrusPrint,
+  ginkgo: ginkgoPrint,
+  osmanthus: osmanthusPrint,
+  frostSkirt: frostPrint,
+  plumSnow: plumSnowPrint,
 }
 
 // One repeat wraps the full circumference. Leave the seam at the back.

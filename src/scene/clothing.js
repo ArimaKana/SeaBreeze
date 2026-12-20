@@ -11,7 +11,23 @@ const cream = '#fff5d9',
   brass = '#ffbf42'
 
 function longSleeves(wear) {
-  return ['hoodie', 'jacket', 'wrap', 'cardigan', 'cherries', 'trench', 'coat'].includes(wear.top)
+  return [
+    'hoodie',
+    'jacket',
+    'wrap',
+    'cardigan',
+    'cherries',
+    'trench',
+    'coat',
+    'smock',
+    'yukata',
+    'shawl',
+    'flannel',
+    'poncho',
+    'frostCape',
+    'turtleneck',
+    'paddedCoat',
+  ].includes(wear.top)
 }
 
 function topDetails(p, wear) {
@@ -61,21 +77,23 @@ function topDetails(p, wear) {
     return
   }
   const bib = wear.bottom === 'bib' || wear.bottom === 'apron'
-  lathe(
-    p,
-    wear.top === 'cherries' ? '#c52c46' : cream,
-    0,
-    0,
-    0,
-    [
-      [0.112, 1.014],
-      [0.165, 1.017],
-      [0.149, 1.04],
-      [0.117, 1.055],
-      [0.105, 1.04],
-    ],
-    24,
-  ).scale.z = 0.89
+  if (!['turtleneck', 'poncho', 'paddedCoat'].includes(wear.top)) {
+    lathe(
+      p,
+      wear.top === 'cherries' ? '#c52c46' : cream,
+      0,
+      0,
+      0,
+      [
+        [0.112, 1.014],
+        [0.165, 1.017],
+        [0.149, 1.04],
+        [0.117, 1.055],
+        [0.105, 1.04],
+      ],
+      24,
+    ).scale.z = 0.89
+  }
 
   const contrast = shirt === '#fff0cc' ? '#466191' : cream
   if (wear.top === 'tee') {
@@ -391,6 +409,126 @@ function bottom(p, wear, engine) {
       32,
     ).scale.z = 0.845
   }
+  if (wear.bottom === 'culottes') {
+    // Spring gardener high-waisted culottes with woven belt, twin pockets & tucked tulip.
+    lathe(
+      p,
+      '#b67c44',
+      0,
+      0,
+      0,
+      [
+        [0.307, 0.618],
+        [0.302, 0.678],
+      ],
+      32,
+    ).scale.z = 0.85
+    box(p, brass, 0, 0.648, 0.258, 0.082, 0.056, 0.018, 0.012)
+    box(p, '#b67c44', 0, 0.648, 0.264, 0.048, 0.032, 0.014, 0.006)
+    const patch = tintHex(jeans, 0.12)
+    for (const s of [-1, 1]) {
+      panel(
+        p,
+        patch,
+        [
+          [0.308, 0.485],
+          [0.312, 0.525],
+          [0.306, 0.59],
+          [0.3, 0.614],
+        ],
+        ([r, y], u) => {
+          const x = s * 0.142 + (u - 0.5) * 0.142
+          const curve = y < 0.51 ? 0.03 * (2 * u - 1) ** 4 : 0
+          return [x, y + curve, clothDepth(r, x, 0.845) + 0.009]
+        },
+      )
+      ball(p, brass, s * 0.195, 0.596, clothDepth(0.304, s * 0.195, 0.845) + 0.013, 0.012)
+    }
+    // Tiny spring yellow tulip tucked inside the right hip pocket
+    const sprout = group(p, -0.142, 0.606, 0.236).setRotation(-0.1, -0.44, 0.18)
+    rod(sprout, '#4f9c58', [0, -0.01, 0], [-0.006, 0.052, 0.004], 0.007)
+    ball(sprout, '#5bb25e', 0.018, 0.028, 0.002, 0.014, 0.032, 0.007).rotation.z = -0.48
+    ball(sprout, '#ffd046', -0.008, 0.062, 0.006, 0.023, 0.027, 0.015)
+    return
+  }
+  if (wear.bottom === 'pareo') {
+    // Summer resort shorts with colorful knotted beach pareo waist sash & tropical flower.
+    lathe(
+      p,
+      '#35a2a8',
+      0,
+      0,
+      0,
+      [
+        [0.309, 0.608],
+        [0.303, 0.68],
+      ],
+      36,
+    ).scale.z = 0.855
+    lathe(
+      p,
+      '#ff7a6b',
+      0,
+      0,
+      0,
+      [
+        [0.312, 0.635],
+        [0.31, 0.654],
+      ],
+      36,
+    ).scale.z = 0.855
+    const knot = group(p, -0.165, 0.625, 0.215).setRotation(-0.15, -0.56, 0.12)
+    ball(knot, '#35a2a8', 0, 0, 0, 0.044, 0.036, 0.032)
+    rod(knot, '#35a2a8', [0, -0.01, 0], [-0.034, -0.145, 0.015], 0.028, 0.018)
+    rod(knot, '#ff7a6b', [0.01, -0.01, 0.005], [0.042, -0.125, 0.02], 0.024, 0.014)
+    ball(knot, '#ffe169', 0, 0.004, 0.026, 0.022, 0.022, 0.012)
+    return
+  }
+  if (wear.bottom === 'cordPants') {
+    // Autumn high-waisted corduroy trousers with leather belt, studs & golden leaf hip patch.
+    lathe(
+      p,
+      '#5c3621',
+      0,
+      0,
+      0,
+      [
+        [0.308, 0.614],
+        [0.302, 0.678],
+      ],
+      36,
+    ).scale.z = 0.85
+    box(p, brass, 0, 0.648, 0.258, 0.088, 0.06, 0.018, 0.014)
+    box(p, '#5c3621', 0, 0.648, 0.264, 0.052, 0.034, 0.015, 0.007)
+    for (const s of [-1, 1]) {
+      box(p, tintHex(jeans, -0.14), s * 0.12, 0.648, 0.236, 0.032, 0.072, 0.026, 0.007).rotation.y = s * 0.42
+      ball(p, brass, s * 0.185, 0.59, clothDepth(0.304, s * 0.185, 0.845) + 0.012, 0.012)
+    }
+    const leaf = group(p, -0.145, 0.535, 0.236).setRotation(-0.08, -0.45, 0.22)
+    for (const a of [-0.5, 0, 0.5])
+      ball(leaf, '#f2a433', Math.sin(a) * 0.024, Math.cos(a) * 0.024, 0, 0.014, 0.03, 0.008).rotation.z = -a
+    return
+  }
+  if (wear.bottom === 'knitPants') {
+    // Winter plush knit trousers with snowy ribbed waistband & twin pom-pom drawstrings.
+    lathe(
+      p,
+      '#f7f9fd',
+      0,
+      0,
+      0,
+      [
+        [0.309, 0.612],
+        [0.303, 0.682],
+      ],
+      36,
+    ).scale.z = 0.855
+    for (const s of [-1, 1]) {
+      rod(p, '#f7f9fd', [s * 0.018, 0.648, 0.256], [s * 0.052, 0.545 + s * 0.012, 0.278], 0.009)
+      ball(p, '#ffffff', s * 0.054, 0.535 + s * 0.012, 0.28, 0.028)
+    }
+    return
+  }
   if (wear.bottom !== 'bib') {
     lathe(
       p,
@@ -416,7 +554,16 @@ function bottom(p, wear, engine) {
 }
 export function sleeveCuff(p, wear) {
   const shirt = wear.topColor
-  const trim = wear.top === 'moon' ? brass : cream
+  const trim =
+    wear.top === 'moon'
+      ? brass
+      : wear.top === 'aloha'
+        ? tintHex(shirt, -0.14)
+        : wear.top === 'vest'
+          ? '#4c8f58'
+          : wear.top === 'halter'
+            ? '#fffef7'
+            : cream
   const cuff = wear.top === 'polo' ? tintHex(shirt, 0.08) : longSleeves(wear) ? shirt : trim
   lathe(
     p,
@@ -469,12 +616,77 @@ export function forearm(p, wear) {
 
 export function thigh(p, wear) {
   const { skin, bottomColor: jeans } = wear
-  if (wear.bottom === 'pants') {
+  if (wear.bottom === 'pants' || wear.bottom === 'cordPants') {
     cyl(p, jeans, 0, -0.106, 0, 0.104, 0.332, 0.129, 20)
+    if (wear.bottom === 'cordPants') {
+      cyl(p, tintHex(jeans, -0.14), 0, -0.106, 0, 0.107, 0.016, 0.112, 20)
+    }
+    return
+  }
+  if (wear.bottom === 'knitPants') {
+    lathe(
+      p,
+      jeans,
+      0,
+      0,
+      0,
+      [
+        [0, -0.26],
+        [0.112, -0.256],
+        [0.132, -0.13],
+        [0.134, -0.01],
+        [0.115, 0.078],
+        [0, 0.105],
+      ],
+      24,
+    )
+    cyl(p, '#c9503d', 0, -0.175, 0, 0.128, 0.026, 0.132, 22)
     return
   }
   if (skin) cyl(p, skin, 0, -0.169, 0, 0.074, 0.192, 0.09, 20)
   if (wear.bottom === 'skirt' || wear.bottom === 'apron' || Object.hasOwn(prints, wear.bottom)) return
+  if (wear.bottom === 'culottes') {
+    // Wide flared knee-length spring gardener culotte legs
+    lathe(
+      p,
+      jeans,
+      0,
+      0,
+      0,
+      [
+        [0, -0.212],
+        [0.156, -0.208],
+        [0.148, -0.12],
+        [0.134, -0.015],
+        [0.112, 0.075],
+        [0, 0.105],
+      ],
+      26,
+    )
+    cyl(p, tintHex(jeans, -0.16), 0, -0.198, 0, 0.159, 0.032, 0.156, 26)
+    return
+  }
+  if (wear.bottom === 'pareo') {
+    lathe(
+      p,
+      jeans,
+      0,
+      0,
+      0,
+      [
+        [0, -0.148],
+        [0.112, -0.145],
+        [0.128, -0.06],
+        [0.129, 0.028],
+        [0.102, 0.086],
+        [0, 0.113],
+      ],
+      24,
+    )
+    cyl(p, '#35a2a8', 0, -0.146, 0, 0.117, 0.026, 0.12, 24)
+    cyl(p, '#ff7a6b', 0, -0.125, 0, 0.12, 0.014, 0.122, 24)
+    return
+  }
   if (wear.bottom === 'bloomers') {
     lathe(
       p,
@@ -516,7 +728,7 @@ export function thigh(p, wear) {
 
 export function shin(p, wear) {
   const { skin, bottomColor: jeans } = wear
-  const pants = wear.bottom === 'pants'
+  const pants = wear.bottom === 'pants' || wear.bottom === 'cordPants' || wear.bottom === 'knitPants'
   if (!pants && !skin) return
   lathe(p, pants ? jeans : skin, 0, 0, 0, [
     [0, -0.246],
@@ -528,7 +740,12 @@ export function shin(p, wear) {
     [0.033, 0.064],
     [0, 0.071],
   ]).setScale(pants ? 1.4 : 1, 1, pants ? 1.4 : 1.06)
-  if (pants) {
+  if (wear.bottom === 'knitPants') {
+    cyl(p, '#f7f9fd', 0, -0.184, 0, 0.112, 0.078, 0.115, 22)
+  } else if (wear.bottom === 'cordPants') {
+    cyl(p, tintHex(jeans, -0.22), 0, -0.132, 0, 0.114, 0.064, 0.118, 22)
+    ball(p, brass, 0.116, -0.13, 0.02, 0.013)
+  } else if (pants) {
     cyl(p, tintHex(jeans, 0.18), 0, -0.18, 0, 0.104, 0.066, 0.108, 20)
   } else {
     cyl(p, cream, 0, -0.195, 0, 0.077, 0.161, 0.087, 20)
@@ -588,10 +805,48 @@ export function shoe(p, wear, side) {
     ball(p, brass, side * 0.094, 0.05, 0.016, 0.022, 0.02, 0.014, 14)
     return
   }
+  if (style === 'geta') {
+    // Summer festival wooden two-tooth geta sandal with bright fabric hanao straps & gold bell.
+    const wood = '#d69c5c',
+      grain = '#a66d38'
+    // Two carved wooden teeth (ha) resting flush at y = -0.105
+    box(p, grain, 0, -0.089, 0.115, 0.17, 0.032, 0.044, 0.008)
+    box(p, grain, 0, -0.089, -0.035, 0.17, 0.032, 0.044, 0.008)
+    // Natural cedar wood deck platform
+    box(p, wood, 0, -0.061, 0.046, 0.205, 0.03, 0.34, 0.014)
+    // Bare foot resting on wooden deck
+    lathe(
+      p,
+      skin || '#f6d2b4',
+      0,
+      0,
+      0.045,
+      [
+        [0, -0.048],
+        [0.09, -0.048],
+        [0.094, -0.025],
+        [0.085, 0.006],
+        [0.064, 0.03],
+        [0, 0.04],
+      ],
+      28,
+    ).scale.z = 1.52
+    ball(p, skin || '#f6d2b4', 0, -0.008, -0.024, 0.084, 0.07, 0.084, 18)
+    // V-shaped padded hanao straps arching from toe post to both sides
+    for (const s of [-1, 1]) {
+      rod(p, color, [0, 0.024, 0.165], [s * 0.095, 0.015, 0.018], 0.022, 0.02)
+      rod(p, cream, [0, 0.028, 0.162], [s * 0.088, 0.02, 0.022], 0.008, 0.008)
+    }
+    ball(p, color, 0, 0.014, 0.168, 0.024)
+    ball(p, brass, side * 0.1, 0.02, 0.042, 0.018)
+    return
+  }
   const boot = style === 'boots',
     snow = style === 'snowboots',
+    ankle = style === 'ankleBoots',
+    furBoot = style === 'furBoots',
     strap = style === 'strap'
-  const sole = style === 'lace' || style === 'sneaker' || snow ? cream : trim
+  const sole = style === 'lace' || style === 'sneaker' || snow || furBoot ? cream : trim
   lathe(
     p,
     sole,
@@ -636,6 +891,40 @@ export function shoe(p, wear, side) {
     }
     ball(p, fur, side * 0.125, 0.118, 0.045, 0.034)
     ball(p, tintHex(color, -0.2), side * 0.118, 0.145, 0.03, 0.014)
+  } else if (furBoot) {
+    // Chic winter ankle booties with snowy fur tongue trim & twin dangling pom-poms
+    const fur = '#f7f9fd'
+    cyl(p, color, 0, 0.072, -0.005, 0.096, 0.146, 0.108, 20)
+    ring(p, fur, 0, 0.14, -0.005, 0.102, 0.026, 20).rotation.x = turn
+    ball(p, fur, 0, 0.085, 0.094, 0.056, 0.068, 0.024, 16)
+    rod(p, cream, [side * 0.092, 0.126, 0.02], [side * 0.126, 0.076, 0.052], 0.008)
+    rod(p, cream, [side * 0.092, 0.126, 0.02], [side * 0.12, 0.098, 0.012], 0.008)
+    ball(p, '#ffffff', side * 0.13, 0.068, 0.056, 0.028)
+    ball(p, '#ffffff', side * 0.124, 0.092, 0.008, 0.025)
+  } else if (ankle) {
+    // Vintage autumn lace-up leather ankle boots with folded suede cuff & criss-cross laces
+    cyl(p, color, 0, 0.066, -0.005, 0.095, 0.134, 0.106, 20)
+    cyl(p, trim, 0, 0.122, -0.005, 0.106, 0.038, 0.108, 20)
+    ball(p, trim, 0, -0.022, 0.144, 0.094, 0.058, 0.082, 20)
+    for (const [y, z] of [
+      [0.036, 0.108],
+      [0.064, 0.102],
+      [0.092, 0.098],
+    ]) {
+      box(p, cream, 0, y, z, 0.102, 0.014, 0.016, 0.006)
+      for (const s of [-1, 1]) ball(p, brass, s * 0.055, y, z, 0.011)
+    }
+  } else if (style === 'maryjane') {
+    // Sweet spring double-strap T-bar Mary Janes with pearl buckles & cream lining
+    ball(p, cream, 0, 0.036, 0.078, 0.078, 0.026, 0.074, 18)
+    for (const [y, z] of [
+      [0.05, 0.102],
+      [0.064, 0.058],
+    ]) {
+      ball(p, trim, 0, y, z, 0.092, 0.019, 0.022, 18)
+      ball(p, '#fffef4', side * 0.074, y + 0.005, z + 0.012, 0.016)
+    }
+    rod(p, trim, [0, 0.042, 0.132], [0, 0.068, 0.054], 0.012)
   } else if (boot) {
     cyl(p, color, 0, 0.09, -0.005, 0.098, 0.182, 0.111, 20)
     cyl(p, trim, 0, 0.18, -0.005, 0.115, 0.037, 0.116, 20)
@@ -696,6 +985,163 @@ function backpack(p, wear) {
   const col = wear.bagColor,
     trim = tintHex(col, -0.28)
   for (const s of [-1, 1]) rod(p, trim, [s * 0.203, 0.973, -0.084], [s * 0.242, 0.701, -0.111], 0.045)
+  if (wear.bag === 'wreath') {
+    // Spring round woven rattan bag crowned with pastel daisies & trailing ribbon bow.
+    const weave = tintHex(col, -0.18)
+    cyl(p, col, 0, 0.725, -0.275, 0.235, 0.15, 0.235, 28).rotation.x = turn
+    for (const r of [0.1, 0.165, 0.22]) ring(p, weave, 0, 0.725, -0.352, r, 0.012, 24)
+    ring(p, trim, 0, 0.968, -0.275, 0.048, 0.014, 16)
+    for (const s of [-1, 1]) rod(p, trim, [s * 0.115, 0.895, -0.26], [s * 0.203, 0.973, -0.084], 0.036)
+    // Floral daisy wreath encircling the back face
+    const palette = ['#ffbcd2', '#ffe066', '#fffdf5']
+    for (let i = 0; i < 9; i++) {
+      const a = (i * tau) / 9
+      const fx = 0.158 * Math.sin(a),
+        fy = 0.725 + 0.158 * Math.cos(a)
+      ball(p, '#59a65b', fx * 1.12, 0.725 + (fy - 0.725) * 1.12, -0.352, 0.032, 0.022, 0.014).rotation.z = -a
+      const fl = group(p, fx, fy, -0.365).setRotation(0, Math.PI, -a)
+      for (let k = 0; k < 5; k++) {
+        const pa = (k * tau) / 5
+        ball(fl, palette[i % 3], 0.024 * Math.sin(pa), 0.024 * Math.cos(pa), 0, 0.014, 0.022, 0.01).rotation.z = -pa
+      }
+      ball(fl, brass, 0, 0, 0.01, 0.016)
+    }
+    bow(group(p, 0, 0.545, -0.365).setRotation(0.2, Math.PI, 0).setScale(0.78), '#ef87a2')
+    return
+  }
+  if (wear.bag === 'pineapple') {
+    // Summer plump golden pineapple backpack with diamond lattice, spiky leaf crown & cool shades.
+    const lattice = tintHex(col, -0.24)
+    const rx = 0.225,
+      ry = 0.255,
+      rz = 0.145,
+      cy = 0.7,
+      cz = -0.275
+    const surf = (x, y, lift = 0.005) => {
+      const k = Math.max(0, 1 - (x / rx) ** 2 - ((y - cy) / ry) ** 2)
+      return [x, y, cz - (rz + lift) * Math.sqrt(k)]
+    }
+    ball(p, col, 0, cy, cz, rx, ry, rz, 24)
+    for (const s of [-1, 1]) rod(p, trim, [s * 0.105, 0.885, -0.258], [s * 0.203, 0.973, -0.084], 0.036)
+    // Criss-cross pineapple diamond lattice curving right over the fruit surface
+    for (const off of [-0.14, -0.05, 0.05, 0.14]) {
+      for (const dir of [-1, 1]) {
+        const pts = []
+        for (let k = 0; k <= 6; k++) {
+          const t = k / 6
+          const y = 0.51 + t * 0.36
+          const x = off + dir * (t - 0.5) * 0.19
+          if ((x / (rx * 0.92)) ** 2 + ((y - cy) / (ry * 0.92)) ** 2 < 0.95) pts.push(surf(x, y, 0.006))
+        }
+        for (let i = 0; i < pts.length - 1; i++) rod(p, lattice, pts[i], pts[i + 1], 0.006)
+      }
+    }
+    // Cute sunny sunglasses & rosy cheeks on the pineapple
+    for (const s of [-1, 1]) {
+      const eye = surf(s * 0.072, 0.745, 0.012)
+      ball(p, '#284b59', ...eye, 0.044, 0.038, 0.02, 14)
+      ball(p, '#98e8f5', eye[0] - 0.014, eye[1] + 0.012, eye[2] - 0.016, 0.012, 0.008, 0.008, 10)
+      ball(p, '#ff989a', ...surf(s * 0.122, 0.678, 0.008), 0.028, 0.018, 0.012, 10)
+    }
+    rod(p, '#fff4d6', surf(-0.042, 0.752, 0.016), surf(0.042, 0.752, 0.016), 0.009)
+    rod(p, '#5c3822', surf(-0.04, 0.662, 0.01), surf(0, 0.648, 0.01), 0.007)
+    rod(p, '#5c3822', surf(0, 0.648, 0.01), surf(0.04, 0.662, 0.01), 0.007)
+    // Layered spiky emerald pineapple leaf crown
+    for (let i = 0; i < 7; i++) {
+      const a = (i - 3) * 0.28
+      const leaf = group(p, 0, 0.925, -0.275).setRotation(-0.18 + Math.abs(a) * 0.22, 0, a)
+      ball(leaf, i % 2 ? '#429a58' : '#5db862', 0, 0.095, 0, 0.036, 0.115, 0.022, 12)
+    }
+    return
+  }
+  if (wear.bag === 'acorn') {
+    // Autumn woodland acorn backpack with dark textured cap, curved twig stem & autumn leaves.
+    const cap = '#683b22',
+      capRim = '#4e2b18'
+    // Plump tapering acorn nut body
+    lathe(
+      p,
+      col,
+      0,
+      0.52,
+      -0.282,
+      [
+        [0, 0],
+        [0.055, 0.022],
+        [0.145, 0.085],
+        [0.205, 0.185],
+        [0.21, 0.285],
+        [0.185, 0.34],
+        [0, 0.35],
+      ],
+      28,
+    ).scale.z = 0.72
+    // Textured dark-chestnut acorn cap dome
+    lathe(
+      p,
+      cap,
+      0,
+      0.775,
+      -0.282,
+      [
+        [0.228, 0],
+        [0.242, 0.035],
+        [0.225, 0.105],
+        [0.155, 0.165],
+        [0.06, 0.19],
+        [0, 0.195],
+      ],
+      28,
+    ).scale.z = 0.74
+    for (let i = 0; i < 10; i++) {
+      const a = (i * tau) / 10
+      ball(p, capRim, 0.226 * Math.sin(a), 0.815, -0.282 + 0.168 * Math.cos(a), 0.032, 0.028, 0.026, 10)
+      const a2 = a + 0.31
+      ball(p, capRim, 0.185 * Math.sin(a2), 0.88, -0.282 + 0.138 * Math.cos(a2), 0.026, 0.022, 0.022, 10)
+    }
+    // Curved twig stem handle on top
+    rod(p, capRim, [0, 0.962, -0.282], [0.042, 1.035, -0.295], 0.024, 0.018)
+    for (const s of [-1, 1]) rod(p, trim, [s * 0.125, 0.88, -0.255], [s * 0.203, 0.973, -0.084], 0.036)
+    // Twin autumn leaves tucked proudly along the cap edge
+    const sprig = group(p, -0.145, 0.805, -0.436).setRotation(0.18, Math.PI + 0.38, 0.16)
+    ball(sprig, '#df5232', -0.032, 0.028, 0.012, 0.032, 0.068, 0.014).rotation.z = 0.55
+    ball(sprig, '#f5b238', 0.034, 0.01, 0.014, 0.028, 0.058, 0.014).rotation.z = -0.62
+    ball(p, brass, 0, 0.77, -0.452, 0.022)
+    return
+  }
+  if (wear.bag === 'penguin') {
+    // Winter baby penguin plush backpack with snow-white belly, flippers, beak & cozy scarf.
+    const skin = bagSkin(p)
+    ball(p, col, 0, 0.705, -0.273, 0.245, 0.228, 0.138, 24)
+    for (const s of [-1, 1]) {
+      rod(p, trim, [s * 0.115, 0.878, -0.262], [s * 0.203, 0.973, -0.084], 0.04)
+      // Cute side flippers
+      ball(p, col, s * 0.248, 0.68, -0.282, 0.052, 0.125, 0.042, 14).rotation.z = s * 0.36
+      // Orange webbed feet peeking underneath
+      ball(p, '#f28b30', s * 0.095, 0.482, -0.32, 0.062, 0.026, 0.055, 12)
+    }
+    ring(p, trim, 0, 0.922, -0.262, 0.045, 0.013, 16)
+    // Snowy white belly & double-lobed face patch
+    skin.area('#fafdff', 0, 0.655, 0.178, 0.145, 0.008)
+    for (const s of [-1, 1]) {
+      skin.dot('#fafdff', s * 0.068, 0.775, 0.088, 0.072, 0.014, 0.004)
+      skin.dot('#382b29', s * 0.082, 0.78, 0.023, 0.026, 0.018, 0.012)
+      skin.dot('#ffffff', s * 0.082 + 0.008, 0.788, 0.008, 0.008, 0.006, 0.026)
+      skin.dot('#f69aaa', s * 0.14, 0.735, 0.032, 0.02, 0.012, 0.01)
+    }
+    // Bright orange beak
+    ball(p, '#f59a32', 0, 0.745, -0.422, 0.046, 0.028, 0.042, 14)
+    // Cozy winter red-and-cream striped scarf curving cleanly over the penguin's snowy belly
+    for (let i = -3; i <= 3; i++) {
+      const a = i * 0.25
+      const sx = 0.215 * Math.sin(a),
+        sz = -0.285 - 0.135 * Math.cos(a)
+      ball(p, i % 2 === 0 ? '#d94850' : cream, sx, 0.652 - Math.abs(i) * 0.003, sz, 0.046, 0.028, 0.028, 12)
+    }
+    box(p, '#e66368', 0.082, 0.59, -0.415, 0.054, 0.095, 0.024, 0.012).rotation.z = -0.18
+    box(p, cream, 0.088, 0.562, -0.42, 0.056, 0.018, 0.026, 0.006).rotation.z = -0.18
+    return
+  }
   if (wear.bag === 'wicker') {
     // Spring picnic rattan basket pack with woven ribs, gingham lid & daisy sprig.
     const weave = tintHex(col, -0.18)
