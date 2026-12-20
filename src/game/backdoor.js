@@ -5,7 +5,7 @@ import { INITIAL_LEARNED, RECIPES, RECIPE_IDS } from './tea.js'
 import { VISITOR_ROSTER } from './visitors.js'
 import { extend } from './world.js'
 
-export const BACKDOOR_SUFFIX = 'seabreeze-unlock'
+export const CHEAT_QUERY = 'cheat=1'
 export const BACKDOOR_COINS = 99999
 export const BACKDOOR_MATERIAL_STOCK = 99
 export const BACKDOOR_SPECIMEN_STOCK = 10
@@ -24,63 +24,25 @@ const BACKDOOR_MATERIALS = [
   COMPOST,
 ]
 
-const FALSY_VALUES = new Set(['0', 'false', 'off', 'no'])
-
-function parseLocation(input) {
-  if (!input) return null
-  if (typeof input === 'string') {
-    try {
-      const url = new URL(input, 'https://seabreeze.local/')
-      return { pathname: url.pathname, search: url.search, hash: url.hash }
-    } catch {
-      return null
-    }
-  }
-  return {
-    pathname: String(input.pathname || ''),
-    search: String(input.search || ''),
-    hash: String(input.hash || ''),
-  }
-}
-
-function endsWithSegment(raw, target) {
-  const cleaned = String(raw || '')
-    .replace(/\/+$/, '')
-    .toLowerCase()
-  if (!cleaned) return false
-  const parts = cleaned.split('/').filter(Boolean)
-  return parts.length > 0 && parts[parts.length - 1] === target
-}
-
-/**
- * Returns true when the URL ends with the configured unlock-all suffix
- * via hash (`#seabreeze-unlock`, `#/seabreeze-unlock`),
- * query (`?seabreeze-unlock`, `?unlock=seabreeze-unlock`),
- * or pathname (`/seabreeze-unlock`).
- */
 export function hasUnlockBackdoor(locationLike = typeof globalThis !== 'undefined' ? globalThis.location : null) {
-  const loc = parseLocation(locationLike)
-  if (!loc) return false
-  const target = BACKDOOR_SUFFIX.toLowerCase()
-
-  if (endsWithSegment(loc.pathname, target)) return true
-
-  const hashBody = loc.hash.replace(/^#/, '')
-  const [hashPath, hashQuery] = hashBody.split('?')
-  if (endsWithSegment(hashPath, target)) return true
-
-  for (const query of [loc.search, hashQuery ? '?' + hashQuery : '']) {
-    if (!query) continue
-    const params = new URLSearchParams(query)
-    for (const [k, v] of params.entries()) {
-      const key = k.toLowerCase()
-      const val = v.trim().toLowerCase()
-      if (key === target && !FALSY_VALUES.has(val)) return true
-      if ((key === 'unlock' || key === 'backdoor') && val === target) return true
+  if (!locationLike) return false
+  let search = '',
+    hash = ''
+  if (typeof locationLike === 'string') {
+    try {
+      const url = new URL(locationLike, 'https://seabreeze.local/')
+      search = url.search
+      hash = url.hash
+    } catch {
+      return false
     }
+  } else {
+    search = String(locationLike.search || '')
+    hash = String(locationLike.hash || '')
   }
-
-  return false
+  if (new URLSearchParams(search).get('cheat') === '1') return true
+  const hashParams = hash.replace(/^#\/?\??/, '')
+  return !!hashParams && new URLSearchParams(hashParams).get('cheat') === '1'
 }
 
 function addUnique(list, id) {

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  BACKDOOR_SUFFIX,
+  CHEAT_QUERY,
   BACKDOOR_COINS,
   BACKDOOR_MATERIAL_STOCK,
   BACKDOOR_SPECIMEN_STOCK,
@@ -19,29 +19,20 @@ import { VISITOR_ROSTER } from '../src/game/visitors.js'
 import { connectToy, effectiveLook, packSave, unpackSave } from '../src/game/toy.js'
 import { defaultLook } from '../src/game/look.js'
 
-test('hasUnlockBackdoor matches hash, query and pathname suffixes cleanly and ignores unrelated URLs', () => {
-  const s = BACKDOOR_SUFFIX
+test('hasUnlockBackdoor matches cheat=1 cleanly and ignores unrelated URLs', () => {
+  assert.equal(CHEAT_QUERY, 'cheat=1')
   const positive = [
-    `https://example.com/#${s}`,
-    `https://example.com/#/${s}`,
-    `https://example.com/SeaBreeze/#${s}`,
-    `https://example.com/SeaBreeze/#/${s}/`,
-    `https://example.com/SeaBreeze/#${s.toUpperCase()}`,
-    `https://example.com/SeaBreeze/?${s}`,
-    `https://example.com/SeaBreeze/?${s}=1`,
-    `https://example.com/SeaBreeze/?foo=1&${s}`,
-    `https://example.com/SeaBreeze/?unlock=${s}`,
-    `https://example.com/SeaBreeze/?backdoor=${s}`,
-    `https://example.com/SeaBreeze/#?${s}`,
-    `https://example.com/${s}`,
-    `https://example.com/${s}/`,
-    `https://example.com/SeaBreeze/${s}`,
-    { pathname: `/SeaBreeze/${s}`, search: '', hash: '' },
-    { pathname: '/', search: `?${s}`, hash: '' },
-    { pathname: '/', search: '', hash: `#${s}` },
+    'https://example.com/?cheat=1',
+    'https://example.com/SeaBreeze/?cheat=1',
+    'https://example.com/SeaBreeze/?foo=1&cheat=1',
+    'https://example.com/SeaBreeze/#cheat=1',
+    'https://example.com/SeaBreeze/#?cheat=1',
+    'https://example.com/SeaBreeze/#/cheat=1',
+    { search: '?cheat=1', hash: '' },
+    { search: '', hash: '#cheat=1' },
   ]
   for (const url of positive) {
-    assert.equal(hasUnlockBackdoor(url), true, `expected backdoor match for ${JSON.stringify(url)}`)
+    assert.equal(hasUnlockBackdoor(url), true, `expected match for ${JSON.stringify(url)}`)
   }
 
   const negative = [
@@ -49,19 +40,14 @@ test('hasUnlockBackdoor matches hash, query and pathname suffixes cleanly and ig
     undefined,
     '',
     'https://example.com/',
-    'https://example.com/SeaBreeze/',
     'https://example.com/?spm_id_from=123',
+    'https://example.com/?cheat=0',
+    'https://example.com/?cheat=false',
+    'https://example.com/?cheat=2',
+    'https://example.com/?cheat',
     'https://example.com/#home',
-    `https://example.com/not-${s}`,
-    `https://example.com/${s}-extra`,
-    `https://example.com/${s}/subpage`,
-    `https://example.com/#not-${s}`,
-    `https://example.com/#${s}/subpage`,
-    `https://example.com/?${s}=0`,
-    `https://example.com/?${s}=false`,
-    `https://example.com/?${s}=off`,
-    'https://example.com/?unlock=true',
-    { pathname: '/', search: '', hash: '' },
+    'https://example.com/#cheat=0',
+    { search: '', hash: '' },
   ]
   for (const url of negative) {
     assert.equal(hasUnlockBackdoor(url), false, `expected no match for ${JSON.stringify(url)}`)

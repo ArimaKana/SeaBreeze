@@ -2,7 +2,6 @@ import { reactive } from 'vue'
 import { SAVE, parseWorld } from './world.js'
 import { defaultLook } from './look.js'
 import { wearGroups } from './outfits.js'
-import { hasUnlockBackdoor } from './backdoor.js'
 
 const sdkUrl = 'https://s1.hdslb.com/bfs/seed/toy/app/sdk/toy-sdk.js'
 export const DEFAULT_NAME = '小柚'
@@ -288,7 +287,7 @@ export async function connectToy(sdk, local, author = '', options = {}) {
   }
   return { user, storage, refresh, nickname, visit, unlock }
 }
-export async function startToy() {
+export async function startToy(options = {}) {
   const inApp = /BiliApp/i.test(navigator.userAgent) || !!window.__TOY_META__
   const sdk = await loadSDK(inApp)
   const stopLandscape = watchLandscape(sdk, window.matchMedia('(orientation: portrait)'), document)
@@ -296,9 +295,7 @@ export async function startToy() {
     getItem: (k) => window.localStorage.getItem(k),
     setItem: (k, v) => window.localStorage.setItem(k, v),
   }
-  const toy = await connectToy(sdk, local, String(window.__TOY_META__?.author_mid ?? ''), {
-    unlocked: hasUnlockBackdoor(),
-  })
+  const toy = await connectToy(sdk, local, String(window.__TOY_META__?.author_mid ?? ''), options)
   void toy.nickname()
   return { ...toy, stopLandscape, inToy: inApp || !!sdk }
 }

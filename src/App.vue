@@ -8,48 +8,50 @@ import { loadWorld } from './game/world.js'
 import { createGame } from './game/play.js'
 import { effectiveLook } from './game/toy.js'
 import { defaultLook, groups } from './game/look.js'
-import { cell } from './game/catalog.js'
-import { hasUnlockBackdoor, unlockAllContent } from './game/backdoor.js'
 const toy = inject('toy')
+const backdoor = import.meta.env.DEV ? inject('backdoor', null) : null
 const world = loadWorld(toy.storage)
 delete world.name
 const game = createGame(world, toy.storage)
 game.appearance = () => effectiveLook(world.look, toy.user.following)
-if (world.backdoorUnlocked) toy.unlock?.()
 // The start page stays up until the wardrobe or the island behind it can be seen.
 const leaving = ref(false),
   started = ref(false),
   arrived = ref(false)
 const editing = computed(() => ['creator', 'wardrobe'].includes(game.ui.panel))
 let pendingUnlockToast = false
-function applyBackdoorUnlock(live = false) {
-  toy.unlock?.()
-  const res = unlockAllContent(world)
-  game.ui.hasLoft = !!world.loft
-  game.ui.pos = cell(world.player)
-  if (res?.expanded) game.ui.tick++
-  game.ui.avatarRevision++
-  game.change(true)
-  game.save(true)
-  if (live && started.value && !editing.value && arrived.value) {
-    game.sound(2)
-    game.note('已通过后门解锁全部内容', 3.6)
-  } else {
-    pendingUnlockToast = true
+let onHashChange = null
+if (import.meta.env.DEV && backdoor) {
+  if (world.backdoorUnlocked) toy.unlock?.()
+  const applyBackdoorUnlock = (live = false) => {
+    toy.unlock?.()
+    const res = backdoor.unlockAllContent(world)
+    game.ui.hasLoft = !!world.loft
+    game.ui.pos = { x: Math.round(world.player.x), z: Math.round(world.player.z) }
+    if (res?.expanded) game.ui.tick++
+    game.ui.avatarRevision++
+    game.change(true)
+    game.save(true)
+    if (live && started.value && !editing.value && arrived.value) {
+      game.sound(2)
+      game.note('已解锁全部内容', 3.6)
+    } else {
+      pendingUnlockToast = true
+    }
   }
+  if (backdoor.hasUnlockBackdoor()) applyBackdoorUnlock(false)
+  onHashChange = () => {
+    if (backdoor.hasUnlockBackdoor()) applyBackdoorUnlock(true)
+  }
+  window.addEventListener('hashchange', onHashChange)
 }
-if (hasUnlockBackdoor()) applyBackdoorUnlock(false)
 function refresh() {
   if (!document.hidden) void toy.refresh()
 }
-function onHashChange() {
-  if (hasUnlockBackdoor()) applyBackdoorUnlock(true)
-}
 document.addEventListener('visibilitychange', refresh)
-window.addEventListener('hashchange', onHashChange)
 onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', refresh)
-  window.removeEventListener('hashchange', onHashChange)
+  if (import.meta.env.DEV && onHashChange) window.removeEventListener('hashchange', onHashChange)
   toy.stopLandscape()
 })
 watch(
@@ -68,9 +70,9 @@ function start() {
 }
 function onPlayReady() {
   arrived.value = true
-  if (pendingUnlockToast) {
+  if (import.meta.env.DEV && pendingUnlockToast) {
     pendingUnlockToast = false
-    game.note('已通过后门解锁全部内容', 3.6)
+    game.note('已解锁全部内容', 3.6)
   }
 }
 function confirm(v) {

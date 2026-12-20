@@ -1,13 +1,20 @@
 import { chromium } from 'playwright-core'
-import { preview } from 'vite'
+import { createServer, preview } from 'vite'
+import { readdir, readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { enter } from './enter.mjs'
 import { closeNews } from './news.mjs'
-import { BACKDOOR_SUFFIX } from '../src/game/backdoor.js'
+import { CHEAT_QUERY } from '../src/game/backdoor.js'
 
-const server = await preview({ preview: { host: '127.0.0.1', port: 5199 } })
+const devServer = await createServer({ server: { host: '127.0.0.1', port: 5198 } })
+await devServer.listen()
+const devUrl = devServer.resolvedUrls.local[0]
+
+const previewServer = await preview({ preview: { host: '127.0.0.1', port: 5199 } })
+const previewUrl = previewServer.resolvedUrls.local[0]
+
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-swiftshader'] })
-const baseUrl = server.resolvedUrls.local[0]
 
 async function openContext() {
   const context = await browser.newContext({ viewport: { width: 1280, height: 740 } })
@@ -28,15 +35,39 @@ async function openContext() {
 }
 
 try {
-  // 1. Hash suffix unlocks face creator, house+loft, journal codex, crafts, companions & tea recipes.
+  // 1. Production build dist/ must not include backdoor code or strings at all.
+  const assetFiles = await readdir('dist/assets')
+  const jsFiles = assetFiles.filter((name) => name.endsWith('.js'))
+  assert(jsFiles.length > 0, 'dist/assets contains built js bundles')
+  assert(!jsFiles.some((name) => /backdoor/i.test(name)), 'no backdoor chunk emitted in dist/assets')
+  for (const name of jsFiles) {
+    const code = await readFile(join('dist/assets', name), 'utf8')
+    for (const marker of ['cheat=1', 'unlockAllContent', 'backdoorUnlocked', '已解锁全部内容']) {
+      assert(!code.includes(marker), `dist/assets/${name} must not contain ${marker}`)
+    }
+  }
+
+  // 2. Production preview ignores ?cheat=1 completely (stays locked).
+  {
+    const { context, page, errors } = await openContext()
+    const btn = (name) => page.getByRole('button', { name, exact: true }).first()
+    await page.goto(`${previewUrl}?${CHEAT_QUERY}`)
+    await enter(page)
+    await btn('出发上岛').waitFor()
+    assert((await page.locator('.selection .lock-badge').count()) > 0, 'prod preview ignores ?cheat=1')
+    assert.deepEqual(errors, [])
+    await context.close()
+  }
+
+  // 3. Dev server ?cheat=1 unlocks face creator, house+loft, codex, crafts, companions, visitors & tea recipes.
   {
     const { context, page, errors } = await openContext()
     const btn = (name) => page.getByRole('button', { name, exact: true }).first()
 
-    await page.goto(`${baseUrl}#${BACKDOOR_SUFFIX}`)
+    await page.goto(`${devUrl}?${CHEAT_QUERY}`)
     await enter(page)
     await btn('出发上岛').waitFor()
-    assert.equal(await page.locator('.selection .lock-badge').count(), 0, 'creator has no locks')
+    assert.equal(await page.locator('.selection .lock-badge').count(), 0, 'dev creator has no locks')
 
     await btn('双马尾').click()
     assert.equal(await btn('双马尾').getAttribute('aria-pressed'), 'true')
@@ -89,58 +120,42 @@ try {
     assert.match(await visitorsDialog.innerText(), /12 \/ 12 位/)
     await visitorsDialog.getByRole('button', { name: '关闭', exact: true }).click()
 
-    // Settings shows 重新捏脸 (unlocked).
-    await btn('设置').click()
-    await page.getByRole('button', { name: '重新捏脸', exact: true }).waitFor()
-    await btn('关闭').click()
-
-    // Reload WITHOUT the suffix: unlocked save stays unlocked.
-    await page.goto(baseUrl)
+    // Reload WITHOUT ?cheat=1 in dev: unlocked save stays unlocked.
+    await page.goto(devUrl)
     await enter(page)
     await btn('设置').waitFor()
     await btn('设置').click()
     await page.getByRole('button', { name: '重新捏脸', exact: true }).click()
     await btn('保存造型').waitFor()
-    assert.equal(await page.locator('.selection .lock-badge').count(), 0, 'reload keeps creator unlocked')
+    assert.equal(await page.locator('.selection .lock-badge').count(), 0, 'dev reload keeps creator unlocked')
 
     assert.deepEqual(errors, [])
     await context.close()
   }
 
-  // 2. Normal URL stays locked, and appending #seabreeze-unlock live unlocks via hashchange.
+  // 4. Normal dev URL stays locked, and appending #cheat=1 live unlocks via hashchange.
   {
     const { context, page, errors } = await openContext()
     const btn = (name) => page.getByRole('button', { name, exact: true }).first()
 
-    await page.goto(baseUrl)
+    await page.goto(devUrl)
     await enter(page)
     await btn('出发上岛').waitFor()
-    assert((await page.locator('.selection .lock-badge').count()) > 0, 'normal URL stays locked')
+    assert((await page.locator('.selection .lock-badge').count()) > 0, 'normal dev URL stays locked')
 
-    await page.evaluate((suffix) => {
-      window.location.hash = '#' + suffix
-    }, BACKDOOR_SUFFIX)
+    await page.evaluate((q) => {
+      window.location.hash = '#' + q
+    }, CHEAT_QUERY)
     await page.waitForFunction(() => document.querySelectorAll('.selection .lock-badge').length === 0)
-    assert.equal(await page.locator('.selection .lock-badge').count(), 0, 'live hashchange unlocks creator')
+    assert.equal(await page.locator('.selection .lock-badge').count(), 0, 'live hashchange unlocks in dev')
 
     assert.deepEqual(errors, [])
     await context.close()
   }
 
-  // 3. Query suffix (?seabreeze-unlock) and pathname suffix (/seabreeze-unlock) also work on dist preview.
-  for (const url of [`${baseUrl}?${BACKDOOR_SUFFIX}`, `${baseUrl}${BACKDOOR_SUFFIX}`]) {
-    const { context, page, errors } = await openContext()
-    const btn = (name) => page.getByRole('button', { name, exact: true }).first()
-    await page.goto(url)
-    await enter(page)
-    await btn('出发上岛').waitFor()
-    assert.equal(await page.locator('.selection .lock-badge').count(), 0, `unlocked via ${url}`)
-    assert.deepEqual(errors, [])
-    await context.close()
-  }
-
-  console.log('backdoor e2e ok')
+  console.log('backdoor dev-only e2e & dist exclusion ok')
 } finally {
   await browser.close()
-  server.httpServer.close()
+  await devServer.close()
+  previewServer.httpServer.close()
 }
