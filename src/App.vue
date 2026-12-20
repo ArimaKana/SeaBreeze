@@ -49,6 +49,7 @@ function confirm(v) {
     }
   }
   world.look = next
+  if (Array.isArray(v.savedOutfits)) world.savedOutfits = v.savedOutfits
   game.panel()
   game.change(false)
   game.save(true)
@@ -66,6 +67,8 @@ function fail(err) {
       v-if="editing"
       :initial="world.look"
       :wardrobe="game.ui.panel === 'wardrobe'"
+      :season="game.ui.season"
+      :saved-outfits="world.savedOutfits || []"
       @ready="arrived = true"
       @fail="fail"
       @save="confirm"

@@ -31,6 +31,7 @@ const fragment = `
   uniform float u_tide;
   uniform float u_ocean;
   uniform float u_fade;
+  uniform float u_rain;
   varying vec2 v_world;
   varying float v_depth;
 
@@ -92,6 +93,7 @@ const fragment = `
     shallows=mix(shallows,vec3(.188,.737,.727)+.063*focus,pool);
     water=mix(water,shallows,beach);
     water=mix(water,vec3(.91,.433,.256),sunset*(.08+.15*swell+.24*sky)*(1.-shadow));
+    water=mix(water,water*vec3(.78,.86,.95)+vec3(.02,.04,.06),u_rain*.65);
     water=mix(water*vec3(.205,.251,.356)+vec3(.005,.021,.073),water,day);
     float visibility=1.-smoothstep(u_fade*.65,u_fade,v_depth);
     float coverage=max(smoothstep(.02,.055,edge),shore.b*smoothstep(-tide-.223,-tide+.045,coast));
@@ -250,7 +252,7 @@ export function flowingWater(engine, parent, ocean, size) {
     return { renderer, data }
   })
   let last = -1
-  return function animate(plane, area, time, revision, far, light) {
+  return function animate(plane, area, time, revision, far, light, rain = 0) {
     if (last !== revision) {
       last = revision
       shoreline(ctx, area)
@@ -264,6 +266,7 @@ export function flowingWater(engine, parent, ocean, size) {
       data.setVector2('u_sky', sky.set(light.day, light.sunset))
       data.setFloat('u_tide', time % 1024)
       data.setFloat('u_fade', far)
+      data.setFloat('u_rain', rain)
     }
   }
 }

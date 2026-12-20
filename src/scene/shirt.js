@@ -34,7 +34,7 @@ export const shirtPanelArc = Math.PI * (half - 2 * span) / half
 
 export function shirtMesh(style) {
   const { chest, hip, shoulder, sleeveAngle } = rig
-  const puff = style === 'ribbon' || style === 'petal' || style === 'moon'
+  const puff = ['ribbon', 'petal', 'moon', 'bolero', 'sundress'].includes(style)
   const positions = [],
     indices = [],
     weights = []

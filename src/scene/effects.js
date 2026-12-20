@@ -367,6 +367,13 @@ function sandSole() {
   for (let i = 0; i < 3; i++) c.fillRect(15, 39 + i * 9, 64, 3)
   return c.canvas
 }
+export function sandPrintNode(p, mat) {
+  const node = picture(p, mat, 0, 0.017, 0, 0.277, 0.408)
+  // planeGeom puts canvas top (forefoot/toe) at +Y (v = 1). Rotating -90 deg
+  // around X alone maps +Y to -Z (backward), opposite the player's +Z facing;
+  // spinning 180 deg around Z first keeps the normal at +Y while aiming toes +Z.
+  return node.setRotation(-turn, 0, Math.PI)
+}
 // World-space impressions stay behind when the camera rolls. Recycle a small
 // fixed pool and fade the prints as the sand settles.
 export function beachSteps(lib, world, curve) {
@@ -379,7 +386,7 @@ export function beachSteps(lib, world, curve) {
       world,
       'sand-print' + i,
       (p) => {
-        picture(p, mat, 0, 0.017, 0, 0.277, 0.408).rotation.x = -turn
+        sandPrintNode(p, mat)
       },
       false,
       false,

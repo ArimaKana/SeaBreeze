@@ -156,6 +156,76 @@ export function printedSkirt(p, { bottom, bottomColor: color }, engine) {
     box(buckle, gold, 0, 0, 0, 0.112, 0.072, 0.02, 0.01)
     box(buckle, leather, 0, 0, 0.009, 0.078, 0.042, 0.018, 0.008)
     box(buckle, gold, 0.022, 0, 0.018, 0.054, 0.012, 0.012, 0.004)
+  } else if (bottom === 'sakura') {
+    mesh = drape(
+      [
+        [0.44, 0.255],
+        [0.415, 0.34],
+        [0.365, 0.5],
+        [0.295, 0.662],
+      ],
+      14,
+      0.022,
+      0.012,
+    )
+    const ribbon = tintHex(color, -0.26)
+    sash(p, ribbon)
+    backBow(p, ribbon)
+    pendant = group(null, 0.088, 0.66, 0.266)
+    flowerPin(group(pendant).setRotation(-0.24, 0.28, 0).setScale(1.05), '#ffe6f0', gold)
+  } else if (bottom === 'breeze') {
+    mesh = drape(
+      [
+        [0.455, 0.215],
+        [0.43, 0.32],
+        [0.37, 0.49],
+        [0.296, 0.662],
+      ],
+      12,
+      0.02,
+      0.01,
+    )
+    sash(p, ivory)
+    pendant = group(null, -0.08, 0.658, 0.266)
+    const charm = group(pendant).setRotation(-0.26, -0.25, 0)
+    rod(charm, ivory, [0, 0, 0], [0, -0.09, 0.01], 0.008)
+    flowerPin(group(charm, 0, -0.1, 0.016).setScale(0.85), gold, '#fff4cc')
+  } else if (bottom === 'corduroy') {
+    mesh = drape(
+      [
+        [0.408, 0.298],
+        [0.382, 0.41],
+        [0.342, 0.54],
+        [0.295, 0.663],
+      ],
+      14,
+      0.015,
+    )
+    const leather = '#683a24'
+    sash(p, leather)
+    const buckle = group(p, 0, 0.668, 0.268).setRotation(-0.26, 0, 0)
+    box(buckle, gold, 0, 0, 0, 0.106, 0.068, 0.02, 0.01)
+    box(buckle, leather, 0, 0, 0.009, 0.072, 0.038, 0.018, 0.008)
+  } else if (bottom === 'winter') {
+    mesh = drape(
+      [
+        [0.422, 0.275],
+        [0.398, 0.38],
+        [0.352, 0.53],
+        [0.296, 0.662],
+      ],
+      12,
+      0.017,
+    )
+    sash(p, '#f7f9fd')
+    pendant = group(null, 0.075, 0.656, 0.268)
+    const cords = group(pendant).setRotation(-0.28, 0.22, 0)
+    for (const s of [-1, 1]) {
+      const x = s * 0.034,
+        y = -0.115 + s * 0.02
+      rod(cords, '#f7f9fd', [0, 0, 0], [x, y, 0], 0.007)
+      ball(cords, '#ffffff', x, y - 0.015, 0, 0.032)
+    }
   } else {
     mesh = drape(
       [

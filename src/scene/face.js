@@ -1271,7 +1271,7 @@ const HAIR_STYLES = {
       0.092,
       0.003,
     )
-    if (extra !== 'hat') {
+    if (!['hat', 'cap', 'beret', 'beanie'].includes(extra)) {
       tuft(
         [
           [282, 55],
@@ -1401,7 +1401,7 @@ const HAIR_STYLES = {
   },
   ponytail(h, color, tie, extra) {
     gatheredHair(h, color)
-    const low = extra === 'cap' || extra === 'hat'
+    const low = ['cap', 'hat', 'beret', 'beanie'].includes(extra)
     hang(h, low ? [0.212, -0.045, -0.392] : [0.226, 0.464, -0.436], (p) => {
       const tail = group(p).setRotation(0, 0.61, 0)
       if (low) tail.setPosition(0, -0.371, 0.018).setScale(0.94, 0.702, 0.94)
@@ -1798,13 +1798,161 @@ const HAIR_STYLES = {
   twintails(h, color, tie, extra) {
     gatheredHair(h, color)
     // Under a hat they start lower.
-    const [drop, size] = extra === 'cap' || extra === 'hat' ? [-0.263, 0.773] : [0, 1]
+    const [drop, size] = ['cap', 'hat', 'beret', 'beanie'].includes(extra) ? [-0.263, 0.773] : [0, 1]
     for (const side of [-1, 1])
       hang(h, [side * 0.5, drop + 0.255 * size, -0.152], (p) =>
         tiedTail(group(p, 0, drop, 0).setScale(1, size, 1), color, tie, side, false),
       )
     sweptBangs(h, color)
   },
+}
+
+function addSunglasses(g) {
+  const frame = '#fff3d6',
+    lensCol = '#254a57',
+    shine = '#a4e8f5',
+    z = surfaceZ(EYE_X, EYE_Y) + 0.056
+  for (const s of [-1, 1]) {
+    const rim = part(g, torusGeom(0.142, 0.02, 8, 36), frame)
+    rim.setPosition(s * EYE_X, EYE_Y, z)
+    rim.rotation.y = s * 0.25
+    const glass = ball(g, lensCol, s * EYE_X, EYE_Y, z - 0.002, 0.136, 0.136, 0.018)
+    glass.rotation.y = s * 0.25
+    ball(g, shine, s * EYE_X - 0.04, EYE_Y + 0.044, z + 0.016, 0.044, 0.015, 0.008).rotation.z = 0.65
+    tube(g, frame, [s * 0.365, EYE_Y, z - 0.03], [s * 0.47, -0.065, 0.03], 0.013, 0.011)
+  }
+  tube(g, frame, [-0.1, EYE_Y + 0.02, z + 0.034], [0.1, EYE_Y + 0.02, z + 0.034], 0.013, 0.013)
+}
+
+function sakuraHairPin(g) {
+  // Twin delicate spring sakura blossoms pinned on the side of the hair.
+  const cluster = new GeomNode().setPosition(0.428, 0.165, 0.362).setRotation(-0.18, 0.52, -0.22)
+  g.add(cluster)
+  for (const [ox, oy, oz, scale, col] of [
+    [0, 0, 0, 1, '#ffb8cf'],
+    [-0.125, -0.075, 0.032, 0.72, '#ffdbe8'],
+  ]) {
+    const fl = group(cluster, ox, oy, oz).setScale(scale)
+    for (let i = 0; i < 5; i++) {
+      const a = (i * TAU) / 5
+      ball(fl, col, 0.078 * Math.sin(a), 0.078 * Math.cos(a), 0, 0.046, 0.074, 0.024).rotation.z = -a
+    }
+    ball(fl, '#ffcf54', 0, 0, 0.025, 0.042, 0.042, 0.028)
+  }
+  ball(cluster, '#6bb362', 0.088, 0.095, -0.008, 0.044, 0.095, 0.02).rotation.z = -0.58
+}
+
+function autumnBeret(p) {
+  // Tilted warm woolen beret with top stem & maple leaf pin.
+  const hat = group(p, -0.04, 0.36, -0.03).setRotation(-0.14, 0, 0.24).setScale(1.02, 1, 1.02)
+  const wool = '#b94e36',
+    band = '#7b3123'
+  lathe(
+    hat,
+    wool,
+    0,
+    0,
+    0,
+    [
+      [0.49, -0.02],
+      [0.57, 0.03],
+      [0.64, 0.11],
+      [0.62, 0.19],
+      [0.48, 0.26],
+      [0.24, 0.295],
+      [0, 0.305],
+    ],
+    44,
+  )
+  lathe(
+    hat,
+    band,
+    0,
+    0,
+    0,
+    [
+      [0.47, -0.045],
+      [0.505, -0.038],
+      [0.515, 0.015],
+      [0.49, 0.02],
+    ],
+    40,
+  )
+  // Cute beret stem on top
+  tube(hat, band, [0, 0.295, 0], [0.035, 0.375, -0.02], 0.024, 0.016)
+  // Tiny autumn maple badge on the side
+  const pin = group(hat, 0.42, 0.06, 0.36).setRotation(-0.1, 0.72, -0.2)
+  for (const [a, len] of [
+    [0, 0.075],
+    [-0.75, 0.058],
+    [0.75, 0.058],
+  ])
+    ball(pin, '#f6a83a', Math.sin(a) * len * 0.55, Math.cos(a) * len * 0.55, 0, 0.028, len, 0.016).rotation.z = -a
+  ball(pin, '#ffe28a', 0, 0.01, 0.016, 0.022)
+}
+
+function winterBeanie(p) {
+  // Ribbed winter knit beanie with thick folded brim and big fluffy pom-pom.
+  const hat = group(p, 0, 0.235, -0.025).setRotation(-0.08, 0, 0.02).setScale(1.01, 1, 0.96)
+  const knit = '#d64b5a',
+    cuff = '#f6f8fc',
+    stripe = '#ffe3a8'
+  lathe(
+    hat,
+    knit,
+    0,
+    0,
+    0,
+    [
+      [0.51, 0.02],
+      [0.575, 0.08],
+      [0.57, 0.17],
+      [0.5, 0.29],
+      [0.36, 0.39],
+      [0.18, 0.455],
+      [0, 0.472],
+    ],
+    44,
+  )
+  // Nordic accent band
+  lathe(
+    hat,
+    stripe,
+    0,
+    0,
+    0,
+    [
+      [0.578, 0.115],
+      [0.578, 0.155],
+    ],
+    44,
+  )
+  // Ribbed folded knit cuff brim
+  lathe(
+    hat,
+    cuff,
+    0,
+    0,
+    0,
+    [
+      [0.505, -0.028],
+      [0.585, -0.018],
+      [0.608, 0.04],
+      [0.595, 0.105],
+      [0.555, 0.118],
+    ],
+    44,
+  )
+  for (let i = 0; i < 16; i++) {
+    const a = (i * TAU) / 16
+    ball(hat, '#e6ecf5', 0.596 * Math.sin(a), 0.045, 0.596 * Math.cos(a), 0.022, 0.068, 0.022).rotation.y = a
+  }
+  // Big fluffy pom-pom on top
+  ball(hat, '#ffffff', 0, 0.535, -0.02, 0.142, 0.134, 0.142)
+  for (let i = 0; i < 8; i++) {
+    const a = (i * TAU) / 8
+    ball(hat, '#f4f8ff', 0.088 * Math.sin(a), 0.535 + (i % 2 ? 0.04 : -0.03), -0.02 + 0.088 * Math.cos(a), 0.058, 0.056, 0.058)
+  }
 }
 
 function addGlasses(g) {
@@ -1845,7 +1993,7 @@ function coiffure(g, look, tie, extra) {
   const hair = new GeomNode()
   const color = hex(tone(look.hairColor, -0.013, -0.045, -0.006))
   HAIR_STYLES[look.hair](hair, color, tie, extra)
-  if (extra !== 'cap' && extra !== 'hat') {
+  if (!['cap', 'hat', 'beret', 'beanie'].includes(extra)) {
     g.add(hair)
     return { under: hair, hinges: hair.hanging || [] }
   }
@@ -1856,7 +2004,7 @@ function coiffure(g, look, tie, extra) {
   hair.children = hair.children.filter((node) => !hanging.includes(node))
   hair.collect(null, pieces)
   g.add(...hanging)
-  const low = extra === 'cap'
+  const low = extra === 'cap' || extra === 'beanie'
   for (const { geom, material } of pieces) {
     const pos = geom.positions
     for (let i = 0; i < pos.length; i += 3) {
@@ -1900,7 +2048,9 @@ function buildHead(g, look, palette, extra) {
   else ball(g, tone(skin, -0.024, 0.016), 0, -0.221, nz, 0.009, 0.006, 0.006)
   const hanging = coiffure(g, look, palette.accent, extra)
   if (extra === 'glasses') addGlasses(g)
+  if (extra === 'sunglasses') addSunglasses(g)
   if (extra === 'flower') hairFlower(g)
+  if (extra === 'sakuraPin') sakuraHairPin(g)
   return hanging
 }
 
@@ -1996,6 +2146,8 @@ export function makeFace(engine, mount, look) {
   parent.add(new GeomNode(getHeadGeom(), face))
   const { under, hinges } = buildHead(parent, look, { accent: '#ea5b3d' }, look.extra)
   if (look.extra === 'cap') bakerCap(parent)
+  if (look.extra === 'beret') autumnBeret(parent)
+  if (look.extra === 'beanie') winterBeanie(parent)
   if (look.extra === 'bow') {
     for (const s of [-1, 1])
       ball(parent, '#e44338', s * 0.116, 0.506, 0.18, 0.156, 0.114, 0.091).rotation.z = s * 0.36

@@ -51,6 +51,7 @@ const vertex = `
   uniform vec4 u_bend;
   uniform vec4 u_step;
   uniform vec3 u_light;
+  uniform float u_wind;
   varying vec3 v_pos;
   varying vec2 v_uv;
   varying vec2 v_root;
@@ -65,8 +66,9 @@ const vertex = `
     float fade=1.-smoothstep(6.+2.5*seed,11.+3.*seed,d);
     vec2 delta=p.xz-u_step.xy;
     float touch=(1.-smoothstep(.09,.58,length(delta)))*u_step.w;
-    float gust=sin(dot(p.xz,vec2(1.82,1.1))-u_step.z*1.87);
-    float wind=.67*gust+.33*sin(p.x*3.1-p.z*1.24-u_step.z*2.34);
+    float pace=1.+u_wind*1.1;
+    float gust=sin(dot(p.xz,vec2(1.82,1.1))-u_step.z*1.87*pace);
+    float wind=(.67*gust+.33*sin(p.x*3.1-p.z*1.24-u_step.z*2.34*pace))*(.75+u_wind*1.25);
     float scale=fade*(1.-.43*touch);
     vec2 local=TEXCOORD_0;
     float lift=local.y*(.82+.093*wind)*scale;
@@ -188,7 +190,7 @@ export function meadow(engine, parent, mobile) {
     } else chunk.renderer.mesh = null
     old?.destroy()
   }
-  return function update(a, curve, player, time, daylight, groundRevision, active, air, texture) {
+  return function update(a, curve, player, time, daylight, groundRevision, active, air, texture, wind = 0.25) {
     if (!active) {
       parent.isActive = false
       return
@@ -238,5 +240,6 @@ export function meadow(engine, parent, mobile) {
     data.setVector4('u_bend', bend.set(curve.x, curve.z, curve.side, curve.depth))
     data.setVector4('u_step', step.set(player.x, player.z, time, air ? 0 : 1))
     data.setVector3('u_light', light.set(daylight.day, daylight.sunset, a.w))
+    data.setFloat('u_wind', wind)
   }
 }

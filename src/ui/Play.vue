@@ -14,14 +14,21 @@ import {
   Sun,
   Leaf,
   Snowflake,
+  Cloud,
+  CloudRain,
+  CloudSnow,
+  Wind,
+  Aperture,
 } from 'lucide-vue-next'
 import { NEWS } from '../game/news.js'
 import { tools, plants } from '../game/catalog.js'
+import { filterCss } from '../game/camera.js'
 import { createIsland } from '../scene/island.js'
 import Icon from './Icon.vue'
 import MapView from './Map.vue'
 import Workshop from './Workshop.vue'
 import PartyHud from './PartyHud.vue'
+import CameraHud from './CameraHud.vue'
 const { game } = defineProps({ game: Object })
 const { inToy, user } = inject('toy')
 const { s, ui } = game
@@ -34,6 +41,8 @@ let cleanup,
 const clock = computed(() => formatHour(ui.hour))
 const date = computed(() => formatDate(ui))
 const seasonIcon = { 春: Flower2, 夏: Sun, 秋: Leaf, 冬: Snowflake }
+const weatherIcon = { sunny: Sun, cloudy: Cloud, breeze: Wind, rain: CloudRain, snow: CloudSnow }
+const cameraFilter = computed(() => (ui.camera ? filterCss(ui.camera.filter) : 'none'))
 function keyup(e) {
   game.keys.delete(e.code)
 }
@@ -104,17 +113,18 @@ function press() {
 }
 </script>
 <template>
-  <main class="play" :class="{ 'in-toy': inToy }">
-    <canvas ref="sky" class="sky" aria-hidden="true"></canvas>
+  <main class="play" :class="{ 'in-toy': inToy, 'in-camera': !!ui.camera }">
+    <canvas ref="sky" class="sky" :style="{ filter: cameraFilter }" aria-hidden="true"></canvas>
     <canvas
       class="world"
-      :class="{ look: ui.chase && !ui.inside && ui.mode === 'walk' }"
+      :class="{ look: (ui.chase && !ui.inside && ui.mode === 'walk') || !!ui.camera }"
+      :style="{ filter: cameraFilter }"
       ref="canvas"
       aria-label="3D 海岛场景"
     ></canvas>
     <div v-if="!loaded" class="loading"><img src="/isle.svg" width="77" />正在上岛…</div>
     <template v-else>
-      <template v-if="ui.mode === 'walk' && ui.panel !== 'home'">
+      <template v-if="ui.mode === 'walk' && ui.panel !== 'home' && !ui.camera">
         <div class="island-info" v-if="!ui.party">
           <button
             class="time-badge cream"
@@ -123,33 +133,60 @@ function press() {
             :aria-description="date + ' ' + clock"
             :title="'点击快进 3 小时 · 30 分钟一个昼夜 · 每季 ' + DAYS_PER_SEASON + ' 天'"
           >
-            <MoonStar v-if="ui.hour < 5 || ui.hour >= 19.5" class="art moon" />
+            <CloudRain v-if="ui.weather === 'rain'" class="art weather-rain" />
+            <CloudSnow v-else-if="ui.weather === 'snow'" class="art weather-snow" />
+            <MoonStar v-else-if="ui.hour < 5 || ui.hour >= 19.5" class="art moon" />
             <Sunset v-else-if="ui.hour < 7 || ui.hour >= 17" class="art dusk" />
+            <Cloud v-else-if="ui.weather === 'cloudy'" class="art weather-cloud" />
+            <Wind v-else-if="ui.weather === 'breeze'" class="art weather-breeze" />
             <Icon v-else id="sun" />
             <div>
               <b>{{ clock }}</b>
-              <span class="island-date" :data-season="ui.season">
-                <component :is="seasonIcon[ui.season]" aria-hidden="true" />{{ date }}
-              </span>
+              <div class="badge-meta">
+                <span class="island-date" :data-season="ui.season">
+                  <component :is="seasonIcon[ui.season]" aria-hidden="true" />{{ date }}
+                </span>
+                <span class="weather-tag" :data-weather="ui.weather">{{ ui.weatherName }}</span>
+              </div>
             </div>
           </button>
           <div v-if="ui.inside" class="exit-room cream">
             <button @click="game.door()"><DoorOpen /> 出门</button>
             <button v-if="ui.hasLoft" @click="game.stairs()"><Layers />{{ ui.upstairs ? '下楼' : '上楼' }}</button>
+            <button title="打开相机拍照 (P)" aria-label="拍照" @click="game.openCamera()"><Aperture />拍照</button>
           </div>
           <div v-else class="corner">
             <button class="minimap cream" title="地图 (M)" aria-label="地图" @click="game.panel('map')">
               <MapView :game="game" /><i><MapIcon /></i>
             </button>
-            <button
-              class="view-switch cream"
-              :class="{ on: ui.chase }"
-              :aria-pressed="ui.chase"
-              :title="ui.chase ? '切换为俯瞰视角 (V)' : '切换为第三人称追尾视角 (V)'"
-              @click="game.toggleView()"
-            >
-              <Camera />追尾视角
-            </button>
+            <div class="corner-bar">
+              <button
+                class="view-switch cream"
+                :class="{ on: ui.chase }"
+                :aria-pressed="ui.chase"
+                :title="ui.chase ? '切换为俯瞰视角 (V)' : '切换为第三人称追尾视角 (V)'"
+                @click="game.toggleView()"
+              >
+                <Camera />追尾视角
+              </button>
+              <button
+                class="view-switch cream"
+                title="打开相机拍照 (P)"
+                aria-label="拍照"
+                @click="game.openCamera()"
+              >
+                <Aperture />拍照
+              </button>
+              <button
+                class="view-switch cream weather-btn"
+                :data-weather="ui.weather"
+                title="查看天气预报与切换天气"
+                aria-label="天气"
+                @click="game.panel('weather')"
+              >
+                <component :is="weatherIcon[ui.weather] || Sun" />{{ ui.weatherName }}
+              </button>
+            </div>
           </div>
         </div>
         <nav class="quick" v-if="!ui.party">
@@ -234,6 +271,7 @@ function press() {
         class="door-fade"
         :style="{ opacity: Math.min(1, (ui.crossing.elapsed - 0.17) * 5.8, (0.68 - ui.crossing.elapsed) * 4.8) }"
       ></div>
+      <CameraHud :game="game" />
       <Workshop :game="game" @edit="emit('edit')" />
       <PartyHud :game="game" />
       <div

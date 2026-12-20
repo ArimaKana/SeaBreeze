@@ -1,4 +1,13 @@
 import { islandTime, islandHour } from './clock.js'
+import { WEATHERS, isWeatherId, weatherAt, weatherLabel, forecast as weatherForecastList } from './weather.js'
+import {
+  createCameraState,
+  applyCameraPreset,
+  orbitCameraState,
+  zoomCameraState,
+  panCameraState,
+  loadAlbum,
+} from './camera.js'
 import { landTools, initRelief, elevation, levelAt, canStep, brushLevel, reliefEdits } from './landform.js'
 import { reactive } from 'vue'
 import { createJournal, catchFish, housingCosts, rollSize, price, recyclable, FRIEND } from './journal.js'
@@ -107,6 +116,33 @@ export function chime(n = 0) {
     /* Audio is optional on embedded browsers. */
   }
 }
+export function shutter() {
+  try {
+    audio ||= new AudioContext()
+    if (audio.state === 'suspended') audio.resume()
+    const t = audio.currentTime
+    // Crisp two-stage mechanical camera shutter click.
+    for (const [offset, freq, gain] of [
+      [0, 1450, 0.08],
+      [0.055, 920, 0.06],
+    ]) {
+      const o = audio.createOscillator(),
+        g = audio.createGain()
+      o.type = 'triangle'
+      o.frequency.setValueAtTime(freq, t + offset)
+      o.frequency.exponentialRampToValueAtTime(freq * 0.25, t + offset + 0.04)
+      g.gain.setValueAtTime(0.0001, t + offset)
+      g.gain.exponentialRampToValueAtTime(gain, t + offset + 0.004)
+      g.gain.exponentialRampToValueAtTime(0.0001, t + offset + 0.048)
+      o.connect(g)
+      g.connect(audio.destination)
+      o.start(t + offset)
+      o.stop(t + offset + 0.055)
+    }
+  } catch {
+    /* Audio is optional on embedded browsers. */
+  }
+}
 const MUSIC_SONG = [523, 659, 784, 659, 587, 698, 880, 784, 659, 587, 523, 784]
 let tuneStop = null
 export function melody(notes, beat = 0.2) {
@@ -153,6 +189,7 @@ export function createGame(s, storage) {
   initRelief(s)
   if (!Number.isFinite(s.dayStart)) s.dayStart = Date.now()
   if (!Number.isFinite(s.fastForward)) s.fastForward = 0
+  const initWeather = weatherAt(s)
   const ui = reactive({
     shapeRevision: 1,
     brush: 1,
@@ -191,6 +228,10 @@ export function createGame(s, storage) {
     pan: { x: s.player.x, z: s.player.z },
     undo: 0,
     ...islandTime(s),
+    weather: initWeather.id,
+    weatherName: initWeather.name,
+    weatherTip: initWeather.tip,
+    weatherManual: initWeather.manual,
     lifted: null,
     inside: s.inside,
     upstairs: !!s.upstairs,
@@ -200,6 +241,9 @@ export function createGame(s, storage) {
     chase: !!s.chase,
     camYaw: s.player.angle || 0,
     camPitch: 0,
+    camera: null,
+    shutterTick: 0,
+    albumCount: loadAlbum().length,
     tick: 0,
     pos: cell(s.player),
     shake: null,
@@ -385,7 +429,7 @@ export function createGame(s, storage) {
     clearRoute()
   }
   function toggleView() {
-    if (ui.crossing || ui.party) return false
+    if (ui.crossing || ui.party || ui.camera) return false
     if (ui.mode === 'build') {
       note('建造时请使用俯瞰视角')
       return false
@@ -410,10 +454,80 @@ export function createGame(s, storage) {
     )
     return true
   }
+  function openCamera() {
+    if (ui.crossing || ui.party || ui.mode !== 'walk') {
+      if (ui.party) note('茶话会结束后再慢慢拍照吧')
+      return false
+    }
+    panel()
+    ui.seed = ''
+    ui.fishing = null
+    ui.camera = createCameraState(s.player, s.inside)
+    sound(1)
+    return true
+  }
+  function closeCamera() {
+    if (!ui.camera) return false
+    ui.camera = null
+    keys.clear()
+    if (ui.chase) resetCamera()
+    ui.tick++
+    sound()
+    return true
+  }
+  function orbitCamera(dx, dy) {
+    if (!ui.camera) return false
+    orbitCameraState(ui.camera, dx, dy, s.inside)
+    return true
+  }
+  function zoomCamera(delta) {
+    if (!ui.camera) return false
+    zoomCameraState(ui.camera, delta, s.inside)
+    return true
+  }
+  function panCamera(dx, dz, dy = 0) {
+    if (!ui.camera) return false
+    panCameraState(ui.camera, dx, dz, dy)
+    return true
+  }
+  function setCameraPreset(id) {
+    if (!ui.camera || !applyCameraPreset(ui.camera, id, s.inside)) return false
+    sound()
+    return true
+  }
+  function resetCameraShot() {
+    if (!ui.camera) return false
+    const fresh = createCameraState(s.player, s.inside)
+    Object.assign(ui.camera, {
+      yaw: fresh.yaw,
+      pitch: fresh.pitch,
+      distance: fresh.distance,
+      fov: fresh.fov,
+      height: fresh.height,
+      offsetX: 0,
+      offsetZ: 0,
+      preset: fresh.preset,
+    })
+    sound()
+    return true
+  }
+  function shutterSound() {
+    if (s.sound) shutter()
+  }
+  function wearOutfit(outfit) {
+    if (!outfit || !s.look) return false
+    Object.assign(s.look, outfit)
+    ui.avatarRevision++
+    dirty = true
+    save(true)
+    sound(1)
+    return true
+  }
   function panel(name = '') {
     if (name && ui.crossing) return
     if (name && ui.party) return
     if (name && ui.fishing) ui.fishing = null
+    if (name && ui.camera && name !== 'album' && name !== 'weather') ui.camera = null
     resetMove()
     ui.panel = name
     ui.toast = ''
@@ -956,7 +1070,7 @@ export function createGame(s, storage) {
       wait = 0.3
       const delay = performance.now() - hook.biteAt
       if (hook.bite && delay <= 3000) {
-        const { name, perfect } = catchFish(hook.sea, delay, Math.random, ui.bait > 0)
+        const { name, perfect } = catchFish(hook.sea, delay, Math.random, ui.bait > 0 || ui.weather === 'rain')
         impact('rod', hook)
         reward(name, 1, perfect)
       } else note('鱼儿还没咬钩，等浮标下沉再收竿')
@@ -1913,6 +2027,7 @@ export function createGame(s, storage) {
     panel()
     clearRange()
     ui.mode = 'build'
+    ui.camera = null
     ui.tool = 'hand'
     ui.seed = ''
     buildStart = JSON.stringify([areaKey(s), areaOf(s), s.house])
@@ -2169,16 +2284,55 @@ export function createGame(s, storage) {
     ui.pan.x = clamp(ui.pan.x + x, 0, a.w - 1)
     ui.pan.z = clamp(ui.pan.z + z, 0, a.h - 1)
   }
-  function updateClock() {
-    const time = islandTime(s)
+  function rainWater(now = Date.now()) {
+    if (ui.weather !== 'rain') return 0
+    let watered = 0
+    for (const o of Object.values(s.island.items)) {
+      if (isPlant(o) && o.ready && !o.wet && water(o, now)) watered++
+    }
+    if (watered) {
+      mature(s, now)
+      change(false)
+    }
+    return watered
+  }
+  function syncWeather(now = Date.now(), announceRain = false) {
+    const prev = ui.weather
+    const w = weatherAt(s, now)
+    ui.weather = w.id
+    ui.weatherName = w.name
+    ui.weatherTip = w.tip
+    ui.weatherManual = w.manual
+    if (w.id === 'rain') {
+      const watered = rainWater(now)
+      if (announceRain && prev !== 'rain' && !s.inside && !ui.panel && !ui.party)
+        note(watered ? `下起小雨啦，自动浇灌了 ${watered} 株作物` : '海岛下起小雨啦，户外作物会自动浇水', 3)
+    }
+    return w
+  }
+  function setWeather(mode = 'auto') {
+    if (mode === 'auto' || !isWeatherId(mode)) delete s.weather
+    else s.weather = mode
+    const w = syncWeather(Date.now(), false)
+    sound(1)
+    note(w.manual ? `天气切换为${w.name}` : `已恢复自动天气 · 当前${w.name}`)
+    save(true)
+    return w
+  }
+  function weatherForecast(now = Date.now()) {
+    return weatherForecastList(s, now)
+  }
+  function updateClock(now = Date.now()) {
+    const time = islandTime(s, now)
     if (ui.season !== time.season) change()
     Object.assign(ui, time)
+    syncWeather(now, true)
   }
   function advanceTime() {
     s.fastForward += 3
     updateClock()
     sound(1)
-    note('岛上时间快进了 3 小时')
+    note('岛上时间快进了 3 小时 · ' + weatherLabel(ui.weather, ui.season))
     save(true)
   }
   function tick(dt, now) {
@@ -2256,6 +2410,13 @@ export function createGame(s, storage) {
     const input = Math.hypot(dx, dz)
     if (ui.mode === 'build') {
       if (input > 0.06) pan(dx * dt * 8, dz * dt * 8)
+      return
+    }
+    if (ui.camera) {
+      const dy = Number(keys.has('KeyQ')) - Number(keys.has('KeyE'))
+      if (input > 0.06 || dy) panCamera(dx * dt * 1.4, dz * dt * 1.4, dy * dt * 1.2)
+      ui.moving = false
+      ui.velocity = 0
       return
     }
     const chase = ui.chase && !s.inside
@@ -2420,6 +2581,7 @@ export function createGame(s, storage) {
         return
       }
       if (ui.panel) panel()
+      else if (ui.camera) closeCamera()
       else if (ui.lifted) tab('移动')
       else if (ui.mode === 'build') finish()
       else if (ui.seed || ui.fishing) tool('hand')
@@ -2428,6 +2590,14 @@ export function createGame(s, storage) {
     }
     if (ui.panel) return
     keys.add(k)
+    if (ui.camera) {
+      if (k === 'KeyP') closeCamera()
+      else if (k === 'Space' || k === 'Enter' || k === 'NumpadEnter') ui.shutterTick++
+      else if (k === 'KeyG') ui.camera.grid = !ui.camera.grid
+      else if (k === 'KeyH') ui.camera.hideUi = !ui.camera.hideUi
+      else if (k === 'KeyR') resetCameraShot()
+      return
+    }
     if (ui.party) {
       if (ui.party.phase === 'result') return
       if (k === 'Space') jump()
@@ -2454,6 +2624,7 @@ export function createGame(s, storage) {
     else if (k === 'KeyH') panel('home')
     else if (k === 'KeyT') openTea()
     else if (k === 'KeyV') toggleView()
+    else if (k === 'KeyP') openCamera()
   }
   return {
     s,
@@ -2530,8 +2701,20 @@ export function createGame(s, storage) {
     pan,
     toggleView,
     look,
+    openCamera,
+    closeCamera,
+    orbitCamera,
+    zoomCamera,
+    panCamera,
+    setCameraPreset,
+    resetCameraShot,
+    shutterSound,
+    wearOutfit,
     tick,
     advanceTime,
+    setWeather,
+    weatherForecast,
+    rainWater,
     keydown,
     note,
     sound,

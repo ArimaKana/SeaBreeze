@@ -11,7 +11,7 @@ const cream = '#fff5d9',
   brass = '#ffbf42'
 
 function longSleeves(wear) {
-  return ['hoodie', 'jacket', 'wrap', 'cardigan', 'cherries'].includes(wear.top)
+  return ['hoodie', 'jacket', 'wrap', 'cardigan', 'cherries', 'trench', 'coat'].includes(wear.top)
 }
 
 function topDetails(p, wear) {
@@ -537,11 +537,61 @@ export function shin(p, wear) {
 }
 
 export function shoe(p, wear, side) {
-  const { shoes: style, shoesColor: color } = wear
+  const { shoes: style, shoesColor: color, skin } = wear
   const trim = tintHex(color, -0.31)
+  if (style === 'sandals') {
+    // Open woven summer sandals with cork footbed, cross straps & ankle buckle.
+    lathe(
+      p,
+      '#d5a66c',
+      0,
+      0,
+      0.046,
+      [
+        [0, -0.105],
+        [0.098, -0.105],
+        [0.109, -0.096],
+        [0.109, -0.064],
+        [0.098, -0.056],
+        [0, -0.056],
+      ],
+      32,
+    ).scale.z = 1.61
+    // Bare foot resting on the footbed (falls back to warm sand insole in solo thumbnails)
+    lathe(
+      p,
+      skin || '#f6d2b4',
+      0,
+      0,
+      0.045,
+      [
+        [0, -0.06],
+        [0.094, -0.06],
+        [0.097, -0.036],
+        [0.088, -0.002],
+        [0.066, 0.025],
+        [0, 0.036],
+      ],
+      28,
+    ).scale.z = 1.54
+    ball(p, skin || '#f6d2b4', 0, -0.015, -0.025, 0.086, 0.072, 0.086, 18)
+    // Woven leather forefoot straps arching cleanly over the instep + ankle strap
+    for (const [z, y, tilt] of [
+      [0.125, 0.022, 0.28],
+      [0.065, 0.036, -0.24],
+    ]) {
+      const band = group(p, 0, y, z).setRotation(0.24, tilt * side, 0)
+      ball(band, color, 0, 0, 0, 0.104, 0.028, 0.032, 18)
+      ball(band, tintHex(color, 0.25), 0, 0.008, 0.004, 0.086, 0.014, 0.018, 14)
+    }
+    ring(p, color, 0, 0.048, -0.012, 0.096, 0.017, 22).rotation.x = turn
+    ball(p, brass, side * 0.094, 0.05, 0.016, 0.022, 0.02, 0.014, 14)
+    return
+  }
   const boot = style === 'boots',
+    snow = style === 'snowboots',
     strap = style === 'strap'
-  const sole = style === 'lace' || style === 'sneaker' ? cream : trim
+  const sole = style === 'lace' || style === 'sneaker' || snow ? cream : trim
   lathe(
     p,
     sole,
@@ -576,7 +626,17 @@ export function shoe(p, wear, side) {
     32,
   ).scale.z = 1.59
   ball(p, color, 0, -0.01, -0.028, 0.098, 0.082, 0.098, 22)
-  if (boot) {
+  if (snow) {
+    const fur = '#f7f9fd'
+    cyl(p, color, 0, 0.082, -0.005, 0.104, 0.168, 0.116, 20)
+    // Fluffy plush sheepskin cuff ring
+    for (let i = 0; i < 12; i++) {
+      const a = (i * tau) / 12
+      ball(p, fur, 0.114 * Math.sin(a), 0.158, -0.005 + 0.114 * Math.cos(a), 0.046, 0.042, 0.046, 10)
+    }
+    ball(p, fur, side * 0.125, 0.118, 0.045, 0.034)
+    ball(p, tintHex(color, -0.2), side * 0.118, 0.145, 0.03, 0.014)
+  } else if (boot) {
     cyl(p, color, 0, 0.09, -0.005, 0.098, 0.182, 0.111, 20)
     cyl(p, trim, 0, 0.18, -0.005, 0.115, 0.037, 0.116, 20)
     box(p, cream, 0, 0.127, 0.104, 0.081, 0.032, 0.014, 0.007)
@@ -636,6 +696,66 @@ function backpack(p, wear) {
   const col = wear.bagColor,
     trim = tintHex(col, -0.28)
   for (const s of [-1, 1]) rod(p, trim, [s * 0.203, 0.973, -0.084], [s * 0.242, 0.701, -0.111], 0.045)
+  if (wear.bag === 'wicker') {
+    // Spring picnic rattan basket pack with woven ribs, gingham lid & daisy sprig.
+    const weave = tintHex(col, -0.18)
+    box(p, col, 0, 0.72, -0.252, 0.45, 0.36, 0.22, 0.085)
+    for (const y of [0.61, 0.68, 0.75, 0.82]) box(p, weave, 0, y, -0.255, 0.462, 0.024, 0.23, 0.01)
+    box(p, '#fff7e6', 0, 0.865, -0.262, 0.468, 0.085, 0.245, 0.035)
+    for (const s of [-1, 1]) {
+      box(p, '#f08a9e', s * 0.125, 0.866, -0.264, 0.055, 0.088, 0.248, 0.012)
+      box(p, trim, s * 0.12, 0.77, -0.372, 0.048, 0.22, 0.02, 0.008)
+      ball(p, brass, s * 0.12, 0.72, -0.386, 0.019)
+    }
+    ring(p, trim, 0, 0.925, -0.258, 0.055, 0.015, 16)
+    // Little spring flower tucked on the right side
+    const pin = group(p, -0.155, 0.84, -0.376).setRotation(0, Math.PI, 0.2)
+    for (let i = 0; i < 6; i++) {
+      const a = (i * tau) / 6
+      ball(pin, '#ffe2ee', 0.032 * Math.sin(a), 0.032 * Math.cos(a), 0, 0.018, 0.028, 0.011).rotation.z = -a
+    }
+    ball(pin, brass, 0, 0, 0.012, 0.02)
+    return
+  }
+  if (wear.bag === 'shell') {
+    // Summer scalloped pearl-shell backpack with fanned ribs & pearl clasp.
+    const ribCol = tintHex(col, 0.22)
+    ball(p, col, 0, 0.735, -0.268, 0.265, 0.232, 0.132, 24)
+    for (let i = -3; i <= 3; i++) {
+      const a = i * 0.24
+      const rib = group(p, 0, 0.56, -0.285).setRotation(-0.18, 0, a)
+      ball(rib, i % 2 ? ribCol : col, 0, 0.21, -0.055, 0.048, 0.185, 0.052, 12)
+    }
+    // Shell hinge base & shining pearl charm
+    box(p, tintHex(col, -0.14), 0, 0.545, -0.275, 0.22, 0.068, 0.12, 0.028)
+    ball(p, '#fffef8', 0, 0.785, -0.405, 0.038)
+    ring(p, brass, 0, 0.785, -0.39, 0.044, 0.008, 16)
+    for (const s of [-1, 1]) rod(p, trim, [s * 0.11, 0.87, -0.255], [s * 0.203, 0.973, -0.084], 0.036)
+    return
+  }
+  if (wear.bag === 'bear') {
+    // Winter fluffy teddy-bear plush backpack with ears, muzzle & red knit scarf.
+    const skin = bagSkin(p)
+    ball(p, col, 0, 0.705, -0.273, 0.259, 0.216, 0.137, 24)
+    for (const s of [-1, 1]) {
+      rod(p, trim, [s * 0.118, 0.872, -0.262], [s * 0.203, 0.973, -0.084], 0.04)
+      // Round bear ears
+      ball(p, col, s * 0.175, 0.89, -0.275, 0.082, 0.082, 0.062, 14)
+      ball(p, cream, s * 0.175, 0.89, -0.312, 0.048, 0.048, 0.03, 12)
+      // Button eyes & rosy cheeks
+      skin.dot('#472e24', s * 0.086, 0.765, 0.023, 0.025, 0.018)
+      skin.dot('#ffffff', s * 0.086 + 0.008, 0.774, 0.008, 0.008, 0.006, 0.016)
+      skin.dot('#f59aa8', s * 0.145, 0.705, 0.036, 0.022)
+    }
+    ring(p, trim, 0, 0.912, -0.262, 0.045, 0.013, 16)
+    // Cream snout & nose
+    ball(p, cream, 0, 0.695, -0.395, 0.088, 0.068, 0.056, 16)
+    ball(p, '#472e24', 0, 0.715, -0.445, 0.028, 0.02, 0.018, 12)
+    // Cozy winter red scarf bow under chin
+    box(p, '#d94850', 0, 0.568, -0.34, 0.25, 0.056, 0.068, 0.024)
+    box(p, '#e66368', 0.082, 0.532, -0.37, 0.052, 0.072, 0.026, 0.012).rotation.z = -0.18
+    return
+  }
   if (wear.bag === 'bunny' || wear.bag === 'frog') {
     const frog = wear.bag === 'frog',
       skin = bagSkin(p)

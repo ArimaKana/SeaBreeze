@@ -108,13 +108,24 @@ export async function render(selection) {
         const hair = g.id === 'hair' || g.id === 'extra'
         const braid = g.id === 'hair' && look.hair === 'breeze'
         const tails = look.hair === 'twintails' || look.hair === 'ponytail'
-        camera.orthographicSize = braid ? 0.873 : tails ? 0.846 : choice === 'hat' ? 0.781 : hair ? 0.703 : 0.514
+        camera.orthographicSize = braid
+          ? 0.873
+          : tails
+            ? 0.846
+            : choice === 'beanie'
+              ? 0.92
+              : choice === 'hat' || choice === 'beret'
+                ? 0.79
+                : hair
+                  ? 0.703
+                  : 0.514
         let face
         const model = lib.spawn(root, 'option', (p) => {
           face = makeFace(engine, p, look)
           if (choice === 'hat') sunHat(p)
         })
         if (braid) model.transform.setPosition(0, 0.293, 0)
+        else if (choice === 'beanie') model.transform.setPosition(0, -0.09, 0)
         model.transform.setRotation(0, hair ? 9 : g.id === 'nose' ? 23 : 0, 0)
         engine.update()
         images[g.id + '-' + choice] = canvas.toDataURL('image/webp', 0.94).split(',')[1]

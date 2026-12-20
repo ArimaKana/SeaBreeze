@@ -41,6 +41,9 @@ import {
   Coffee,
   Recycle,
   Megaphone,
+  CloudSun,
+  Images,
+  Aperture,
 } from 'lucide-vue-next'
 import { tools, plants, rooms, houseStyles, furniture, themes, floors, names, size, showcase, accepts } from '../game/catalog.js'
 import { DAYS_PER_SEASON } from '../game/clock.js'
@@ -53,6 +56,8 @@ import Journal from './Journal.vue'
 import Party from './Party.vue'
 import Bin from './Bin.vue'
 import News from './News.vue'
+import Weather from './Weather.vue'
+import Album from './Album.vue'
 import { stickers } from './stickers.js'
 import { lookImage } from './lookImages.js'
 import { housingCosts } from '../game/journal.js'
@@ -95,6 +100,8 @@ const titles = {
   party: '海风茶话会',
   bin: '回收箱',
   news: '更新公告',
+  weather: '小岛天气',
+  album: '我的相册',
 }
 const takes = { bowl: '鱼', frame: '鱼或昆虫', vivarium: '昆虫' }
 // Crops first, the ones in season at the front; flowers and trees below.
@@ -119,6 +126,8 @@ const icon = {
   party: Coffee,
   bin: Recycle,
   news: Megaphone,
+  weather: CloudSun,
+  album: Images,
 }
 // The showcase being managed, with what is in it and what else the bag could add.
 const shown = computed(() => {
@@ -364,6 +373,8 @@ const canFull = !!document.fullscreenEnabled
         <Party v-else-if="ui.panel === 'party'" :game="game" />
         <Bin v-else-if="ui.panel === 'bin'" :game="game" />
         <News v-else-if="ui.panel === 'news'" :game="game" />
+        <Weather v-else-if="ui.panel === 'weather'" :game="game" />
+        <Album v-else-if="ui.panel === 'album'" :game="game" />
         <template v-else-if="ui.panel === 'map'">
           <MapView :game="game" large @goto="(p) => game.travel(p)" />
           <p class="explain">
@@ -545,6 +556,9 @@ const canFull = !!document.fullscreenEnabled
             <button v-if="user.profile && user.name === '小柚'" class="pill" @click="toy.nickname">
               获取 B 站昵称
             </button>
+            <button class="pill" @click="game.panel('weather')"><CloudSun />天气 · {{ ui.weatherName }}</button>
+            <button v-if="ui.mode === 'walk'" class="pill" @click="game.openCamera()"><Aperture />拍照模式 (P)</button>
+            <button class="pill" @click="game.panel('album')"><Images />我的相册 ({{ ui.albumCount }})</button>
             <button class="pill" @click="game.panel('help')"><BookOpen />游玩指南</button>
             <button class="pill" @click="game.panel('news')"><Megaphone />更新公告</button>
             <button class="pill" @click="audio">
@@ -580,16 +594,23 @@ const canFull = !!document.fullscreenEnabled
               按 V 或点左下角的「追尾视角」可切换为第三人称追尾镜头。追尾时用 WASD
               或摇杆按镜头方向移动，拖动鼠标或屏幕转动视角，滚轮或双指缩放；进屋或建造时会自动回到俯瞰视角。
             </p>
-            <h3>岛上时间</h3>
+            <h3>岛上时间与天气</h3>
             <p>
               春、夏、秋、冬每季 {{ DAYS_PER_SEASON }} 天，过了冬{{ DAYS_PER_SEASON }}日就回到春1日。
               岛上每天零点换日，现实 30 分钟过一天，离线时也会计时。
               点左上角的时钟可快进 3 小时。每日目标、寻宝和作物生长仍按现实时间计算。
             </p>
-            <h3>岛民衣橱</h3>
             <p>
-              点「换装」或按 C
-              打开衣橱。也可以空手与大衣柜互动。试穿整套服装，或分别挑选上装、下装、鞋子和背包，点「保存穿搭」就能穿着出门。
+              天气会随季节与时段自然变化，包含晴朗、多云、季节微风（春落樱、夏海风、秋落叶、冬轻雪）、小雨与冬日飘雪。
+              下小雨时户外作物会自动浇水，鱼群也更活跃。点左下角天气按钮或在设置里可以查看天气预报与自由切换天气。
+            </p>
+            <h3>四季衣橱</h3>
+            <p>
+              点「换装」或按 C 打开衣橱，也可以空手与大衣柜互动。衣橱按春夏秋冬四季分类，支持近景/全景预览、转身、撤销与还原，还能收藏最多 4 套自定义穿搭随时换上。
+            </p>
+            <h3>相机与相册</h3>
+            <p>
+              按 P 或点「拍照」进入拍照模式（室外和室内皆可用）。拖动旋转视角、滚轮或双指缩放、WASD 与 Q/E 微调机位，可选择特写/广角/仰拍、角色动作、6 款滤镜和拍立得/明信片/电影画框，也能实时切换天气与穿搭。按空格或快门键拍下照片并存入本机相册，随时查看大图或下载保存。
             </p>
             <h3>种植与采集</h3>
             <p>

@@ -13,16 +13,37 @@ import {
   Shirt,
   Smile,
   Ban,
+  Undo2,
+  RotateCcw,
+  ZoomIn,
+  ZoomOut,
+  Bookmark,
+  Trash2,
 } from 'lucide-vue-next'
 import { createPortrait } from '../scene/portrait.js'
 import { groups, colors, defaultLook, randomLook } from '../game/look.js'
-import { wearGroups, outfitGroups, wearColors, outfits, currentOutfit, randomOutfit } from '../game/outfits.js'
+import {
+  SEASONS,
+  wearGroups,
+  outfitGroups,
+  wearColors,
+  outfits,
+  outfitSeason,
+  outfitKeysForSeason,
+  currentOutfit,
+  randomOutfit,
+} from '../game/outfits.js'
 import Icon from './Icon.vue'
 import Feature from './Feature.vue'
 import { lookImage } from './lookImages.js'
 
 import { effectiveLook } from '../game/toy.js'
-const props = defineProps({ initial: Object, wardrobe: Boolean })
+const props = defineProps({
+  initial: Object,
+  wardrobe: Boolean,
+  season: { type: String, default: '春' },
+  savedOutfits: { type: Array, default: () => [] },
+})
 const toy = inject('toy')
 const { user } = toy
 const dressing = ref(props.wardrobe)
@@ -49,17 +70,96 @@ watch(
   },
 )
 const emit = defineEmits(['ready', 'save', 'cancel', 'sound', 'fail'])
+const initialSnapshot = { ...defaultLook(), ...effectiveLook(props.initial, user.following) }
 const selected = ref(0),
-  look = ref({ ...defaultLook(), ...effectiveLook(props.initial, user.following) })
+  seasonFilter = ref('全部'),
+  zoomed = ref(false),
+  facingBack = ref(false),
+  history = ref([]),
+  favorites = ref(props.savedOutfits.slice(0, 4).map((o) => ({ ...o }))),
+  look = ref({ ...initialSnapshot })
 const tabs = computed(() => (dressing.value ? wearGroups : groups))
 const group = computed(() => tabs.value[selected.value])
 const picked = computed(() => (group.value.id === 'set' ? currentOutfit(look.value) : look.value[group.value.id]))
 const palette = computed(() => (dressing.value ? wearColors : colors)[group.value.color])
 const showColors = computed(() => palette.value && !(group.value.id === 'bag' && look.value.bag === 'none'))
+const visibleChoices = computed(() => {
+  if (!dressing.value || group.value.id !== 'set') return group.value.choices
+  if (seasonFilter.value === '全部') return group.value.choices
+  const keys = outfitKeysForSeason(seasonFilter.value)
+  return Object.fromEntries(keys.map((k) => [k, group.value.choices[k]]))
+})
+const outfitFields = ['top', 'topColor', 'bottom', 'bottomColor', 'shoes', 'shoesColor', 'bag', 'bagColor', 'extra']
+const changed = computed(() =>
+  Object.keys(initialSnapshot).some((k) => look.value[k] !== initialSnapshot[k]),
+)
+function pushHistory() {
+  if (history.value.length >= 24) history.value.shift()
+  history.value.push({ ...look.value })
+}
+function undoLook() {
+  const prev = history.value.pop()
+  if (!prev) return
+  look.value = prev
+  emit('sound')
+}
+function resetLook() {
+  if (!changed.value) return
+  pushHistory()
+  look.value = { ...initialSnapshot }
+  emit('sound')
+}
+function zoneFor(id) {
+  if (['hair', 'eyes', 'nose', 'mouth', 'extra'].includes(id)) return 'head'
+  if (['top', 'bag'].includes(id)) return 'upper'
+  if (id === 'shoes') return 'shoes'
+  return 'full'
+}
+function syncCameraFocus() {
+  if (!preview) return
+  preview.focusOn(zoomed.value ? 'head' : zoneFor(group.value.id))
+}
+function toggleZoom() {
+  zoomed.value = !zoomed.value
+  syncCameraFocus()
+  emit('sound')
+}
+function toggleBack() {
+  facingBack.value = !facingBack.value
+  preview?.faceBack(facingBack.value)
+  emit('sound')
+}
+function extractOutfit(src) {
+  return Object.fromEntries(outfitFields.map((k) => [k, src[k]]))
+}
+function matchesFavorite(fav) {
+  return !!fav && outfitFields.every((k) => (k === 'bagColor' && fav.bag === 'none') || look.value[k] === fav[k])
+}
+function saveFavorite(slot) {
+  const next = favorites.value.slice(0, 4)
+  next[slot] = extractOutfit(look.value)
+  favorites.value = next
+  emit('sound')
+}
+function applyFavorite(fav) {
+  if (!fav) return
+  pushHistory()
+  Object.assign(look.value, extractOutfit(fav))
+  emit('sound')
+}
+function removeFavorite(slot) {
+  const next = favorites.value.slice(0, 4)
+  next.splice(slot, 1)
+  favorites.value = next
+  emit('sound')
+}
 function toggleDress() {
   selected.value = 0
+  seasonFilter.value = '全部'
   dressing.value = !dressing.value
+  facingBack.value = false
   preview?.faceBack(false)
+  syncCameraFocus()
   emit('sound')
 }
 const canvas = ref(),
@@ -69,15 +169,23 @@ let preview,
   disposed = false,
   start = null
 function keydown(event) {
-  if (event.key === 'Escape' && !gate.value?.open && props.initial) emit('cancel')
+  if (gate.value?.open) return
+  if (event.key === 'Escape' && props.initial) emit('cancel')
+  else if (event.key === 'ArrowLeft') rotate(-Math.PI / 6)
+  else if (event.key === 'ArrowRight') rotate(Math.PI / 6)
+  else if ((event.ctrlKey || event.metaKey) && event.code === 'KeyZ' && history.value.length) {
+    event.preventDefault()
+    undoLook()
+  }
 }
 onMounted(async () => {
   window.addEventListener('keydown', keydown)
   try {
-    preview = await createPortrait(canvas.value, bg.value, look.value)
+    preview = await createPortrait(canvas.value, bg.value, look.value, props.season)
     if (disposed) preview.dispose()
     else {
       loaded.value = true
+      syncCameraFocus()
       emit('ready')
     }
   } catch (err) {
@@ -101,27 +209,36 @@ function move(e) {
 function switchGroup(index) {
   const wasBag = group.value.id === 'bag'
   selected.value = index
-  if (wasBag || group.value.id === 'bag') preview?.faceBack(group.value.id === 'bag')
+  if (wasBag || group.value.id === 'bag') {
+    facingBack.value = group.value.id === 'bag'
+    preview?.faceBack(facingBack.value)
+  }
+  syncCameraFocus()
   emit('sound')
 }
 function choose(field, value) {
   if (locked.value) return showGate()
+  pushHistory()
   if (field === 'set') Object.assign(look.value, outfits[value])
   else look.value[field] = value
   emit('sound')
 }
 function spin() {
   if (locked.value) return showGate()
+  pushHistory()
   if (dressing.value) {
-    Object.assign(look.value, randomOutfit(look.value))
+    const activeSeason = SEASONS.includes(seasonFilter.value) ? seasonFilter.value : ''
+    Object.assign(look.value, randomOutfit(look.value, activeSeason))
     selected.value = 0
+    facingBack.value = false
     preview?.faceBack(false)
+    syncCameraFocus()
   } else look.value = randomLook(look.value)
   emit('sound')
 }
 function confirm() {
   if (!loaded.value) return
-  emit('save', { look: { ...look.value } })
+  emit('save', { look: { ...look.value }, savedOutfits: favorites.value.filter(Boolean).slice(0, 4) })
 }
 </script>
 <template>
@@ -151,6 +268,14 @@ function confirm() {
     <div class="turn-buttons">
       <button aria-label="向左转" @click="rotate(-Math.PI / 4)"><ChevronLeft /></button>
       <button aria-label="向右转" @click="rotate(Math.PI / 4)"><ChevronRight /></button>
+    </div>
+    <div class="stage-tools">
+      <button :aria-label="zoomed ? '全景预览' : '近景预览'" :title="zoomed ? '全景预览' : '近景预览'" @click="toggleZoom">
+        <ZoomOut v-if="zoomed" /><ZoomIn v-else />
+      </button>
+      <button aria-label="转至背面" title="转至背面/正面" @click="toggleBack"><RotateCw /></button>
+      <button v-if="history.length" aria-label="撤销试穿" title="撤销 (Ctrl+Z)" @click="undoLook"><Undo2 /></button>
+      <button v-if="changed" aria-label="还原初始" title="还原初始穿搭" @click="resetLook"><RotateCcw /></button>
     </div>
     <div class="islander" :title="user.name">{{ user.name }}</div>
     <section class="look-panel">
@@ -195,16 +320,55 @@ function confirm() {
         </button>
       </nav>
       <div class="selection" :key="group.id">
+        <div v-if="dressing && group.id === 'set'" class="season-bar" role="group" aria-label="季节筛选">
+          <button
+            v-for="tab in ['全部', ...SEASONS, '收藏']"
+            :key="tab"
+            :class="{ on: seasonFilter === tab, current: tab === season }"
+            :aria-pressed="seasonFilter === tab"
+            @click="
+              () => {
+                seasonFilter = tab
+                emit('sound')
+              }
+            "
+          >
+            <Bookmark v-if="tab === '收藏'" />{{ tab }}
+            <em v-if="tab === season" class="season-dot" aria-hidden="true"></em>
+          </button>
+        </div>
+        <div v-if="dressing && group.id === 'set' && seasonFilter === '收藏'" class="saved-slots">
+          <div v-for="slot in 4" :key="slot" class="saved-card" :class="{ chosen: matchesFavorite(favorites[slot - 1]) }">
+            <template v-if="favorites[slot - 1]">
+              <button class="saved-apply" @click="applyFavorite(favorites[slot - 1])">
+                <img :src="lookImage('top-' + favorites[slot - 1].top)" alt="" draggable="false" />
+                <span>搭配 {{ slot }}</span>
+              </button>
+              <div class="saved-actions">
+                <button class="mini-btn" :aria-label="'覆盖搭配' + slot" title="存为当前穿搭" @click="saveFavorite(slot - 1)">
+                  <Bookmark />
+                </button>
+                <button class="mini-btn danger" :aria-label="'删除搭配' + slot" title="删除" @click="removeFavorite(slot - 1)">
+                  <Trash2 />
+                </button>
+              </div>
+            </template>
+            <button v-else class="saved-empty" @click="saveFavorite(slot - 1)">
+              <Bookmark /><span>收藏为搭配 {{ slot }}</span>
+            </button>
+          </div>
+        </div>
         <div
+          v-else
           class="styles"
           :class="{
             clothes: dressing,
-            wide: Object.keys(group.choices).length > 8,
+            wide: Object.keys(visibleChoices).length > 8,
             large: group.id === 'shoes',
           }"
         >
           <button
-            v-for="(label, id) in group.choices"
+            v-for="(label, id) in visibleChoices"
             :key="id"
             :title="label"
             :aria-label="label"
@@ -213,6 +377,12 @@ function confirm() {
             :class="{ chosen: picked === id }"
             @click="choose(group.id, id)"
           >
+            <b
+              v-if="dressing && group.id === 'set' && seasonFilter === '全部' && outfitSeason[id]"
+              class="season-pill"
+              :data-season="outfitSeason[id]"
+              >{{ outfitSeason[id] }}</b
+            >
             <Ban v-if="group.id === 'bag' && id === 'none'" class="empty-pack" /><img
               v-else
               alt=""
@@ -392,6 +562,166 @@ canvas,
   width: 2.03em;
   height: 2.03em;
   stroke-width: 3.6;
+}
+.stage-tools {
+  position: absolute;
+  left: 3.7%;
+  top: 15.8%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.52em;
+  z-index: 2;
+}
+.stage-tools button {
+  border: 0.14em solid #fffdf0cc;
+  color: #7b5b38;
+  background: #fffbeaeb;
+  box-shadow:
+    0 0.18em 0 #a9894f70,
+    0 0.32em 0.8em #40544024;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  width: 2.5em;
+  height: 2.5em;
+}
+.stage-tools svg {
+  width: 1.32em;
+  height: 1.32em;
+  stroke-width: 2.5;
+}
+.season-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.36em;
+  margin-top: 0.82em;
+}
+.season-bar button {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.22em;
+  padding: 0.36em 0.2em;
+  border-radius: 1.1em;
+  background: #f4ecd7;
+  color: #845e3c;
+  font-size: 0.86em;
+  line-height: 1.2;
+}
+.season-bar button svg {
+  width: 0.96em;
+  height: 0.96em;
+  stroke-width: 2.5;
+}
+.season-bar button.on {
+  background: #ffda6e;
+  color: #6c4116;
+  box-shadow: 0 0.14em 0 #e6ae49;
+}
+.season-dot {
+  width: 0.42em;
+  height: 0.42em;
+  border-radius: 50%;
+  background: #e66852;
+  display: inline-block;
+}
+.season-pill {
+  position: absolute;
+  left: 0.22em;
+  top: 0.18em;
+  font-size: 0.62em;
+  line-height: 1;
+  padding: 0.18em 0.34em;
+  border-radius: 0.6em;
+  font-weight: 900;
+  color: #9b3a55;
+  background: #ffe0e9eb;
+}
+.season-pill[data-season='夏'] {
+  color: #1f6753;
+  background: #cef2dce8;
+}
+.season-pill[data-season='秋'] {
+  color: #95441a;
+  background: #ffe2afe8;
+}
+.season-pill[data-season='冬'] {
+  color: #2c5b8c;
+  background: #d8eeffe8;
+}
+.saved-slots {
+  margin: 0.95em 0 0.15em;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.65em;
+}
+.saved-card {
+  border-radius: 1.15em;
+  background: #f4ecd7;
+  box-shadow: inset 0 -0.17em 0 #c8a76b2e;
+  padding: 0.55em;
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  min-height: 5.2em;
+}
+.saved-card.chosen {
+  background: #dff4d2;
+  box-shadow: inset 0 0 0 0.2em #48b897;
+}
+.saved-apply {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  color: #774d2f;
+  text-align: left;
+}
+.saved-apply img {
+  width: 3.1em;
+  height: 3.1em;
+  object-fit: contain;
+}
+.saved-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.32em;
+}
+.mini-btn {
+  width: 2em;
+  height: 2em;
+  border-radius: 50%;
+  background: #fff9e8;
+  color: #7c5838;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0.12em 0 #d9c59d;
+}
+.mini-btn.danger {
+  color: #bf4c3d;
+}
+.mini-btn svg {
+  width: 1em;
+  height: 1em;
+  stroke-width: 2.5;
+}
+.saved-empty {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35em;
+  color: #99744d;
+  font-size: 0.88em;
+}
+.saved-empty svg {
+  width: 1.55em;
+  height: 1.55em;
+  stroke-width: 2.3;
 }
 .islander {
   position: absolute;
@@ -621,6 +951,14 @@ nav .active {
   height: 92%;
   object-fit: contain;
   filter: drop-shadow(0 0.13em 0.05em #643e2f24);
+}
+.styles.clothes {
+  max-height: 16.5em;
+  overflow-y: auto;
+  padding: 0.25em 0.22em 0.15em 0.05em;
+  scrollbar-width: thin;
+  scrollbar-color: #e4cf9f transparent;
+  touch-action: pan-y;
 }
 .styles.clothes button {
   grid-template-rows: 1fr auto;
@@ -886,6 +1224,13 @@ nav .active {
   }
   .creator.dressing {
     font-size: min(1.56vw, 2.48vh);
+  }
+  .styles.clothes {
+    max-height: 10.6em;
+    margin-top: 0.6em;
+  }
+  .season-bar {
+    margin-top: 0.55em;
   }
   .styles.clothes.wide {
     grid-auto-rows: 4.78em;

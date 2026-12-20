@@ -292,7 +292,8 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
       held = id === 'hand' ? null : lib.spawn(grip, id, (p) => tool(p, id))
       toolWeight = 0
     }
-    toolWeight = approach(toolWeight, held ? 1 : 0, 16)
+    if (held) held.isActive = !ui.camera
+    toolWeight = approach(toolWeight, held && !ui.camera ? 1 : 0, 16)
     // Whoever arrives somewhere to do something has just stopped, so a gesture
     // may still begin. One given up on the way does not come back at the end.
     const swing = ui.swing || 0
@@ -302,18 +303,27 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
     const [lift, reach, twist, toolPitch, bend] = gestures[id]
     const hipY =
       2 * legLength + ANKLE - 0.006 + hipOf(stride, phase) * grounded + tuck * 0.018 - 0.038 * hit - 0.021 * prep - landing * 0.077
+    const photoPose = ui.camera?.pose || ''
+    const poseBounce = photoPose === 'cheer' ? Math.abs(Math.sin(time * 4.4)) * 0.042 : 0
     const idle = (1 - walk) * Math.sin(time * 1.52)
     const yawTwist = (hit - prep) * twist
-    root.transform.setPosition(player.x, elevation + (groundItem?.id === 'bridge' ? 0.135 : 0) + 0.004, player.z)
+    root.transform.setPosition(player.x, elevation + (groundItem?.id === 'bridge' ? 0.135 : 0) + 0.004 + poseBounce, player.z)
     root.transform.setRotation(0, yaw * DEG, 0)
     const shift = -lerp(0.03, 0.014, run) * sway + 0.009 * idle
     hips.transform.setPosition(shift, hipY, 0)
     // Running rocks side to side with each step instead of vaulting over a leg.
-    const roll = 1.25 * idle + lerp(lerp(3.2, 2.2, run) * sway, 4.3 * Math.sin(phase - 0.3) * walk, sprint) - 11 * bank - 3 * hit
+    const poseRoll = photoPose === 'shy' ? 4.5 : photoPose === 'hips' ? 2.5 * Math.sin(time * 2.1) : 0
+    const roll =
+      1.25 * idle +
+      poseRoll +
+      lerp(lerp(3.2, 2.2, run) * sway, 4.3 * Math.sin(phase - 0.3) * walk, sprint) -
+      11 * bank -
+      3 * hit
     // The shoulders turn with the arms and against the legs.
     const twistY = lerp(-lerp(5, 11, run) * drive, -0.07 * DEG * Math.cos(phase - 0.35) * walk, sprint)
+    const posePitch = photoPose === 'shy' ? 4 : photoPose === 'cheer' ? -4 : 0
     spine.transform.setRotation(
-      pitch + 1.8 * run * fall + 4 * tuck + landing * 13 + bend * hit - 7 * prep + breath * 0.57,
+      pitch + posePitch + 1.8 * run * fall + 4 * tuck + landing * 13 + bend * hit - 7 * prep + breath * 0.57,
       twistY + yawTwist,
       roll,
     )
@@ -336,9 +346,17 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
       pendant?.transform.setRotation(-30 * lift - 7 * run * fall, 0, 7 * drive)
     }
     neck.transform.setPosition(0, (rig.neck - hip) * chest[1] + breath * 0.004 - 0.006 * run * fall, 0.026)
-    const glance = idle * 4 + smooth(0.55, 1, Math.cos(time * 1.19)) * 6 * (1 - walk)
+    const glance =
+      photoPose === 'peek'
+        ? Math.sin(time * 1.8) * 18
+        : photoPose
+          ? idle * 2
+          : idle * 4 + smooth(0.55, 1, Math.cos(time * 1.19)) * 6 * (1 - walk)
+    const headPitchPose = photoPose === 'cheer' ? -6 : photoPose === 'shy' ? 7 : 0
+    const headRollPose = photoPose === 'shy' ? -11 : photoPose === 'wave' ? 6 : 0
     neck.transform.setRotation(
-      (portrait ? -5 : -14) +
+      (portrait || photoPose ? -5 : -14) +
+        headPitchPose +
         breath * 1.7 -
         0.72 * pitch -
         7 * tuck +
@@ -352,8 +370,11 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
         twistY * 0.85 -
         yawTwist * 0.74 +
         clamp(turnAngle * DEG, -15, 15) -
-        (portrait ? 0 : Math.sin(yaw) * 14),
-      idle * 2.2 - lerp(1.6, 3.4, run) * walk * Math.cos(phase - Math.PI * stride.support - 0.7) + bank * 5,
+        (portrait || photoPose ? 0 : Math.sin(yaw) * 14),
+      headRollPose +
+        idle * 2.2 -
+        lerp(1.6, 3.4, run) * walk * Math.cos(phase - Math.PI * stride.support - 0.7) +
+        bank * 5,
     )
     for (const { entity, side, high, x, z } of tails) {
       // Trailing in the wind, thrown up by each drop of the body and swung out
@@ -388,10 +409,12 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
       )
       const lead = s === -1
       const emphasis = lead ? 1 : id === 'hand' ? 0.88 : id === 'shovel' ? 0.79 : 0.36
+      const photoWave = photoPose === 'wave' && lead ? 1 : 0
       const wave =
-        portrait && lead ? smooth(0, 0.55, (time % 8.2) - 3.31) * (1 - smooth(1.85, 2.46, (time % 8.2) - 3.31)) : 0
-      const carrying = lead ? toolWeight : 0
-      const pose = portrait ? 1 - wave : 0
+        photoWave ||
+        (portrait && lead ? smooth(0, 0.55, (time % 8.2) - 3.31) * (1 - smooth(1.85, 2.46, (time % 8.2) - 3.31)) : 0)
+      const carrying = photoPose ? 0 : lead ? toolWeight : 0
+      const pose = portrait || photoPose === 'hips' ? 1 - wave : 0
       // Opposite the leg on its own side: 1 is all the way forward. The elbow
       // closes as the hand comes up and the fist crosses towards the middle.
       const free = 1 - carrying * 0.69
@@ -404,10 +427,11 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
         carrying * (ui.fishing ? 61 : 37) -
         emphasis * (lift * prep + reach * tip) +
         5 * after
-      const swingX = shoulder - 9 * pose - wave * 49 - (18 + 20 * s) * tuck
-      const swingY = -s * run * free * (7 + 7 * late)
-      const swingZ = s * (19 + pose * 15 + 1.9 * breath + run * (9 + 4 * Math.max(0, fall)) + carrying * 11 + wave * 64 + flying * 17)
-      const swingLX =
+      let swingX = shoulder - 9 * pose - wave * 49 - (18 + 20 * s) * tuck
+      let swingY = -s * run * free * (7 + 7 * late)
+      let swingZ =
+        s * (19 + pose * 15 + 1.9 * breath + run * (9 + 4 * Math.max(0, fall)) + carrying * 11 + wave * 64 + flying * 17)
+      let swingLX =
         -13 -
         9 * walk -
         56 * run * free -
@@ -417,7 +441,23 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
         21 * prep * emphasis -
         wave * 35 -
         pose * 22
-      const swingLZ = s * (-5 - pose * 38 - 1.5 * breath - 8 * run + wave * 24 * Math.cos(time * 10))
+      let swingLZ = s * (-5 - pose * 38 - 1.5 * breath - 8 * run + wave * 24 * Math.cos(time * 10))
+      if (photoPose === 'cheer') {
+        swingX = -56 - 6 * Math.sin(time * 4.4)
+        swingZ = s * (82 + 8 * Math.sin(time * 4.4))
+        swingLX = -24
+        swingLZ = s * 10
+      } else if (photoPose === 'shy') {
+        swingX = -32
+        swingZ = s * 8
+        swingLX = -44
+        swingLZ = -s * 42
+      } else if (photoPose === 'peek' && lead) {
+        swingX = -78
+        swingZ = s * 42
+        swingLX = -68
+        swingLZ = -s * 44
+      }
       // Running: both arms stretch out to the sides and back, where they only
       // bob along with the steps instead of pumping across the chest.
       const armRun = sprint * (lead ? 1 - carrying : 1)

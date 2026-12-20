@@ -146,6 +146,9 @@ button.round {
 }
 .play {
   background:
+    linear-gradient(rgba(116, 144, 168, calc(var(--rain, 0) * 0.72)), rgba(162, 186, 204, calc(var(--rain, 0) * 0.52))),
+    linear-gradient(rgba(216, 232, 248, calc(var(--snow, 0) * 0.68)), rgba(238, 247, 255, calc(var(--snow, 0) * 0.5))),
+    linear-gradient(rgba(176, 198, 212, calc(var(--overcast, 0) * 0.42)), rgba(214, 229, 236, calc(var(--overcast, 0) * 0.25))),
     linear-gradient(rgba(255, 133, 112, var(--sunset, 0)), rgba(255, 210, 144, var(--sunset, 0))),
     #e0f9fa url(/breeze.svg) center top / 100% 34% no-repeat;
 }
@@ -219,12 +222,29 @@ button.round {
   width: 3.2em;
   height: 3.2em;
 }
+.time-badge .weather-rain {
+  color: #4b8ec2;
+}
+.time-badge .weather-snow {
+  color: #5b9cd8;
+}
+.time-badge .weather-cloud {
+  color: #7794a8;
+}
+.time-badge .weather-breeze {
+  color: #de7594;
+}
+.badge-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.34em;
+  margin-top: 0.22em;
+}
 .island-date {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 0.28em;
-  margin-top: 0.22em;
   padding: 0.18em 0.4em;
   border-radius: 1em;
   font-size: 0.94em;
@@ -232,6 +252,30 @@ button.round {
   white-space: nowrap;
   color: #a13b55;
   background: #ffdfdf;
+}
+.weather-tag {
+  padding: 0.18em 0.48em;
+  border-radius: 1em;
+  font-size: 0.86em;
+  white-space: nowrap;
+  color: #8f5c1a;
+  background: #fff0bd;
+}
+.weather-tag[data-weather='rain'] {
+  color: #285d87;
+  background: #d6ecff;
+}
+.weather-tag[data-weather='snow'] {
+  color: #2f5e8c;
+  background: #e1f1ff;
+}
+.weather-tag[data-weather='cloudy'] {
+  color: #516a7a;
+  background: #e7eef2;
+}
+.weather-tag[data-weather='breeze'] {
+  color: #9e3d5f;
+  background: #ffe0ec;
 }
 .island-date svg {
   width: 1.1em;
@@ -315,6 +359,12 @@ button.round {
   flex-direction: column;
   align-items: flex-start;
   gap: 0.62em;
+}
+.corner-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.48em;
+  flex-wrap: wrap;
 }
 .view-switch {
   display: flex;
@@ -607,6 +657,11 @@ kbd {
   }
   .toast {
     top: 24%;
+  }
+}
+@media (max-width: 640px) {
+  .weather-tag {
+    display: none;
   }
 }
 @media (max-width: 540px) {
@@ -1034,6 +1089,13 @@ kbd {
 }
 .w-display {
   width: 30em;
+}
+.window.w-weather {
+  width: min(34em, 94vw);
+}
+.window.w-album {
+  width: min(44em, 94vw);
+  max-height: 88vh;
 }
 .window.w-news {
   width: min(42em, 94vw);

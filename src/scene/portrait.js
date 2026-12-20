@@ -8,17 +8,19 @@ import { cottage, outdoor } from './cottage.js'
 import { rand } from '../game/catalog.js'
 import { landscape } from './ground.js'
 
-function backdrop(p, engine) {
+function backdrop(p, engine, season = '春') {
   const ctx = canvas2d(1120)
   const area = { w: 20, h: 20, ground: Array(400).fill('grass'), items: {} }
   for (let i = 0; i < 8; i++) for (let j = 0; j < 20; j++) area.ground[i * 20 + j] = 'water'
   for (let i = 8; i < 10; i++) for (let j = 0; j < 20; j++) area.ground[i * 20 + j] = 'sand'
-  landscape(ctx, area, { inside: false, house: { x: 13, z: 10 } })
+  landscape(ctx, area, { inside: false, house: { x: 13, z: 10 } }, season)
   picture(p, surface(engine, ctx.canvas), 0, -0.016, -4, 20, 20).rotation.x = -turn
   const r = rand(888)
+  const hillA = season === '秋' ? '#d4a65a' : season === '冬' ? '#b8d7ea' : '#7ecf95'
+  const hillB = season === '秋' ? '#be8653' : season === '冬' ? '#9bc2da' : '#7abfaf'
   for (let i = 0; i < 12; i++) {
     const x = -18 + i * 3.6
-    ball(p, i % 2 ? '#7ecf95' : '#7abfaf', x, -1.22, -19 + r() * 2, 3.56, 1.93 + r() * 1.3, 3.2, 16)
+    ball(p, i % 2 ? hillA : hillB, x, -1.22, -19 + r() * 2, 3.56, 1.93 + r() * 1.3, 3.2, 16)
   }
   for (const [x, y, z, s] of [
     [-5, 3.37, -8, 1.2],
@@ -47,7 +49,7 @@ function backdrop(p, engine) {
     ['orange', -4.6, 0.079, 1],
     ['pine', 5.41, -3.4, 1],
   ]) {
-    nature(group(p, x, 0, z).setScale(s), { id })
+    nature(group(p, x, 0, z).setScale(s), { id }, season)
   }
   cottage(group(p, 2.15, 0, -4.28).setRotation(0, -0.188, 0).setScale(0.729), 0)
   for (let i = 0; i < 13; i++) outdoor(group(p, (i - 6) * 0.777, 0, -2.122).setScale(0.78), 'fence')
@@ -55,14 +57,14 @@ function backdrop(p, engine) {
     const x = (i - 9) * 0.609,
       z = -1.587 + Math.cos(i * 3.27) * 0.26
     if (Math.abs(x) > 0.79)
-      nature(group(p, x, 0, z).setScale(0.66 + 0.29 * r()), { id: i % 3 ? 'bush' : 'hydrangea' })
+      nature(group(p, x, 0, z).setScale(0.66 + 0.29 * r()), { id: i % 3 ? 'bush' : 'hydrangea' }, season)
   }
   for (let i = 0; i < 80; i++) {
     const x = r() * 10 - 5,
       z = r() * 3.85 - 2.04
     if (Math.hypot(x, z) < 1.34) continue
     const g = group(p, x, 0, z).setScale(0.35 + r() * 0.512)
-    nature(g, { id: ['daisy', 'daisy', 'tulip', 'sunflower', 'poppy', 'mushroom'][i % 6] })
+    nature(g, { id: ['daisy', 'daisy', 'tulip', 'sunflower', 'poppy', 'mushroom'][i % 6] }, season)
   }
   for (let i = 0; i < 60; i++) {
     const x = r() * 7 - 3.5,
@@ -104,13 +106,20 @@ function podium(p) {
     }
   }
 }
-export async function createPortrait(canvas, bg, initial) {
+const ZONES = {
+  full: { y: 1.245, zoom: 1 },
+  head: { y: 1.56, zoom: 1.38 },
+  upper: { y: 1.34, zoom: 1.18 },
+  shoes: { y: 0.72, zoom: 1.36 },
+}
+
+export async function createPortrait(canvas, bg, initial, season = '春') {
   const { engine, scene, camera, root } = await stage(canvas)
   const locked = matchMedia(
     '(orientation:portrait) and (pointer:coarse), (orientation:portrait) and (max-width:760px)',
   )
   const lib = library(engine)
-  const world = lib.spawn(root, 'Garden', (p) => backdrop(p, engine))
+  const world = lib.spawn(root, 'Garden', (p) => backdrop(p, engine, season))
   const prop = lib.spawn(root, 'Stump', podium)
   scene.shadowResolution = ShadowResolution.Medium
   scene.shadowDistance = 11
@@ -122,12 +131,22 @@ export async function createPortrait(canvas, bg, initial) {
     time = 1.72,
     frame,
     last = performance.now(),
-    stopped = false
+    stopped = false,
+    baseDist = 6.39,
+    camY = 1.245,
+    targetY = 1.245,
+    camZoom = 1,
+    targetZoom = 1
   function dress(look) {
     avatar?.dispose()
     avatar = playerModel(root, lib, { ...look }, true, player.angle)
   }
   dress(initial)
+  function aimCamera(distVal, yVal) {
+    focus.y = yVal
+    camera.entity.transform.setPosition(0, yVal + 0.208 * distVal, distVal)
+    camera.entity.transform.lookAt(focus)
+  }
   function resize() {
     const w = canvas.clientWidth,
       h = canvas.clientHeight
@@ -139,9 +158,8 @@ export async function createPortrait(canvas, bg, initial) {
     camera.resetProjectionMatrix()
     camera.aspectRatio = w / h
     const space = Math.min(1, (2 * fraction * w) / h / 1.01)
-    const dist = 6.39 / space
-    camera.entity.transform.setPosition(0, focus.y + 0.208 * dist, dist)
-    camera.entity.transform.lookAt(focus)
+    baseDist = 6.39 / space
+    aimCamera(baseDist, 1.245)
     const m = new Matrix()
     m.copyFrom(camera.projectionMatrix)
     m.elements[8] = 1 - 2 * fraction
@@ -149,9 +167,14 @@ export async function createPortrait(canvas, bg, initial) {
     world.isActive = true
     prop.isActive = avatar.root.isActive = false
     scene.fogMode = FogMode.Linear
-    scene.fogColor = new Color(0.68, 0.933, 0.982, 1)
-    scene.fogStart = dist + 0.218
-    scene.fogEnd = dist + 16
+    scene.fogColor =
+      season === '冬'
+        ? new Color(0.84, 0.92, 0.98, 1)
+        : season === '秋'
+          ? new Color(0.92, 0.89, 0.84, 1)
+          : new Color(0.68, 0.933, 0.982, 1)
+    scene.fogStart = baseDist + 0.218
+    scene.fogEnd = baseDist + 16
     engine.update()
     bg.getContext('2d').drawImage(canvas, 0, 0)
     scene.fogMode = FogMode.None
@@ -160,6 +183,10 @@ export async function createPortrait(canvas, bg, initial) {
     draw(0)
   }
   function draw(dt) {
+    const rate = dt ? 1 - Math.exp(-8.5 * dt) : 1
+    camY += (targetY - camY) * rate
+    camZoom += (targetZoom - camZoom) * rate
+    aimCamera(baseDist / camZoom, camY)
     avatar(player, time, dt, idle)
     avatar.root.transform.setPosition(0, 0.298, 0)
     engine.update()
@@ -180,6 +207,11 @@ export async function createPortrait(canvas, bg, initial) {
     dress,
     faceBack(back) {
       player.angle = back ? Math.PI : 0
+    },
+    focusOn(zone = 'full') {
+      const z = ZONES[zone] || ZONES.full
+      targetY = z.y
+      targetZoom = z.zoom
     },
     rotate(delta) {
       player.angle += delta

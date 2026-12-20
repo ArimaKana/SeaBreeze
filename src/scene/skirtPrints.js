@@ -156,7 +156,122 @@ function meadow(ctx, color) {
   ctx.fillRect(0, 120, 512, 8)
 }
 
-export const prints = { tiers: frosting, blossom: plum, gala: starlight, plaid: tartan, field: meadow }
+function sakuraPrint(ctx, color) {
+  fade(ctx, tintHex(color, 0.48), color)
+  for (let i = 0; i < 8; i++) {
+    const x = i * 64
+    blossom(ctx, x + 22, 68, 14, '#fff4f8', '#ffcf6e', 5)
+    blossom(ctx, x + 50, 38, 10, '#ffe3ee', '#ffcf6e', 5)
+    for (const [dx, y, a] of [
+      [8, 92, 0.5],
+      [42, 86, -0.7],
+      [34, 24, 0.8],
+      [56, 66, -0.3],
+    ])
+      oval(ctx, '#fff0f6', x + dx, y, 3.2, 6, a)
+  }
+  ctx.fillStyle = ivory
+  ctx.fillRect(0, 114, 512, 14)
+  for (let i = 0; i < 32; i++) oval(ctx, ivory, i * 16 + 8, 114, 8.2, 7.5)
+}
+
+function seaWavePrint(ctx, color) {
+  fade(ctx, tintHex(color, 0.52), color)
+  // Layered scalloped ocean waves along the lower skirt
+  for (const [rowY, fill, r] of [
+    [82, tintHex(color, 0.22), 18],
+    [98, '#f0fbff', 17],
+    [110, tintHex(color, -0.18), 16],
+  ]) {
+    ctx.fillStyle = fill
+    for (let i = 0; i < 16; i++) {
+      ctx.beginPath()
+      ctx.arc(i * 32 + 16, rowY + 12, r, Math.PI, tau)
+      ctx.fill()
+    }
+    ctx.fillRect(0, rowY + 11, 512, 128 - rowY)
+  }
+  // Tiny pearl bubbles & gold shell accents
+  for (let i = 0; i < 16; i++) {
+    const x = i * 32 + 16
+    oval(ctx, '#fffdf5', x, 46 + (i % 2) * 14, 2.8)
+    oval(ctx, gold, x + 8, 105, 4.2, 3.2)
+  }
+  ctx.fillStyle = '#fff9e6'
+  ctx.fillRect(0, 121, 512, 7)
+}
+
+function maplePrint(ctx, color) {
+  fade(ctx, tintHex(color, 0.14), tintHex(color, -0.18))
+  // Fine vertical corduroy ribs
+  ctx.fillStyle = '#ffffff16'
+  for (let x = 0; x < 512; x += 6) ctx.fillRect(x, 0, 2, 128)
+  for (let i = 0; i < 8; i++) {
+    const x = i * 64
+    for (const [dx, y, r, leafCol] of [
+      [20, 74, 12, '#d8452a'],
+      [48, 44, 9, '#f59c2d'],
+      [52, 88, 8, '#b83226'],
+    ]) {
+      for (let k = -2; k <= 2; k++) {
+        const a = k * 0.56
+        oval(ctx, leafCol, x + dx + Math.sin(a) * r * 0.55, y - Math.cos(a) * r * 0.55, r * 0.28, r * 0.65, a)
+      }
+      oval(ctx, gold, x + dx, y, r * 0.22)
+    }
+  }
+  ctx.fillStyle = tintHex(color, -0.42)
+  ctx.fillRect(0, 111, 512, 17)
+  ctx.fillStyle = gold
+  ctx.fillRect(0, 114, 512, 2.5)
+}
+
+function snowflakePrint(ctx, color) {
+  fade(ctx, tintHex(color, -0.16), tintHex(color, 0.08))
+  // Nordic Fair-Isle diamond band + crisp 6-point snowflakes + plush cream hem
+  ctx.fillStyle = '#fffaf248'
+  for (let i = 0; i < 32; i++) {
+    const cx = i * 16 + 8
+    ctx.beginPath()
+    ctx.moveTo(cx, 54)
+    ctx.lineTo(cx + 6, 62)
+    ctx.lineTo(cx, 70)
+    ctx.lineTo(cx - 6, 62)
+    ctx.closePath()
+    ctx.fill()
+  }
+  ctx.strokeStyle = '#ffffff'
+  ctx.lineCap = 'round'
+  for (let i = 0; i < 16; i++) {
+    const cx = i * 32 + 16,
+      cy = i % 2 ? 84 : 88,
+      r = i % 2 ? 9 : 11
+    ctx.lineWidth = 2
+    for (let k = 0; k < 3; k++) {
+      const a = (k * Math.PI) / 3
+      ctx.beginPath()
+      ctx.moveTo(cx - Math.cos(a) * r, cy - Math.sin(a) * r)
+      ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r)
+      ctx.stroke()
+    }
+    oval(ctx, '#fff9ee', cx, 36 + (i % 2) * 10, 2.4)
+  }
+  ctx.fillStyle = '#f8fbff'
+  ctx.fillRect(0, 108, 512, 20)
+  for (let i = 0; i < 32; i++) oval(ctx, '#f8fbff', i * 16 + 8, 108, 9, 7)
+}
+
+export const prints = {
+  tiers: frosting,
+  blossom: plum,
+  gala: starlight,
+  plaid: tartan,
+  field: meadow,
+  sakura: sakuraPrint,
+  breeze: seaWavePrint,
+  corduroy: maplePrint,
+  winter: snowflakePrint,
+}
 
 // One repeat wraps the full circumference. Leave the seam at the back.
 export function skirtPrint(style, color) {

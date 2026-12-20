@@ -55,8 +55,8 @@ export function nightSky(canvas) {
     }
     frame = -1
   }
-  return ({ day }, time, width, height) => {
-    const opacity = (1 - day) ** 1.49
+  return ({ day }, time, width, height, cloud = 0) => {
+    const opacity = (1 - day) ** 1.49 * (1 - cloud * 0.78)
     canvas.style.opacity = opacity
     if (opacity < 0.005) return
     if (w !== width || h !== height) rebuild(width, height)
