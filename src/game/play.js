@@ -81,7 +81,9 @@ import {
   extend,
   mature,
   canBuild,
+  isSea,
 } from './world.js'
+import { isLandBeyondBuild, airWallHit, EDGE_MIN, EDGE_MAX } from './town.js'
 import { unread, markRead } from './news.js'
 
 const choose = (list) => list[Math.floor(Math.random() * list.length)]
@@ -194,6 +196,7 @@ export function createGame(s, storage) {
     shapeRevision: 1,
     brush: 1,
     air: null,
+    airWall: null,
     landing: 0,
     revision: 1,
     avatarRevision: 0,
@@ -307,7 +310,9 @@ export function createGame(s, storage) {
     tuneTimer = 0,
     lastTune = 0,
     lastPlantSound = 0,
-    lastSowSound = 0
+    lastSowSound = 0,
+    airWallPush = 0,
+    lastAirWallNote = -Infinity
   const sound = (n = 0) => {
     if (s.sound) chime(n)
   }
@@ -898,7 +903,7 @@ export function createGame(s, storage) {
       z: p.z,
       valid: reachable && !!valid,
       round: t === 'net' || t === 'rod',
-      sea: !inside(a, x, z),
+      sea: isSea(a, x, z),
     }
   }
   function hint() {
@@ -1200,7 +1205,7 @@ export function createGame(s, storage) {
         z,
         bite: false,
         biteAt: performance.now() + 1800 + Math.random() * 2150,
-        sea: !inside(a, x, z),
+        sea: isSea(a, x, z),
       }
       note('等浮标下沉，看到提示再收竿')
     } else if (t === 'net') {
@@ -1385,6 +1390,21 @@ export function createGame(s, storage) {
     }
     if (kind === 'animal') return approach(p)
     const a = areaOf(s)
+    // Land beyond the buildable town boundary is separated by an invisible wall.
+    if (!s.inside && isLandBeyondBuild(a, p.x, p.z) && !(ui.tool === 'rod' && ground(a, p.x, p.z) === 'water')) {
+      const side = p.z < 0 ? 'north' : p.x < 0 ? 'west' : 'east'
+      ui.airWall = {
+        side,
+        x: side === 'west' ? EDGE_MIN : side === 'east' ? EDGE_MAX : clamp(p.x, 0, a.w - 1),
+        z: side === 'north' ? EDGE_MIN : clamp(p.z, 0, a.h - 1),
+        nx: side === 'west' ? 1 : side === 'east' ? -1 : 0,
+        nz: side === 'north' ? 1 : 0,
+        power: 0.9,
+      }
+      note('超出可建范围，前方街区暂不可访问', 2.4)
+      sound(3)
+      return
+    }
     if (kind === 'stairs' || onStair(s, p.x, p.z, true)) {
       p = { ...stairLanding(s), kind: 'stairs' }
       kind = 'stairs'
@@ -2485,6 +2505,10 @@ export function createGame(s, storage) {
         if (pass(x + Math.sign(dx) * 0.139, p.z)) p.x = x
         if (pass(p.x, z + Math.sign(dz) * 0.139)) p.z = z
       }
+      if (!s.inside) {
+        p.x = clamp(p.x, -0.36, area.w - 0.64)
+        p.z = clamp(p.z, -0.36, area.h - 0.64)
+      }
       dirty = true
       const gate = entry(s)
       const toward = s.inside ? 1 : -1
@@ -2500,6 +2524,29 @@ export function createGame(s, storage) {
         crossDoor()
         return
       }
+    }
+    if (!s.inside) {
+      const hit = (manual || air) && len > 0.06 ? airWallHit(area, p.x, p.z, dx, dz) : null
+      if (hit) {
+        const power = Math.min(1, (ui.airWall?.side === hit.side ? ui.airWall.power : 0.25) + dt * 5.5)
+        ui.airWall = { ...hit, power }
+        if (manual && !air) {
+          airWallPush += dt
+          if (airWallPush >= 0.22 && now - lastAirWallNote > 4500) {
+            lastAirWallNote = now
+            note('已到达可建范围边界，前方街区暂不可访问', 2.4)
+          }
+        }
+      } else {
+        airWallPush = 0
+        if (ui.airWall) {
+          const next = ui.airWall.power - dt * 3.2
+          ui.airWall = next > 0.015 ? { ...ui.airWall, power: next } : null
+        }
+      }
+    } else if (ui.airWall) {
+      airWallPush = 0
+      ui.airWall = null
     }
     // Climbing takes a sustained push into the steps, never a sideways pass.
     // A tap, or a stick still held from the last climb, would otherwise bounce

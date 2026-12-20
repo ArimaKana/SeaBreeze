@@ -2,6 +2,7 @@
 import { watchEffect, ref } from 'vue'
 import { ground } from '../game/world.js'
 import { floors, isTree, clamp } from '../game/catalog.js'
+import { coastZ, beachWidth, riverCenter, riverHalfWidth, townLayout } from '../game/town.js'
 import { seasonColors } from '../scene/seasons.js'
 const props = defineProps({ game: Object, large: Boolean })
 const emit = defineEmits(['goto'])
@@ -15,15 +16,76 @@ watchEffect(() => {
   void ui.mapRevision
   const c = canvas.value.getContext('2d')
   c.setTransform(10, 0, 0, 10, 40, 40)
-  c.fillStyle = '#65c9d3'
+
+  // 1. Surrounding seaside town land (north, west, east) instead of a square island.
+  c.fillStyle = colors.grass[2]
   c.fillRect(-4, -4, 58, 58)
+
+  // Outer town sandy shoreline continuing smoothly west and east.
   c.beginPath()
-  c.roundRect(-0.64, -0.64, 51.28, 51.28, 5)
-  c.fillStyle = '#b1eee2'
+  c.moveTo(-4, 54)
+  for (let x = -4; x <= 54; x += 0.5) c.lineTo(x, coastZ(x - 0.5) - beachWidth(x - 0.5) + 0.5)
+  c.lineTo(54, 54)
+  c.closePath()
+  c.fillStyle = floors.sand[1]
   c.fill()
+
+  // Outer coastal town boulevards & lanes visible around the perimeter.
+  c.fillStyle = '#c4ccc6'
+  c.fillRect(-4, -4, 58, 1.8)
+  c.fillRect(17.9, -4, 2.2, 4.1)
+  c.fillRect(-4, 24.1, 4.1, 2.2)
+  c.fillRect(49.9, 22.3, 4.1, 2.2)
+
+  // Northern river continuation & stone arch bridge.
+  c.beginPath()
+  for (let z = -4.5; z <= 0.4; z += 0.4) {
+    const cx = riverCenter(z) + 0.5,
+      hw = riverHalfWidth(z)
+    if (z === -4.5) c.moveTo(cx - hw, z + 0.5)
+    else c.lineTo(cx - hw, z + 0.5)
+  }
+  for (let z = 0.4; z >= -4.5; z -= 0.4) {
+    const cx = riverCenter(z) + 0.5,
+      hw = riverHalfWidth(z)
+    c.lineTo(cx + hw, z + 0.5)
+  }
+  c.closePath()
+  c.fillStyle = '#64cbd9'
+  c.fill()
+  c.fillStyle = '#d3d7cf'
+  c.fillRect(riverCenter(-3.5) - 2.2, -4, 5.4, 1.9)
+
+  // Outer neighborhood rooftops visible inside the map frame.
+  for (const b of townLayout().buildings) {
+    if (b.x < -5 || b.x > 55 || b.z < -5 || b.z > 55) continue
+    c.fillStyle = b.roof || '#df5940'
+    c.fillRect(b.x - 1.1, b.z - 0.9, 2.4, 2.0)
+  }
+
+  // Southern coastal bay with shallow turquoise shorefoam.
+  const drawBay = (offset, color) => {
+    c.beginPath()
+    c.moveTo(-4, 54)
+    for (let x = -4; x <= 54; x += 0.5) c.lineTo(x, coastZ(x - 0.5) + 0.5 + offset)
+    c.lineTo(54, 54)
+    c.closePath()
+    c.fillStyle = color
+    c.fill()
+  }
+  drawBay(-0.55, '#b1eee2')
+  drawBay(0.1, '#65c9d3')
+
+  // Gently soften the outer coastal town so the 50x50 buildable district pops clearly.
+  c.fillStyle = 'rgba(255,252,240,0.22)'
+  c.fillRect(-4, -4, 58, 4)
+  c.fillRect(-4, 0, 4, 50)
+  c.fillRect(50, 0, 4, 50)
+
+  // 2. Playable & buildable 50x50 town district.
   c.save()
   c.beginPath()
-  c.roundRect(0, 0, 50, 50, 4.6)
+  c.rect(0, 0, 50, 50)
   c.clip()
   for (let x = 0; x < 50; x++)
     for (let z = 0; z < 50; z++) {
@@ -70,6 +132,22 @@ watchEffect(() => {
       c.fillStyle = '#ffdf55'
       c.fill()
     }
+  c.restore()
+
+  // 3. Crisp dashed boundary line marking the air wall along North, West, and East land borders.
+  c.save()
+  c.beginPath()
+  c.moveTo(0, 50)
+  c.lineTo(0, 0)
+  c.lineTo(50, 0)
+  c.lineTo(50, 50)
+  c.strokeStyle = 'rgba(116,80,46,0.58)'
+  c.lineWidth = props.large ? 0.65 : 0.9
+  c.setLineDash([1.6, 1.2])
+  c.stroke()
+  c.strokeStyle = 'rgba(255,250,224,0.92)'
+  c.lineWidth = props.large ? 0.36 : 0.5
+  c.stroke()
   c.restore()
 })
 function point(e) {

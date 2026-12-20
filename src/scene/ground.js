@@ -200,14 +200,17 @@ function surfaceTexture(id, px) {
   return c.canvas
 }
 const surfaces = new Map()
+export function terrainSurface(id, season = '春') {
+  const key = id === 'grass' ? season : id
+  if (!surfaces.has(key)) surfaces.set(key, id === 'grass' ? meadowTexture(56, season) : surfaceTexture(id, 56))
+  return surfaces.get(key)
+}
 export function landscape(ctx, a, s, season = '春') {
   const px = ctx.canvas.width / a.w
   ctx.setTransform(px, 0, 0, px, 0, 0)
   if (!s.inside) {
     for (const id of ['grass', 'sand', 'dirt', 'soil', 'water']) {
-      const key = id === 'grass' ? season : id
-      if (!surfaces.has(key)) surfaces.set(key, id === 'grass' ? meadowTexture(56, season) : surfaceTexture(id, 56))
-      const pattern = ctx.createPattern(surfaces.get(key), 'repeat')
+      const pattern = ctx.createPattern(terrainSurface(id, season), 'repeat')
       pattern.setTransform(new DOMMatrix().scale(1 / 56))
       ctx.fillStyle = pattern
       if (id === 'grass') {

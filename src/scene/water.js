@@ -42,17 +42,24 @@ const fragment = `
     vec2 mapUV=vec2(uv.x,1.-uv.y);
     vec3 shore=texture2D(u_shore,mapUV).rgb;
     float edge=shore.r;
-    // Signed distance to the same rounded coastline on both meshes.
-    vec2 d=abs(p+.5-.5*u_size)-.5*u_size+.66;
-    float coast=length(max(d,0.))+min(max(d.x,d.y),0.)-.66;
+    // Signed distance to the southern coastal bay shoreline (matches src/game/town.js).
+    float u=max(0.,-.5-p.x);
+    float v=max(0.,p.x-(u_size-.5));
+    float shoreZ=u_size-.5
+      +4.6*(1.-exp(-.008*u*u))+.45*sin(u*.24)*smoothstep(2.,9.,u)
+      +5.8*(1.-exp(-.0075*v*v))+.42*sin(v*.22)*smoothstep(2.,9.,v);
+    float coast=p.y-shoreZ;
+    float outsideX=step(.001,u+v);
     if(u_ocean<.5 && edge<.02 && (shore.b<.01||coast<-.71))discard;
+    if(u_ocean>.5 && outsideX>.01 && coast<-.62)discard;
     float sea=max(u_ocean,shore.b*smoothstep(-1.8,0.,coast));
     float deep=mix(edge,smoothstep(.0,3.2,coast),sea);
 
     // Sand at a flat outside edge gets a shallow wash without a foam line.
     // Use the same coordinates either side of the join between the two meshes.
     float tide=.29+.127*sin(t*1.38+sin((p.x+p.y)*.92))+.059*cos((p.x+p.y)*2.37+t*.42);
-    float beach=shore.g*(1.-smoothstep(-.32,0.,coast));
+    float outerBeach=u_ocean*outsideX*(1.-smoothstep(-.32,.15,coast));
+    float beach=max(shore.g*(1.-smoothstep(-.32,0.,coast)),outerBeach);
     deep=mix(deep,0.,beach);
     // Refract the pebble bed separately from the surface reflection. The
     // crossing light patterns travel at different depths and wave speeds.
@@ -97,7 +104,8 @@ const fragment = `
     water=mix(water*vec3(.205,.251,.356)+vec3(.005,.021,.073),water,day);
     float visibility=1.-smoothstep(u_fade*.65,u_fade,v_depth);
     float coverage=max(smoothstep(.02,.055,edge),shore.b*smoothstep(-tide-.223,-tide+.045,coast));
-    float alpha=mix(coverage,1.,u_ocean)*visibility;
+    float oceanEdge=smoothstep(-tide-.223,-tide+.045,coast);
+    float alpha=mix(coverage,mix(1.,oceanEdge,outsideX),u_ocean)*visibility;
     gl_FragColor=vec4(water,alpha*mix(.963,1.,sea));
   }
 `
@@ -210,7 +218,7 @@ function shoreline(ctx, a) {
   for (let z = 0; z < a.h; z++)
     for (let x = 0; x < a.w; x++) {
       const i = z * a.w + x
-      const rim = Math.min(x, z, a.w - 1 - x, a.h - 1 - z)
+      const rim = a.h - 1 - z
       if (rim > 1 || a.heights[i] !== 0) continue
       if (rim === 0 && a.ground[i] === 'sand') ctx.fillRect(x, z, 1, 1)
       else if (a.ground[i] !== 'water') continue
@@ -224,9 +232,73 @@ function shoreline(ctx, a) {
   ctx.fill(tidal)
   ctx.restore()
 }
+const streamVertex = `
+  attribute vec3 POSITION;
+  attribute vec2 TEXCOORD_0;
+  uniform mat4 renderer_MVPMat;
+  uniform float u_tide;
+  varying vec2 v_world;
+  varying vec2 v_uv;
+  varying float v_depth;
+  void main(){
+    vec3 local=POSITION;
+    v_world=local.xz;
+    v_uv=TEXCOORD_0;
+    local.y += .018 + .008*sin(3.7*local.z+2.7*u_tide+local.x) + .004*sin(5.1*local.x-u_tide);
+    gl_Position=renderer_MVPMat*vec4(local,1.);
+    v_depth=gl_Position.w;
+  }
+`
+const streamFragment = `
+  uniform vec2 u_sky;
+  uniform sampler2D u_bed;
+  uniform sampler2D u_caustics;
+  uniform float u_tide;
+  uniform float u_fade;
+  uniform float u_rain;
+  varying vec2 v_world;
+  varying vec2 v_uv;
+  varying float v_depth;
+  void main(){
+    vec2 p=v_world;
+    float t=u_tide;
+    float edge=1.-abs(v_uv.x*2.-1.);
+    if(edge<.03)discard;
+    float deep=smoothstep(.04,.62,edge);
+    vec2 drift=vec2(.062,.142)*t;
+    vec2 q=p-drift;
+    vec2 wave=vec2(sin(3.5*q.y+t+sin(3.1*p.x-t))+.55*cos(6.7*p.x+t),
+                   cos(3.7*q.x-1.4*t)+.63*sin(5.1*q.y+.76*t));
+    vec2 bend=p+.058*wave;
+    vec3 bed=texture2D(u_bed,(p+.033*wave*(1.+deep))/6.).rgb;
+    float a=texture2D(u_caustics,(bend-.38*drift)/4.6).r;
+    float b=texture2D(u_caustics,(bend.yx+.33*drift)/3.6).r;
+    float focus=pow(.62*a+.55*b,2.);
+    float day=u_sky.x, sunset=u_sky.y;
+    float bridgeShade=(1.-smoothstep(.85,1.9,abs(p.y+4.0)))*.55;
+    float bankShade=(1.-smoothstep(.0,.24,edge))*.36;
+    float shadow=clamp(bridgeShade+bankShade,0.,.76);
+    vec3 water=mix(vec3(.024,.517,.31),vec3(.004,.263,.242),deep);
+    water+=(bed-vec3(.77,.84,.72))*(.298-.174*deep);
+    water+=vec3(.005,.037,.036)*wave.x*.42+vec3(.061,.132,.127)*focus*(1.-deep*.6);
+    float sky=(.14+.045*wave.y)*(1.-shadow);
+    water=mix(water,vec3(.028,.433,.686),sky);
+    water=mix(water,vec3(.002,.133,.18),shadow);
+    float swell=.5+.5*sin(p.y*8.+wave.x*1.2+t);
+    water+=vec3(.002,.017,.013)*(swell-.5);
+    water=mix(water,vec3(.91,.433,.256),sunset*(.08+.15*swell+.24*sky)*(1.-shadow));
+    water=mix(water,water*vec3(.78,.86,.95)+vec3(.02,.04,.06),u_rain*.65);
+    water=mix(water*vec3(.205,.251,.356)+vec3(.005,.021,.073),water,day);
+    float visibility=1.-smoothstep(u_fade*.65,u_fade,v_depth);
+    float alpha=smoothstep(.03,.12,edge)*visibility*.963;
+    gl_FragColor=vec4(water,alpha);
+  }
+`
 export function flowingWater(engine, parent, ocean, size) {
   const name = 'pomelo-flow'
   const program = Shader.find(name) || Shader.create(name, vertex, fragment)
+  const streamName = 'pomelo-stream'
+  const streamProgram = Shader.find(streamName) || Shader.create(streamName, streamVertex, streamFragment)
   const ctx = canvas2d(size * 24)
   const shade = canvas2d(size * 12)
   const reflectionMap = createCanvasTexture(engine, shade.canvas, { mipmap: false, isSRGB: false })
@@ -251,8 +323,16 @@ export function flowingWater(engine, parent, ocean, size) {
     renderer.castShadows = renderer.receiveShadows = false
     return { renderer, data }
   })
+  const streamMat = new BaseMaterial(engine, streamProgram)
+  streamMat.isTransparent = true
+  streamMat.renderFace = RenderFace.Double
+  streamMat.shaderData.setTexture('u_bed', bed)
+  streamMat.shaderData.setTexture('u_caustics', refraction)
+  const streamRenderer = parent.createChild('NorthStream').addComponent(MeshRenderer)
+  streamRenderer.setMaterial(streamMat)
+  streamRenderer.castShadows = streamRenderer.receiveShadows = false
   let last = -1
-  return function animate(plane, area, time, revision, far, light, rain = 0) {
+  return function animate(plane, area, time, revision, far, light, rain = 0, streamMesh = null) {
     if (last !== revision) {
       last = revision
       shoreline(ctx, area)
@@ -262,7 +342,9 @@ export function flowingWater(engine, parent, ocean, size) {
     }
     if (layers[0].renderer.mesh !== plane.mesh) layers[0].renderer.mesh = plane.mesh
     if (layers[1].renderer.mesh !== ocean.mesh) layers[1].renderer.mesh = ocean.mesh
-    for (const { data } of layers) {
+    if (streamMesh && streamRenderer.mesh !== streamMesh) streamRenderer.mesh = streamMesh
+    streamRenderer.entity.isActive = !!streamMesh
+    for (const { data } of [...layers, { data: streamMat.shaderData }]) {
       data.setVector2('u_sky', sky.set(light.day, light.sunset))
       data.setFloat('u_tide', time % 1024)
       data.setFloat('u_fade', far)

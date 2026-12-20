@@ -378,7 +378,9 @@ const canFull = !!document.fullscreenEnabled
         <template v-else-if="ui.panel === 'map'">
           <MapView :game="game" large @goto="(p) => game.travel(p)" />
           <p class="explain">
-            50 × 50 格 · 金星处可寻宝 · 点击地图{{ ui.mode === 'build' ? '移动建造视角' : '快速前往' }}
+            50 × 50 格可建区 · 虚线外为海滨小城街区（空气墙隔开） · 金星处可寻宝 · 点击地图{{
+              ui.mode === 'build' ? '移动建造视角' : '快速前往'
+            }}
           </p>
           <button class="pill primary wide" @click="game.travel(entry(s))"><House />回到家门口</button>
         </template>

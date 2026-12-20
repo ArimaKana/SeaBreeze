@@ -1,4 +1,5 @@
 import { cascadeMaterial } from './water.js'
+import { coastZ, OUTER_MARGIN } from '../game/town.js'
 import { MeshRenderer, ModelMesh, MeshTopology } from '@galacean/engine-core'
 import { Vector2, Vector3, Quaternion } from '@galacean/engine-math'
 import { quatFromEulerXYZ } from './geometry.js'
@@ -17,6 +18,7 @@ export function rollingSurface(lib, parent, id, ctx, size, kind = 'land') {
   renderer.castShadows = false
   renderer.receiveShadows = !grid
   let mesh,
+    deepMesh,
     pos,
     nor,
     base,
@@ -27,7 +29,8 @@ export function rollingSurface(lib, parent, id, ctx, size, kind = 'land') {
     nor = []
     base = []
     const uv = [],
-      indices = []
+      indices = [],
+      deepIndices = []
     function vertex(x, z, y, u = x, v = z) {
       pos.push(new Vector3(x, y, z))
       base.push(y)
@@ -36,35 +39,62 @@ export function rollingSurface(lib, parent, id, ctx, size, kind = 'land') {
       uv.push(new Vector2(((grid ? x : u) + 0.5) / tile, 1 - ((grid ? z : v) + 0.5) / tile))
     }
     if (sea) {
-      // A ring leaves space for excavations below sea level inland.
-      const margin = 39,
+      // Southern coastal bay stretching east and west along the curving shoreline.
+      // Start one row north outside [0..size] so the animated outer beach tide
+      // washes seamlessly past x = -0.5 and x = 49.5 without any horizontal step.
+      const margin = OUTER_MARGIN,
         n = size + margin * 2,
         stride = n + 1
-      for (let z = -margin; z <= size + margin; z++)
+      for (let z = size - 1; z <= size + margin; z++)
         for (let x = -margin; x <= size + margin; x++) {
           const i = pos.length
-          // Meet the land mesh at sea level. Otherwise the grassy cliff texture
-          // forms a thin continuous line between sand and water.
-          const rim =
-            x >= 0 && x <= size && z >= 0 && z <= size && (x === 0 || x === size || z === 0 || z === size)
-          vertex(x - 0.5, z - 0.5, rim ? 0 : -0.119)
-          if (x === size + margin || z === size + margin || (x >= 0 && x < size && z >= 0 && z < size)) continue
+          const wx = x - 0.5,
+            wz = z - 0.5
+          const playableRim = z === size && x >= 0 && x <= size
+          const c = wz - coastZ(wx)
+          const t = Math.max(0, Math.min(1, (c - 0.05) / 1.25))
+          const smooth = t * t * (3 - 2 * t)
+          const y = playableRim ? 0 : c <= 0.05 ? 0 : -0.119 * smooth
+          vertex(wx, wz, y)
+          if (x === size + margin || z === size + margin) continue
+          // Inside [0..size], Currents already draws the beach tide on row size - 1.
+          if (z === size - 1 && x >= 0 && x < size) continue
+          // Skip quads sitting completely inland behind the curving headlands.
+          if (wz + 1 < coastZ(wx) - 1.2 && wz + 1 < coastZ(wx + 1) - 1.2) continue
           indices.push(i, i + stride, i + 1, i + 1, i + stride, i + stride + 1)
+          // Keep the opaque dark-sea fog backing clear of the dry outer sand strip.
+          if ((x >= 0 && x < size && z >= size) || wz >= coastZ(wx + 0.5) + 0.35) {
+            deepIndices.push(i, i + stride, i + 1, i + 1, i + stride, i + stride + 1)
+          }
         }
     } else {
       for (const pt of shape.points) vertex(...pt)
     }
-    const old = mesh
+    const old = mesh,
+      oldDeep = deepMesh
     mesh = new ModelMesh(lib.engine)
     const faces = sea ? indices : shape.triangles
     mesh.setPositions(pos)
     mesh.setUVs(uv)
     mesh.setIndices(pos.length > 65535 ? new Uint32Array(faces) : new Uint16Array(faces))
     mesh.addSubMesh(0, faces.length, MeshTopology.Triangles)
-    mesh.bounds.min.set(-40, -560, -40)
-    mesh.bounds.max.set(size + 40, 4, size + 40)
-    renderer.mesh = mesh
+    mesh.bounds.min.set(-OUTER_MARGIN - 2, -560, -OUTER_MARGIN - 2)
+    mesh.bounds.max.set(size + OUTER_MARGIN + 2, 12, size + OUTER_MARGIN + 2)
+    if (sea) {
+      deepMesh = new ModelMesh(lib.engine)
+      deepMesh.setPositions(pos)
+      deepMesh.setUVs(uv)
+      deepMesh.setIndices(pos.length > 65535 ? new Uint32Array(deepIndices) : new Uint16Array(deepIndices))
+      deepMesh.addSubMesh(0, deepIndices.length, MeshTopology.Triangles)
+      deepMesh.bounds.min.set(-OUTER_MARGIN - 2, -560, -OUTER_MARGIN - 2)
+      deepMesh.bounds.max.set(size + OUTER_MARGIN + 2, 12, size + OUTER_MARGIN + 2)
+      renderer.mesh = deepMesh
+    } else {
+      deepMesh = null
+      renderer.mesh = mesh
+    }
     old?.destroy()
+    oldDeep?.destroy()
   }
   function bend(curve, shape) {
     if (version === curve.version && previous === shape) return
@@ -79,6 +109,11 @@ export function rollingSurface(lib, parent, id, ctx, size, kind = 'land') {
     mesh.setPositions(pos)
     mesh.setNormals(nor)
     mesh.uploadData(false)
+    if (deepMesh) {
+      deepMesh.setPositions(pos)
+      deepMesh.setNormals(nor)
+      deepMesh.uploadData(false)
+    }
   }
   return {
     entity,

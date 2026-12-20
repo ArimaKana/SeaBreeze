@@ -14,6 +14,8 @@ import { WEATHERS } from '../game/weather.js'
 import { composePhoto } from '../game/camera.js'
 import { gardenModel, waterLilies } from './garden.js'
 import { flowingWater } from './water.js'
+import { createTown } from './town.js'
+import { outerElevation } from '../game/town.js'
 import { terraceGeometry, terraceLevel } from '../game/terraces.js'
 import { Horizon } from './curve.js'
 import { quatFromUnitVectors, smooth } from './geometry.js'
@@ -124,6 +126,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
   const steps = beachSteps(lib, world, curve)
   const wet = wetSoil(lib, world, curve)
   const ocean = rollingSurface(lib, world, 'sea', sea(), s.island.w, 'sea')
+  const town = createTown(lib, world, ui.season, mobile)
   const cliffs = cliffFaces(lib, world, ui.season)
   const water = world.createChild('Ripples')
   const animateWater = flowingWater(engine, water, ocean, s.island.w)
@@ -287,7 +290,10 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
   }
   function buildScene() {
     const a = areaOf(s)
-    if (!s.inside) cliffs.setSeason(ui.season)
+    if (!s.inside) {
+      cliffs.setSeason(ui.season)
+      town.setSeason(ui.season)
+    }
     const id = s.inside ? (s.upstairs ? 'loft' : 'room') + s.house.level : 'island'
     if (sceneID !== id) {
       sceneID = id
@@ -298,7 +304,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       }
       room?.destroy()
       room = null
-      cliffs.entity.isActive = ocean.entity.isActive = water.isActive = !s.inside
+      cliffs.entity.isActive = ocean.entity.isActive = water.isActive = town.root.isActive = !s.inside
       scene.fogMode = s.inside ? FogMode.None : FogMode.Linear
       scene.background.solidColor = s.inside ? new Color(0.347, 0.686, 0.629, 1) : new Color(0, 0, 0, 0)
       if (s.inside)
@@ -528,7 +534,8 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       const reach = Math.cos(photoCam.pitch) * photoCam.distance
       const cx = tx + Math.sin(photoCam.yaw) * reach
       const cz = tz + Math.cos(photoCam.yaw) * reach
-      const floorAtCam = s.inside ? 0.35 : terraceLevel(a, cx, cz) * STEP + 0.35
+      const surfaceY = (x, z) => (inside(a, round(x), round(z)) ? terraceLevel(a, x, z) * STEP : outerElevation(x, z))
+      const floorAtCam = s.inside ? 0.35 : surfaceY(cx, cz) + 0.35
       const cy = Math.max(ty + Math.sin(photoCam.pitch) * photoCam.distance, floorAtCam)
       if (targetCam.lookAtCam) {
         s.player.angle = Math.atan2(cx - s.player.x, cz - s.player.z)
@@ -540,8 +547,8 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       camera.entity.transform.setPosition(cx, cy, cz)
       camera.entity.transform.lookAt(chaseTarget.set(tx, ty, tz))
       scene.shadowDistance = 36
-      scene.fogStart = Math.max(15, photoCam.distance + 10)
-      scene.fogEnd = Math.max(36, photoCam.distance + 28)
+      scene.fogStart = Math.max(18, photoCam.distance + 12)
+      scene.fogEnd = Math.max(46, photoCam.distance + 34)
       curve.follow(tx, tz, Math.max(span, 8), true)
       const fwdX = tx - cx,
         fwdZ = tz - cz,
@@ -551,7 +558,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       chaseInfo.fx = fwdX / fLen
       chaseInfo.fz = fwdZ / fLen
       chaseInfo.tan = Math.tan((photoCam.fov * Math.PI) / 360) * aspect
-      chaseInfo.range = Math.max(38, photoCam.distance + 28)
+      chaseInfo.range = Math.max(48, photoCam.distance + 36)
     } else if (chase) {
       if (!wasChase || instant) {
         ui.camYaw = s.player.angle || 0
@@ -583,14 +590,15 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
         fz = Math.cos(chaseYaw)
       let cx = tx - fx * reach,
         cz = tz - fz * reach
-      let cy = Math.max(ty + Math.sin(pitch) * distance, terraceLevel(a, cx, cz) * STEP + 0.58)
+      const surfaceY = (x, z) => (inside(a, round(x), round(z)) ? terraceLevel(a, x, z) * STEP : outerElevation(x, z))
+      let cy = Math.max(ty + Math.sin(pitch) * distance, surfaceY(cx, cz) + 0.58)
       let limit = 1
       for (let i = 1; i <= 16; i++) {
         const t = i / 16,
           sx = tx + (cx - tx) * t,
           sy = ty + (cy - ty) * t,
           sz = tz + (cz - tz) * t
-        if (sy < terraceLevel(a, sx, sz) * STEP + 0.34) {
+        if (sy < surfaceY(sx, sz) + 0.34) {
           limit = Math.max(0.18, (i - 1) / 16)
           break
         }
@@ -632,15 +640,15 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       camera.entity.transform.setPosition(cx, cy, cz)
       camera.entity.transform.lookAt(chaseTarget)
       scene.shadowDistance = 30
-      scene.fogStart = 15
-      scene.fogEnd = 34
+      scene.fogStart = 18
+      scene.fogEnd = 44
       curve.follow(follow.x, follow.z, span, true)
       chaseInfo.x = cx
       chaseInfo.z = cz
       chaseInfo.fx = fx
       chaseInfo.fz = fz
       chaseInfo.tan = Math.tan((fov * Math.PI) / 360) * aspect
-      chaseInfo.range = 34
+      chaseInfo.range = 46
     } else {
       const degrees = preview ? 24 : build ? (ui.tab === '地形' ? 68 : 61) : s.inside ? 45 : 37
       const pitch = ((shot?.pitch ?? degrees) * Math.PI) / 180
@@ -672,8 +680,8 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       )
       camera.entity.transform.lookAt(camPos)
       scene.shadowDistance = distance + span * 1.32
-      scene.fogStart = distance + span * 0.68
-      scene.fogEnd = distance + span * 1.87
+      scene.fogStart = distance + span * 0.72
+      scene.fogEnd = distance + span * 2.15
       curve.follow(follow.x, follow.z, span, camera.isOrthographic)
     }
     wasChase = chase
@@ -719,8 +727,9 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       if (build) grid.bend(curve, terrainShape)
       cliffs.bend(curve, terrainShape, time, scene.fogEnd, daylight.day)
       ocean.bend(curve)
-      animateWater(plane, a, time, ui.groundRevision, scene.fogEnd, daylight, weatherBlend.rain)
-    }
+      const streamMesh = town.bend(curve, true)
+      animateWater(plane, a, time, ui.groundRevision, scene.fogEnd, daylight, weatherBlend.rain, streamMesh)
+    } else town.bend(curve, false)
     weatherFX(curve, camera, follow, time, ui.season, weatherBlend, !s.inside && !build, daylight)
     return true
   }
@@ -742,16 +751,21 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     const maxX = span * aspect * 0.93 + 2.1,
       maxZ = span * 1.65 + 3,
       view3d = chaseInfo
-    function visible(x, z) {
+    function visible(x, z, pad = 0) {
       if (view3d.active) {
         const dx = x - view3d.x,
           dz = z - view3d.z,
           along = dx * view3d.fx + dz * view3d.fz
-        if (along < -2.6 || along > view3d.range) return false
-        return Math.abs(dx * view3d.fz - dz * view3d.fx) < Math.max(0, along) * view3d.tan + 3.6
+        if (along < -2.6 - pad || along > view3d.range + pad) return false
+        return Math.abs(dx * view3d.fz - dz * view3d.fx) < Math.max(0, along) * view3d.tan + 3.6 + pad
       }
-      return Math.abs(x - follow.x) < maxX && z - follow.z < 0.981 * span + 1 && follow.z - z < maxZ
+      return (
+        Math.abs(x - follow.x) < maxX + pad &&
+        z - follow.z < 0.981 * span + 1 + pad &&
+        follow.z - z < maxZ + pad + (pad ? 6 : 0)
+      )
     }
+    town.update(curve, visible, time, ui, !s.inside, ui.shapeRevision)
     home.isActive = !s.inside
     const crossing = ui.crossing
     const opening = !crossing

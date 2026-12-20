@@ -1,4 +1,5 @@
 import { initRelief, canStep, levelAt, NORTH_FALL } from './landform.js'
+import { riverAt, beachWidth, outerGround, isOutdoorArea, isSea } from './town.js'
 import {
   rooms,
   houseStyles,
@@ -21,7 +22,9 @@ import { isWeatherId } from './weather.js'
 export const SAVE = 'pomelo-isle-v1'
 const SIZE = 50
 const newArea = (w, h, floor) => ({ w, h, ground: Array(w * h).fill(floor), items: {} })
-export const ground = (area, x, z) => (inside(area, x, z) ? area.ground[z * area.w + x] : 'water')
+export { isSea }
+export const ground = (area, x, z) =>
+  inside(area, x, z) ? area.ground[z * area.w + x] : isOutdoorArea(area) ? outerGround(x, z) : 'water'
 export function paint(area, x, z, id) {
   area.ground[z * area.w + x] = id
 }
@@ -111,18 +114,14 @@ export function nearestSpace(s, p) {
   return best
 }
 
-function riverAt(x, z) {
-  const river = 28 + 2.1 * Math.sin((z - 25) * 0.31) - 2.6 * Math.sin((z - 25) * 0.17)
-  return Math.abs(x - river) < 1.48 + Math.sin(z * 0.46) * 0.34
-}
 function makeIsland() {
   const a = newArea(SIZE, SIZE, 'grass'),
     random = rand(92814)
   for (let z = 0; z < SIZE; z++)
     for (let x = 0; x < SIZE; x++) {
-      const coast = Math.min(x, z, 49 - x, 49 - z)
-      const shore = 1.6 + Math.sin(x * 0.53 + z * 0.24) * 0.7 + Math.cos(z * 0.61 + x * 0.13) * 0.42
-      if (coast < shore) paint(a, x, z, 'sand')
+      // Only the southern edge faces the open bay; north, west and east join the coastal town.
+      const coast = 49 - z
+      if (coast < beachWidth(x)) paint(a, x, z, 'sand')
       if (
         riverAt(x, z) ||
         ((x - 11) / 4.2) ** 2 + ((z - 14) / 3.4) ** 2 < 1 ||
@@ -135,7 +134,7 @@ function makeIsland() {
       if (ground(a, x, z) === 'water') put(a, 'bridge', x, z)
     }
   a.waterwaysUpdated = true
-  // Path from the front step down to the southern beach and across the stream.
+  // Paths linking the front step to the southern beach and the surrounding town avenues.
   const path = (x, z) => {
     if (ground(a, x, z) === 'grass') paint(a, x, z, 'dirt')
   }
@@ -144,8 +143,19 @@ function makeIsland() {
     path(x, z)
     path(x + (z < 26 ? 1 : -1), z)
   }
-  for (let x = 23; x <= 38; x++) path(x, 23 + Math.max(0, 25 - x))
-  for (let x = 6; x <= 22; x++) path(x, 26 - round(1.6 * Math.sin((22 - x) / 3)))
+  for (let x = 23; x <= 49; x++) {
+    path(x, 23 + Math.max(0, 25 - x))
+    if (x >= 44) path(x, 22)
+  }
+  for (let x = 0; x <= 22; x++) {
+    const pz = x < 6 ? 25 : 26 - round(1.6 * Math.sin((22 - x) / 3))
+    path(x, pz)
+    if (x < 6) path(x, 24)
+  }
+  for (let z = 0; z <= 15; z++) {
+    path(18, z)
+    path(19, z)
+  }
   const layout = {
     apple: [
       [17, 26],
@@ -287,11 +297,13 @@ function makeIsland() {
     'poppy',
     'hydrangea',
   ]
+  const landings = new Set(['29,9', '33,9', '26,23', '29,23', '23,37', '26,37', '33,37', '39,37'])
   for (let z = 1; z < 49; z++)
     for (let x = 1; x < 49; x++) {
       if (
         ground(a, x, z) !== 'grass' ||
         itemAt(a, x, z) ||
+        landings.has(key(x, z)) ||
         (x >= 15 && x <= 32 && z >= 17 && z <= 32) ||
         random() > 0.25
       )
