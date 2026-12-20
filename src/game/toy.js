@@ -2,6 +2,7 @@ import { reactive } from 'vue'
 import { SAVE, parseWorld } from './world.js'
 import { defaultLook } from './look.js'
 import { wearGroups } from './outfits.js'
+import { hasUnlockBackdoor } from './backdoor.js'
 
 const sdkUrl = 'https://s1.hdslb.com/bfs/seed/toy/app/sdk/toy-sdk.js'
 export const DEFAULT_NAME = '小柚'
@@ -154,24 +155,35 @@ export async function unpackSave(items) {
 
 // One in-flight request. Coalesce autosaves while a prior snapshot is being
 // compressed or uploaded. Never replace an unreadable remote with a new game.
-export async function connectToy(sdk, local, author = '') {
+export async function connectToy(sdk, local, author = '', options = {}) {
+  let forcedUnlock = !!options.unlocked
   const [read, write, profile, relation] = await Promise.all(
     ['getCloudStorage', 'setCloudStorage', 'getUserProfile', 'getAuthorRelation'].map((id) => supports(sdk, id)),
   )
   const user = reactive({
     name: DEFAULT_NAME,
-    following: false,
+    following: forcedUnlock,
     profile,
     relation,
     checking: false,
-    feedback: '',
+    feedback: forcedUnlock ? '已解锁捏脸' : '',
     cloud: false,
     // Set while the account's own save cannot be read.
     detached: false,
     status: '本机存档',
     canVisit: /^\d{1,20}$/.test(author) && typeof sdk?.navigate === 'function',
   })
+  function unlock() {
+    forcedUnlock = true
+    user.following = true
+    user.feedback = '已解锁捏脸'
+  }
   async function refresh() {
+    if (forcedUnlock) {
+      user.following = true
+      user.feedback = '已解锁捏脸'
+      return true
+    }
     if (user.checking) return user.following
     user.checking = true
     try {
@@ -212,7 +224,7 @@ export async function connectToy(sdk, local, author = '') {
       user.feedback = '请在作品页点击 UP 主头像前往主页'
     }
   }
-  const access = relation && refresh()
+  const access = !forcedUnlock && relation && refresh()
   let raw = null
   if (read && write) {
     try {
@@ -274,7 +286,7 @@ export async function connectToy(sdk, local, author = '') {
       void flush()
     },
   }
-  return { user, storage, refresh, nickname, visit }
+  return { user, storage, refresh, nickname, visit, unlock }
 }
 export async function startToy() {
   const inApp = /BiliApp/i.test(navigator.userAgent) || !!window.__TOY_META__
@@ -284,7 +296,9 @@ export async function startToy() {
     getItem: (k) => window.localStorage.getItem(k),
     setItem: (k, v) => window.localStorage.setItem(k, v),
   }
-  const toy = await connectToy(sdk, local, String(window.__TOY_META__?.author_mid ?? ''))
+  const toy = await connectToy(sdk, local, String(window.__TOY_META__?.author_mid ?? ''), {
+    unlocked: hasUnlockBackdoor(),
+  })
   void toy.nickname()
   return { ...toy, stopLandscape, inToy: inApp || !!sdk }
 }

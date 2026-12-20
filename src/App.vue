@@ -8,17 +8,48 @@ import { loadWorld } from './game/world.js'
 import { createGame } from './game/play.js'
 import { effectiveLook } from './game/toy.js'
 import { defaultLook, groups } from './game/look.js'
+import { cell } from './game/catalog.js'
+import { hasUnlockBackdoor, unlockAllContent } from './game/backdoor.js'
 const toy = inject('toy')
 const world = loadWorld(toy.storage)
 delete world.name
 const game = createGame(world, toy.storage)
 game.appearance = () => effectiveLook(world.look, toy.user.following)
+if (world.backdoorUnlocked) toy.unlock?.()
+// The start page stays up until the wardrobe or the island behind it can be seen.
+const leaving = ref(false),
+  started = ref(false),
+  arrived = ref(false)
+const editing = computed(() => ['creator', 'wardrobe'].includes(game.ui.panel))
+let pendingUnlockToast = false
+function applyBackdoorUnlock(live = false) {
+  toy.unlock?.()
+  const res = unlockAllContent(world)
+  game.ui.hasLoft = !!world.loft
+  game.ui.pos = cell(world.player)
+  if (res?.expanded) game.ui.tick++
+  game.ui.avatarRevision++
+  game.change(true)
+  game.save(true)
+  if (live && started.value && !editing.value && arrived.value) {
+    game.sound(2)
+    game.note('已通过后门解锁全部内容', 3.6)
+  } else {
+    pendingUnlockToast = true
+  }
+}
+if (hasUnlockBackdoor()) applyBackdoorUnlock(false)
 function refresh() {
   if (!document.hidden) void toy.refresh()
 }
+function onHashChange() {
+  if (hasUnlockBackdoor()) applyBackdoorUnlock(true)
+}
 document.addEventListener('visibilitychange', refresh)
+window.addEventListener('hashchange', onHashChange)
 onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', refresh)
+  window.removeEventListener('hashchange', onHashChange)
   toy.stopLandscape()
 })
 watch(
@@ -28,10 +59,6 @@ watch(
   },
 )
 if (!world.look) game.ui.panel = 'creator'
-// The start page stays up until the wardrobe or the island behind it can be seen.
-const leaving = ref(false),
-  started = ref(false),
-  arrived = ref(false)
 function start() {
   if (leaving.value) return
   leaving.value = true
@@ -39,7 +66,13 @@ function start() {
   // Building a scene holds the main thread, so let the pressed button paint first.
   requestAnimationFrame(() => requestAnimationFrame(() => (started.value = true)))
 }
-const editing = computed(() => ['creator', 'wardrobe'].includes(game.ui.panel))
+function onPlayReady() {
+  arrived.value = true
+  if (pendingUnlockToast) {
+    pendingUnlockToast = false
+    game.note('已通过后门解锁全部内容', 3.6)
+  }
+}
 function confirm(v) {
   const next = effectiveLook(v.look, toy.user.following)
   if (!toy.user.following && world.look) {
@@ -75,7 +108,7 @@ function fail(err) {
       @cancel="game.panel()"
       @sound="game.sound()"
     />
-    <Play v-else :game="game" @ready="arrived = true" @edit="game.panel('creator')" @fail="fail" />
+    <Play v-else :game="game" @ready="onPlayReady" @edit="game.panel('creator')" @fail="fail" />
   </template>
   <Transition name="title">
     <Title
