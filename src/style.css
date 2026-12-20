@@ -784,7 +784,7 @@ kbd {
   color: #ac7a4a;
 }
 .tray {
-  width: min(91vw, 58em);
+  width: min(94vw, 62em);
   padding: 0.72em 0.53em 0.81em;
   font-size: 0.94em;
 }
@@ -792,6 +792,11 @@ kbd {
 .subs {
   justify-content: center;
   gap: 0.71em;
+}
+.tray .groups {
+  gap: 0.36em;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 .groups button,
 .subs button {
@@ -1425,12 +1430,15 @@ kbd {
   max-width: 100%;
 }
 .tray .groups button {
-  padding-inline: 0.56em;
+  padding-inline: 0.5em;
   white-space: nowrap;
 }
 @media (max-width: 950px) {
+  .tray .groups {
+    gap: 0.16em;
+  }
   .tray .groups button {
-    padding-inline: 0.43em;
+    padding-inline: 0.36em;
   }
 }
 @media (min-aspect-ratio: 23/20) {

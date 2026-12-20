@@ -33,6 +33,9 @@ import { animalRig } from './animals.js'
 import { cottage, doorLeaf, interior, outdoor, wallModel } from './cottage.js'
 import { craftModel, movingPart, digMark, gleam } from './crafts.js'
 import { furnitureModel } from './furniture.js'
+import { playgroundModel, playgroundAnim } from './playground.js'
+import { propAnim } from './propsAnim.js'
+import { activityPose, isClickInteractive } from '../game/interactions.js'
 import { wallMask, wallPath } from '../game/walls.js'
 import { landscape } from './ground.js'
 import { STEP, elevation, brushBounds } from '../game/landform.js'
@@ -51,6 +54,7 @@ import {
   isPlant,
   isWall,
   isDisplay,
+  isFacility,
   furnitureNames,
   handmade,
   oriental,
@@ -283,6 +287,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     else if (oriental[id]) gardenModel(p, id)
     else if (handmade[id]) craftModel(p, id)
     else if (isDisplay(o)) displayModel(p, o)
+    else if (isFacility(o)) playgroundModel(p, o.id, o, false)
     else if (furnitureNames[id]) furnitureModel(p, id)
     else if (isWall(o)) wallModel(p, id, mask)
     else if (id === 'recycler') recycler(p, !!o.bin)
@@ -364,7 +369,11 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       entity.transform.setRotation(0, angle, 0)
       const scale = isTree(o) ? 0.95 + Math.sin(o.x * 19 + o.z) * 0.08 : 1
       if (scale !== 1) entity.transform.setScale(scale, scale, scale)
-      const animate = isDisplay(o) ? displayMovers(lib, entity, o) : movingPart(lib, entity, o.id, o, s)
+      const animate = isDisplay(o)
+        ? displayMovers(lib, entity, o)
+        : isFacility(o)
+          ? playgroundAnim(lib, entity, o.id, o, s, game)
+          : movingPart(lib, entity, o.id, o, s) || propAnim(lib, entity, o.id, o, s, game)
       entries.set(k, { o, animate, form: name, entity, angle, x: c.x, z: c.z })
     }
     if (!deco.length) {
@@ -386,6 +395,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     // A showcase is rebuilt whenever its contents change.
     if (isDisplay(o)) return o.id + '-' + (o.show || []).map((e) => e.name).join('+')
     if (isCrop(o)) return cropForm(o)
+    if (o.id === 'sandbox') return 'sandbox-' + (o.stage || 0)
     if (o.id === 'recycler') return o.id + (o.bin ? '-full' : '')
     if (!o.ready && (isTree(o) || o.id === 'bush' || o.id === 'hydrangea'))
       return o.id + '-' + ui.season + (o.refill ? '-bare' : '')
@@ -447,6 +457,12 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     if (side && Math.abs(Math.abs(low) - Math.abs(high)) < 0.2) return side < 0 ? low : high
     return Math.abs(low) <= Math.abs(high) ? low : high
   }
+  function currentActivity() {
+    const actObj = game.activityItem?.()
+    if (!actObj || !ui.activity) return null
+    const pose = activityPose(ui.activity, actObj)
+    return pose ? { actObj, pose } : null
+  }
   function view(shot) {
     const w = canvas.clientWidth,
       h = canvas.clientHeight
@@ -487,7 +503,9 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       follow.z = shot.z
     }
     curve.area = a
-    const floor = STEP * terraceLevel(a, s.player.x, s.player.z)
+    const activeAct = !build && !preview && !shot ? currentActivity() : null
+    const actLift = activeAct ? activeAct.pose.camLift || 0 : 0
+    const floor = STEP * terraceLevel(a, s.player.x, s.player.z) + actLift
     if (instant) {
       eyeHeight = build ? 0.3 : floor
       footHeight = floor
@@ -530,7 +548,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       const tx = follow.x + photoCam.offsetX
       const tz = follow.z + photoCam.offsetZ
       const groundY = s.inside ? 0 : terraceLevel(a, tx, tz) * STEP
-      const ty = groundY + photoCam.height
+      const ty = groundY + photoCam.height + (activeAct ? (activeAct.pose.y || 0) * 0.72 : 0)
       const reach = Math.cos(photoCam.pitch) * photoCam.distance
       const cx = tx + Math.sin(photoCam.yaw) * reach
       const cz = tz + Math.cos(photoCam.yaw) * reach
@@ -573,7 +591,12 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       span = 2 * distance * Math.tan((fov * Math.PI) / 360)
       const tx = follow.x,
         tz = follow.z,
-        ty = (ui.air ? ui.air.y : footHeight) + 1.18
+        ty =
+          (activeAct
+            ? elevation(a, activeAct.actObj.x, activeAct.actObj.z) + activeAct.pose.y
+            : ui.air
+              ? ui.air.y
+              : footHeight) + 1.18
       chaseTarget.set(tx, ty, tz)
       const reach = Math.cos(pitch) * distance
       const desiredYaw = ui.camYaw || 0
@@ -612,6 +635,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
         for (const { o, x, z } of entries.values()) {
           let radius = 0
           if (isTree(o) && !o.ready) radius = 1.16
+          else if (isFacility(o) && (!activeAct || activeAct.actObj !== o)) radius = 1.1
           else if (handmade[o.id]) radius = 0.62
           else if (oriental[o.id]) radius = 0.95
           if (!radius || Math.abs(x - tx) > 9 || Math.abs(z - tz) > 9) continue
@@ -621,7 +645,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
           if (t <= 0.04) continue
           const d2 = (px - sx * t) ** 2 + (pz - sz * t) ** 2
           if (d2 >= radius * radius) continue
-          const height = isTree(o) ? 3.55 : handmade[o.id] ? 2.4 : 2.2
+          const height = isTree(o) ? 3.55 : isFacility(o) ? 3.1 : handmade[o.id] ? 2.4 : 2.2
           if (ty + (cy - ty) * Math.min(1, t) > terraceLevel(a, x, z) * STEP + height) continue
           const enter = t - Math.sqrt(radius * radius - d2) / Math.sqrt(seg2)
           if (enter >= limit) continue
@@ -806,17 +830,16 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
         : (1 - smooth(0.62, 0.85, Math.abs(p.x - s.house.x))) *
           (0.137 * (1 - smooth(2.21, 2.37, stepZ)) + 0.131 * (1 - smooth(2.02, 2.19, stepZ))) *
           smooth(1.26, 1.57, stepZ)
-    player(
-      avatar,
-      time,
-      dt,
-      ui,
-      itemAt(a, round(p.x), round(p.z)),
-      curve.height(p.x, avatar.z) + step + (ui.air?.y ?? footHeight),
-      curve.surface(p.x, avatar.z) + step,
-    )
+    const activeAct = !build ? currentActivity() : null
+    const actObj = activeAct?.actObj
+    const actPose = activeAct?.pose || null
+    const playerElev = actPose
+      ? curve.height(actPose.x, actPose.z) + elevation(a, actObj.x, actObj.z) + actPose.y
+      : curve.height(p.x, avatar.z) + step + (ui.air?.y ?? footHeight)
+    const playerGround = actPose ? curve.surface(actPose.x, actPose.z) : curve.surface(p.x, avatar.z) + step
+    player(avatar, time, dt, ui, itemAt(a, round(p.x), round(p.z)), playerElev, playerGround, actPose)
     if (!shot && !ui.camera) markTool(game, time)
-    steps(s, ui, player.strike, time, player.ahead)
+    if (!actPose) steps(s, ui, player.strike, time, player.ahead)
     effects(s.inside || build ? null : ui.impact, time, a)
     wet(game, time)
     const spots = s.inside || build ? [] : game.journal.spots()
@@ -990,15 +1013,22 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       if (!wrong && !['拆除', '地面', '地形'].includes(ui.tab) && (ui.tab !== '移动' || ui.lifted)) {
         const o = { ...ui.lifted, id: ui.pick, x, z, rot: ui.rot }
         const mask = wallMask(a, o, ui.lifted)
-        const id = ui.pick === 'house' ? 'preview' + home.name : form(o, mask)
+        const id =
+          ui.pick === 'house'
+            ? 'preview' + home.name
+            : (isFacility(o) ? 'preview-' : '') + form(o, mask)
         if (id !== ghostId) {
           ghost?.destroy()
           ghostId = id
           ghost = lib.spawn(world, id, (p) =>
-            ui.pick === 'house' ? cottage(p, s.house.level, true, s.house.style) : model(p, o, mask),
+            ui.pick === 'house'
+              ? cottage(p, s.house.level, true, s.house.style)
+              : isFacility(o)
+                ? playgroundModel(p, o.id, o, true)
+                : model(p, o, mask),
           )
           if (isDisplay(o)) displayMovers(lib, ghost, o)?.(0)
-          else movingPart(lib, ghost, ui.pick)?.(0, 0, false)
+          else if (!isFacility(o)) movingPart(lib, ghost, ui.pick)?.(0, 0, false)
         }
         ghost.isActive = true
         ghost.transform.setPosition(c.x, h0 + 0.124 + 0.043 * Math.sin(time * 5), c.z)
@@ -1091,14 +1121,25 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       return
     }
     if (ui.tool === 'hand' && !ui.seed) {
-      for (const { entity, o } of entries.values()) {
-        if (o.id !== 'closet' || !entity.isActive) continue
-        for (const [x, z] of tiles(o)) {
-          if (dist(screen, project(x, z, 0.96)) < height * 0.082 * s.zoom * hitScale) {
-            game.click({ x, z })
-            return
+      const tallHits = []
+      for (const { entity, o, x, z } of entries.values()) {
+        if (!entity.isActive) continue
+        if (o.id === 'closet') {
+          for (const [tx, tz] of tiles(o)) {
+            const d = dist(screen, project(tx, tz, 0.96))
+            if (d < height * 0.082 * s.zoom * hitScale) tallHits.push({ o, cell: { x: tx, z: tz }, d })
           }
+          continue
         }
+        if (s.inside && isClickInteractive(o)) {
+          const d = dist(screen, project(x, z, 0.72))
+          if (d < height * 0.068 * s.zoom * hitScale) tallHits.push({ o, cell: cell(o), d })
+        }
+      }
+      if (tallHits.length) {
+        tallHits.sort((a, b) => a.d - b.d)
+        game.click(tallHits[0].cell)
+        return
       }
     }
     if (!s.inside) {
@@ -1139,20 +1180,44 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       const candidates = []
       for (const { entity, o, x, z } of entries.values()) {
         if (!entity.isActive) continue
-        const h = handmade[o.id]
-          ? o.id === 'lighthouse'
-            ? 1.45
-            : 0.84
-          : isDisplay(o)
-            ? 0.66
-            : isTree(o) && !o.ready
-              ? 2.06
-              : o.id === 'lamp'
-                ? 1.18
-                : 0.321
+        const h = isFacility(o)
+          ? o.id === 'ferrisWheel'
+            ? 1.9
+            : o.id === 'carousel'
+              ? 1.35
+              : o.id === 'swing' || o.id === 'balloonCart'
+                ? 1.1
+                : o.id === 'slide'
+                  ? 0.95
+                  : 0.55
+          : handmade[o.id]
+            ? o.id === 'lighthouse'
+              ? 1.45
+              : 0.84
+            : isDisplay(o)
+              ? 0.66
+              : isTree(o) && !o.ready
+                ? 2.06
+                : o.id === 'lamp' || o.id === 'pavilion' || o.id === 'redLantern'
+                  ? 1.18
+                  : o.id === 'moonGate' || o.id === 'gardenWall' || o.id === 'well' || o.id === 'stoneLantern'
+                    ? 0.9
+                    : 0.36
         const projected = project(x, z, h)
         const d = dist(projected, screen)
-        const reach = handmade[o.id] ? 0.093 : h > 1.6 ? 0.127 : isDisplay(o) ? 0.066 : 0.047
+        const reach = isFacility(o)
+          ? o.id === 'ferrisWheel' || o.id === 'carousel'
+            ? 0.125
+            : 0.086
+          : handmade[o.id]
+            ? 0.093
+            : h > 1.6
+              ? 0.127
+              : isDisplay(o)
+                ? 0.066
+                : isClickInteractive(o)
+                  ? 0.064
+                  : 0.047
         if (d < height * reach * s.zoom * hitScale) candidates.push({ o, d })
       }
       if (candidates.length && !ui.seed && ui.tool !== 'rod') {
@@ -1162,6 +1227,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
           isTree(o) ||
           isPlant(o) ||
           isDisplay(o) ||
+          isClickInteractive(o) ||
           ['rocks', 'stump', 'mailbox', 'sign', 'mushroom', 'recycler'].includes(o.id)
         ) {
           game.click(cell(o))

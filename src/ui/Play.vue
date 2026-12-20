@@ -222,8 +222,8 @@ function press() {
           </div>
           <button
             class="jump"
-            aria-label="跳跃"
-            title="跳跃 (Space)"
+            :aria-label="ui.activity ? '下来' : '跳跃'"
+            :title="ui.activity ? '下来 (Space)' : '跳跃 (Space)'"
             :class="{ airborne: ui.air }"
             @pointerdown="game.jump()"
             @click="
@@ -232,7 +232,7 @@ function press() {
               }
             "
           >
-            <kbd>空格</kbd><ChevronsUp />跳跃
+            <kbd>空格</kbd><ChevronsUp />{{ ui.activity ? '下来' : '跳跃' }}
           </button>
           <button
             v-if="!ui.party"

@@ -1,7 +1,7 @@
 <script setup>
 import { watchEffect, ref } from 'vue'
 import { ground } from '../game/world.js'
-import { floors, isTree, clamp } from '../game/catalog.js'
+import { floors, isTree, isFacility, size, clamp } from '../game/catalog.js'
 import { coastZ, beachWidth, riverCenter, riverHalfWidth, townLayout } from '../game/town.js'
 import { seasonColors } from '../scene/seasons.js'
 const props = defineProps({ game: Object, large: Boolean })
@@ -111,9 +111,14 @@ watchEffect(() => {
     } else if (o.id === 'bridge') {
       c.fillStyle = '#ba774a'
       c.fillRect(o.x, o.z, 1, 1)
+    } else if (isFacility(o)) {
+      const [w, h] = size(o.id, o.rot || 0)
+      c.fillStyle = '#f07c64cc'
+      c.fillRect(o.x + 0.08, o.z + 0.08, w - 0.16, h - 0.16)
     } else if (props.large) {
+      const [w, h] = size(o.id, o.rot || 0)
       c.fillStyle = '#62794177'
-      c.fillRect(o.x + 0.12, o.z + 0.12, 0.76, 0.76)
+      c.fillRect(o.x + 0.12, o.z + 0.12, w - 0.24, h - 0.24)
     }
   }
   if (props.large)

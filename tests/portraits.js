@@ -8,6 +8,7 @@ import { sunHat } from '../src/scene/player.js'
 import { groups, defaultLook } from '../src/game/look.js'
 import {
   oriental,
+  facilities,
   houseStyles,
   rooms,
   handmade,
@@ -23,6 +24,7 @@ import { craftModel } from '../src/scene/crafts.js'
 import { nature } from '../src/scene/nature.js'
 import { furnitureModel } from '../src/scene/furniture.js'
 import { gardenModel } from '../src/scene/garden.js'
+import { playgroundModel } from '../src/scene/playground.js'
 import { displayModel } from '../src/scene/creatures.js'
 import { cottage, outdoor, partition } from '../src/scene/cottage.js'
 import { recycler } from '../src/scene/recycler.js'
@@ -138,15 +140,25 @@ export async function render(selection) {
   }
   camera.entity.transform.setPosition(0, 1.65, 3)
   camera.entity.transform.lookAt(new Vector3(0, 0, 0))
-  const objects = { ...oriental, ...handmade, ...plants, ...garden, ...walls, ...furnitureNames, ...displays }
+  const objects = {
+    ...oriental,
+    ...facilities,
+    ...handmade,
+    ...plants,
+    ...garden,
+    ...walls,
+    ...furnitureNames,
+    ...displays,
+  }
   const ids = selection?.split(',').filter((id) => objects[id])
   for (const id of ids?.length
     ? ids
-    : Object.keys({ houses: oriental, displays, crafts: handmade }[selection] || objects)) {
+    : Object.keys({ houses: oriental, facilities, displays, crafts: handmade }[selection] || objects)) {
     let mid
     const model = lib.spawn(root, 'option', (p) => {
       const o = { id }
       if (oriental[id]) gardenModel(p, id)
+      else if (facilities[id]) playgroundModel(p, id, id === 'sandbox' ? { id, stage: 2 } : o, true)
       else if (handmade[id]) craftModel(p, id, true)
       else if (displays[id]) displayModel(p, o, true)
       else if (furnitureNames[id]) furnitureModel(p, id)

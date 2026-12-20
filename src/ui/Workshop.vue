@@ -44,6 +44,7 @@ import {
   CloudSun,
   Images,
   Aperture,
+  FerrisWheel,
 } from 'lucide-vue-next'
 import { tools, plants, rooms, houseStyles, furniture, themes, floors, names, size, showcase, accepts } from '../game/catalog.js'
 import { DAYS_PER_SEASON } from '../game/clock.js'
@@ -83,6 +84,7 @@ const tabs = {
   植物: Sprout,
   庭院: House,
   园林: Landmark,
+  设施: FerrisWheel,
   墙体: BrickWall,
   家具: Armchair,
   陈列: Frame,
@@ -656,7 +658,7 @@ const canFull = !!document.fullscreenEnabled
             <h3>建造与搬家</h3>
             <p>
               按 B 开始建造或装修。按 F
-              摆放家具，室外也能摆。在「园林」里可以找到亭子、月洞门和翠竹。点击格子放置，R 旋转，Z
+              摆放家具，室外也能摆。在「园林」里可以找到亭子、月洞门和翠竹；在「设施」里可以摆放旋转木马、海风摩天轮、旋转咖啡杯、彩虹秋千、彩虹滑梯、跷跷板、弹跳蹦床、摇摇木马、海星沙坑与气球小车等游乐场设施。所有游乐设施以及已有的家具、灯具、壁炉、电视、钢琴、床铺、浴缸与庭院摆件都可以空手点击或按 E 互动体验（乘坐游乐设施、坐卧休息、开关灯火、换台、奏乐、堆沙堡或放飞气球）；坐上设施后按 E 可加速/用力，移动或按空格即可下来，还能打开相机边玩边拍。点击格子放置，R 旋转，Z
               撤销；「完成」左边的「取消」会放弃本次建造的改动并恢复原状。选择「移动」调整现有物件。用
               WASD、右键拖动或手指滑动平移视角，滚轮或双指缩放。拖动鼠标可连续铺地、建墙或种植物；「植物」页的「种一片」可以框选一整片。同层相邻的围栏或隔断能自动转角。河水上可铺栈桥。
             </p>

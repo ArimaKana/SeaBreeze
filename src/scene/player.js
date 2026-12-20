@@ -252,8 +252,182 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
     calm = 1,
     pour = 0
   const lean = { x: 0, v: 0 }
-  function update(player, time, dt, ui, groundItem, elevation = 0, groundY = elevation) {
+  function update(player, time, dt, ui, groundItem, elevation = 0, groundY = elevation, actPose = null) {
     const approach = (a, b, k) => lerp(a, b, 1 - Math.exp(-k * dt))
+    if (actPose) {
+      yaw = actPose.angle
+      speed = 0
+      bank = 0
+      update.strike = 0
+      if (id !== ui.tool) {
+        held?.destroy()
+        id = ui.tool
+        held = id === 'hand' ? null : lib.spawn(grip, id, (p) => tool(p, id))
+      }
+      if (held) held.isActive = false
+      toolWeight = 0
+      const breath = Math.sin(time * 2.67)
+      const photoPose = ui.camera?.pose || ''
+      const mode = actPose.pose || 'sit'
+      const lying = mode === 'lie'
+      const bouncing = mode === 'bounce'
+      const riding = mode === 'ride'
+      const swinging = mode === 'swing'
+      const sliding = mode === 'slide'
+      const air = actPose.airFrac ?? 0.55
+      root.transform.setPosition(actPose.x, elevation, actPose.z)
+      root.transform.setRotation(0, yaw * DEG, 0)
+      if (lying) {
+        hips.transform.setPosition(0, 0.21 + breath * 0.006, 0.1)
+        hips.transform.setRotation(-88, 0, 0)
+        spine.transform.setRotation(breath * 1.2, 0, 0)
+      } else if (bouncing) {
+        const hipBounceY = 2 * legLength + ANKLE - 0.006 - (1 - air) * 0.09
+        hips.transform.setPosition(0, hipBounceY, 0)
+        hips.transform.setRotation(0, 0, 0)
+        spine.transform.setRotation(-4 * air + breath * 0.6, 0, Math.sin(time * 3) * 2.2)
+      } else if (sliding) {
+        hips.transform.setPosition(0, 0.15, 0)
+        hips.transform.setRotation(actPose.pitch || -18, 0, 0)
+        spine.transform.setRotation(-6 + breath * 0.6, 0, 0)
+      } else {
+        hips.transform.setPosition(0, 0.13, 0)
+        hips.transform.setRotation(actPose.pitch || 0, 0, actPose.roll || 0)
+        const posePitch = photoPose === 'shy' ? 4 : photoPose === 'cheer' ? -4 : riding ? 5 : 0
+        const poseRoll = photoPose === 'shy' ? 4.5 : photoPose === 'hips' ? 2.5 * Math.sin(time * 2.1) : 0
+        spine.transform.setRotation(posePitch + breath * 0.8, 0, poseRoll + Math.sin(time * 1.6) * 1.2)
+      }
+      if (skirtRig) {
+        const seated = !lying && !bouncing
+        skirtRig.hem.setRotation(seated ? -64 : 0, 0, 0)
+        skirtRig.hem.setPosition(0, seated ? 0.04 : 0, seated ? 0.14 : 0)
+        skirtRig.hem.setScale(seated ? 1.12 : 1, 1, seated ? 1.18 : 1)
+        pendant?.transform.setRotation(seated ? -26 : 0, 0, 0)
+      }
+      neck.transform.setPosition(0, (rig.neck - hip) * chest[1] + breath * 0.004, 0.026)
+      const headYaw =
+        photoPose === 'peek'
+          ? Math.sin(time * 1.8) * 18
+          : lying
+            ? Math.sin(time * 0.9) * 4
+            : Math.sin(time * 1.2) * 8
+      const headPitch =
+        lying
+          ? 6
+          : sliding || bouncing
+            ? -12
+            : photoPose === 'cheer'
+              ? -8
+              : photoPose === 'shy'
+                ? 7
+                : -8 + breath * 1.4
+      const headRoll = photoPose === 'shy' ? -11 : photoPose === 'wave' ? 6 : Math.sin(time * 1.4) * 2.4
+      neck.transform.setRotation(headPitch, headYaw, headRoll)
+      for (const { entity, side, x, z } of tails) {
+        const back = lying ? -8 : swinging ? 14 + Math.abs(actPose.swingTheta || 0) * 28 : sliding ? 24 : bouncing ? 18 * air : 4
+        spring(x, clamp(back + breath * 2, -25, 52), 12, 0.4, dt)
+        spring(z, side * (bouncing || sliding ? 10 : 4), 12, 0.4, dt)
+        entity.transform.setRotation(x.x, 0, z.x)
+      }
+      blink((lying && !photoPose) || time % 4.38 > 4.256 || time % 10.1 > 9.971)
+      for (const { s, upper, lower, leg, calf, foot } of limbs) {
+        if (lying) {
+          leg.transform.rotationQuaternion = along(turned(Z, s * 0.04), turned(X, -0.05))
+          calf.transform.setRotation(8, 0, 0)
+          foot.transform.rotationQuaternion = turned(X, 0.16)
+        } else if (bouncing) {
+          const tuckAmt = air * 0.65 + (1 - air) * 0.35
+          leg.transform.rotationQuaternion = along(turned(Z, s * 0.08 * air), turned(X, -tuckAmt * 0.95))
+          calf.transform.setRotation(tuckAmt * 105, 0, 0)
+          foot.transform.rotationQuaternion = turned(X, 0.22 * air)
+        } else if (sliding) {
+          leg.transform.rotationQuaternion = along(turned(Z, s * 0.07), turned(X, -1.36))
+          calf.transform.setRotation(18, 0, 0)
+          foot.transform.rotationQuaternion = turned(X, 0.25)
+        } else if (riding) {
+          leg.transform.rotationQuaternion = along(turned(Z, s * 0.34), turned(X, -1.08))
+          calf.transform.setRotation(64, 0, 0)
+          foot.transform.rotationQuaternion = turned(X, 0.12)
+        } else if (swinging) {
+          const th = actPose.swingTheta || 0
+          leg.transform.rotationQuaternion = along(turned(Z, s * 0.05), turned(X, -1.48 - th * 0.16))
+          calf.transform.setRotation(clamp(74 - th * 34, 18, 108), 0, 0)
+          foot.transform.rotationQuaternion = turned(X, 0.14)
+        } else {
+          // sit / soak
+          const kick = Math.sin(time * 2.1 + (s > 0 ? 0 : 1.7)) * 4
+          leg.transform.rotationQuaternion = along(turned(Z, s * 0.06), turned(X, -1.46))
+          calf.transform.setRotation(84 + kick, 0, 0)
+          foot.transform.rotationQuaternion = turned(X, 0.1)
+        }
+        const lead = s === -1
+        let swingX, swingY = 0, swingZ, swingLX, swingLZ
+        if (photoPose === 'cheer') {
+          swingX = -56 - 6 * Math.sin(time * 4.4)
+          swingZ = s * (82 + 8 * Math.sin(time * 4.4))
+          swingLX = -24
+          swingLZ = s * 10
+        } else if (photoPose === 'shy') {
+          swingX = -32
+          swingZ = s * 8
+          swingLX = -44
+          swingLZ = -s * 42
+        } else if (photoPose === 'wave' && lead) {
+          swingX = -45
+          swingZ = s * 83
+          swingLX = -48
+          swingLZ = s * (24 * Math.cos(time * 10) - 5)
+        } else if (photoPose === 'peek' && lead) {
+          swingX = -78
+          swingZ = s * 42
+          swingLX = -68
+          swingLZ = -s * 44
+        } else if (lying) {
+          swingX = -10
+          swingZ = s * 14
+          swingLX = -32
+          swingLZ = -s * 24
+        } else if (sliding) {
+          swingX = -62
+          swingZ = s * 84
+          swingLX = -20
+          swingLZ = s * 8
+        } else if (bouncing) {
+          swingX = -14 - air * 52
+          swingZ = s * (24 + air * 58)
+          swingLX = -24 - air * 14
+          swingLZ = s * 6
+        } else if (swinging) {
+          swingX = -52
+          swingZ = s * 36
+          swingLX = -48
+          swingLZ = -s * 18
+        } else if (riding) {
+          swingX = -56
+          swingZ = s * 18
+          swingLX = -36
+          swingLZ = -s * 22
+        } else {
+          // sit / soak
+          swingX = -24
+          swingZ = s * (18 + breath * 1.4)
+          swingLX = -46
+          swingLZ = -s * 16
+        }
+        upper.transform.setRotation(swingX, swingY, swingZ)
+        lower.transform.setRotation(swingLX, 0, swingLZ)
+      }
+      shadow.isActive = bouncing
+      if (bouncing) {
+        const distance = Math.max(0, elevation - groundY)
+        const softness = 1 / (1 + distance * 0.48)
+        shadow.transform.setScale(softness, 1, softness)
+        shadow.transform.setPosition(0, -distance / scale, 0)
+      }
+      return
+    }
+    shadow.isActive = true
+    hips.transform.setRotation(0, 0, 0)
     const turnAngle = Math.atan2(Math.sin(player.angle - yaw), Math.cos(player.angle - yaw))
     yaw += turnAngle * (1 - Math.exp(-17 * dt))
     // Tiles per second, so the legs keep pace with the ground.

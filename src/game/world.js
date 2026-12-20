@@ -6,6 +6,7 @@ import {
   inside,
   key,
   size,
+  maxItemSpan,
   tiles,
   rand,
   round,
@@ -33,13 +34,18 @@ export function put(area, id, x, z, rot = 0, attrs = {}) {
 }
 export function itemAt(area, x, z, layer = 'any') {
   // Multi-tile objects are anchored at the northwest corner.
-  for (let i = 0; i <= 1; i++)
-    for (let j = 0; j <= 1; j++) {
+  for (let i = 0; i < maxItemSpan; i++)
+    for (let j = 0; j < maxItemSpan; j++) {
       const o = area.items[key(x - i, z - j)]
       if (!o) continue
       const [w, h] = size(o.id, o.rot)
       if (i < w && j < h && (layer === 'any' || o.id === layer)) return o
     }
+}
+export function itemDistance(p, o) {
+  let best = Infinity
+  for (const [tx, tz] of tiles(o)) best = Math.min(best, dist(p, { x: tx, z: tz }))
+  return best
 }
 export function atHome(s, x, z, house = s.house) {
   return !s.inside && Math.abs(x - house.x) <= 2 && Math.abs(z - house.z) <= 1
@@ -73,6 +79,43 @@ export function goNear(s, p, radius = 0) {
   for (let n = 0; n < queue.length; n++) {
     const cur = queue[n]
     if (dist(cur, p) <= radius + 0.001 && Math.abs(levelAt(a, cur.x, cur.z) - levelAt(a, p.x, p.z)) <= 1) {
+      const route = []
+      for (let t = cur; t.prev; t = t.prev) route.push({ x: t.x, z: t.z })
+      if (!route.length && dist(s.player, cur) > 0.06) route.push({ x: cur.x, z: cur.z })
+      return route.reverse()
+    }
+    for (const [dx, dz] of [
+      [0, 1],
+      [1, 0],
+      [-1, 0],
+      [0, -1],
+      [1, 1],
+      [-1, 1],
+      [1, -1],
+      [-1, -1],
+    ]) {
+      const x = cur.x + dx,
+        z = cur.z + dz,
+        k = key(x, z)
+      if (seen.has(k) || !inside(a, x, z) || !walkable(s, x, z) || !canStep(a, cur, x, z)) continue
+      if (dx && dz && (!walkable(s, x, cur.z) || !walkable(s, cur.x, z))) continue
+      seen.add(k)
+      queue.push({ x, z, prev: cur })
+    }
+  }
+  return null
+}
+export function goNearItem(s, o, radius = 1.42) {
+  const a = areaOf(s)
+  const cells = tiles(o).map(([x, z]) => ({ x, z }))
+  const reached = (cur) =>
+    cells.some((t) => dist(cur, t) <= radius + 0.001 && Math.abs(levelAt(a, cur.x, cur.z) - levelAt(a, t.x, t.z)) <= 1)
+  const start = cell(s.player),
+    queue = [{ ...start, prev: null }]
+  const seen = new Set([key(start.x, start.z)])
+  for (let n = 0; n < queue.length; n++) {
+    const cur = queue[n]
+    if (reached(cur)) {
       const route = []
       for (let t = cur; t.prev; t = t.prev) route.push({ x: t.x, z: t.z })
       if (!route.length && dist(s.player, cur) > 0.06) route.push({ x: cur.x, z: cur.z })

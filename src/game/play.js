@@ -1,4 +1,4 @@
-import { islandTime, islandHour } from './clock.js'
+import { islandTime, islandHour, formatHour, formatDate } from './clock.js'
 import { WEATHERS, isWeatherId, weatherAt, weatherLabel, forecast as weatherForecastList } from './weather.js'
 import {
   createCameraState,
@@ -40,6 +40,7 @@ import {
   floors,
   garden,
   oriental,
+  facilities,
   houseStyles,
   furniture,
   themes,
@@ -71,10 +72,12 @@ import {
   stairLanding,
   walkable,
   goNear,
+  goNearItem,
   nearestSpace,
   ground,
   paint,
   itemAt,
+  itemDistance,
   atHome,
   entry,
   put,
@@ -85,11 +88,38 @@ import {
 } from './world.js'
 import { isLandBeyondBuild, airWallHit, EDGE_MIN, EDGE_MAX } from './town.js'
 import { unread, markRead } from './news.js'
+import {
+  RIDE_META,
+  SEAT_SPECS,
+  FIRE_ITEMS,
+  PROP_INTERACTIONS,
+  TV_CHANNELS,
+  MELODIES,
+  SCROLL_POEMS,
+  GLOBE_PLACES,
+  GUMBALL_FLAVORS,
+  SANDBOX_STAGES,
+  isFloorMat,
+  isLightItem,
+  isFireItem,
+  isRideFacility,
+  isClickInteractive,
+  isLightOn,
+  isToggleOn,
+  interactionLabel,
+  activityActionLabel,
+  isBoostableActivity,
+  localToWorld,
+  pickSeatIndex,
+  stepActivityPhase,
+  activityPose,
+} from './interactions.js'
 
 const choose = (list) => list[Math.floor(Math.random() * list.length)]
 const isBin = (o) => o?.id === 'recycler'
-const canUseFurniture = (o) =>
+const isLegacyFeature = (o) =>
   o?.id === 'closet' || isBin(o) || !!handmade[o?.id] || isDisplay(o) || isTeaTable(o?.id) || isStove(o?.id)
+const canUseFurniture = (o) => isLegacyFeature(o) || isClickInteractive(o)
 const namesFor = (obj) => names[obj.id] || obj.id
 const FULL = 45000
 const GREET = 20000
@@ -251,6 +281,7 @@ export function createGame(s, storage) {
     pos: cell(s.player),
     shake: null,
     impact: null,
+    activity: null,
     go: null,
     flash: '',
     display: null,
@@ -281,8 +312,13 @@ export function createGame(s, storage) {
   }
   const keys = new Set(),
     stick = { x: 0, z: 0 },
-    history = []
+    history = [],
+    rides = new Map()
   let buildStart = null
+  let pianoIdx = 0,
+    bookIdx = 0,
+    globeIdx = 0,
+    gumballIdx = 0
   const insects = spawnInsects(s),
     animals = spawnAnimals(s)
   let route = [],
@@ -324,7 +360,11 @@ export function createGame(s, storage) {
     if (!dirty && !force) return
     try {
       const destination = storage || window.localStorage
-      const player = ui.air ? { ...s.player, ...ui.air.safe } : s.player
+      const player = ui.air
+        ? { ...s.player, ...ui.air.safe }
+        : ui.activity
+          ? { ...s.player, ...ui.activity.exit }
+          : s.player
       destination.setItem(SAVE, JSON.stringify({ ...s, player }))
       dirty = false
     } catch {
@@ -386,6 +426,10 @@ export function createGame(s, storage) {
   }
   function jump() {
     if (ui.party?.phase === 'result' || ui.mode !== 'walk' || ui.air || ui.panel || ui.crossing || ui.fishing) return false
+    if (ui.activity) {
+      leaveActivity()
+      return true
+    }
     clearRoute()
     ui.swing = 0
     ui.shake = null
@@ -533,6 +577,7 @@ export function createGame(s, storage) {
     if (name && ui.party) return
     if (name && ui.fishing) ui.fishing = null
     if (name && ui.camera && name !== 'album' && name !== 'weather') ui.camera = null
+    if (name && ui.activity && name !== 'album' && name !== 'weather') leaveActivity(true)
     resetMove()
     ui.panel = name
     ui.toast = ''
@@ -550,6 +595,7 @@ export function createGame(s, storage) {
   }
   function tool(id) {
     if (ui.party || ui.mode === 'build' || ui.panel || ui.crossing) return
+    if (ui.activity) leaveActivity(true)
     ui.seed = ''
     ui.fishing = null
     tending = ''
@@ -565,6 +611,7 @@ export function createGame(s, storage) {
   }
   function seed(id) {
     if (ui.party) return
+    if (ui.activity) leaveActivity(true)
     panel()
     ui.tool = 'hand'
     ui.seed = id
@@ -666,6 +713,7 @@ export function createGame(s, storage) {
   }
   function changeFloor() {
     if (ui.party) return false
+    if (ui.activity) leaveActivity(true)
     panel()
     ui.upstairs = s.upstairs = !s.upstairs
     ui.swing = 0
@@ -688,6 +736,7 @@ export function createGame(s, storage) {
   }
   function door() {
     if (ui.party) return false
+    if (ui.activity) leaveActivity(true)
     panel()
     ui.upstairs = s.upstairs = false
     s.inside = !s.inside
@@ -704,6 +753,7 @@ export function createGame(s, storage) {
   }
   function crossDoor() {
     if (ui.party || ui.crossing || ui.mode === 'build') return
+    if (ui.activity) leaveActivity(true)
     panel()
     ui.seed = ''
     ui.tool = 'hand'
@@ -716,6 +766,7 @@ export function createGame(s, storage) {
   }
   function travel(p) {
     if (ui.party) return false
+    if (ui.activity) leaveActivity(true)
     panel()
     if (ui.mode === 'build') {
       ui.pan = { ...p }
@@ -778,6 +829,22 @@ export function createGame(s, storage) {
       )
       .sort((a, b) => dist(a, p) - dist(b, p))[0]
   }
+  function stopTune() {
+    if (tuneTimer) {
+      clearTimeout(tuneTimer)
+      tuneTimer = 0
+    }
+    tuneStop?.()
+    tuneStop = null
+  }
+  function playTune(notes, beat = 0.2) {
+    stopTune()
+    if (!s.sound) return
+    melody(notes, beat)
+    tuneTimer = setTimeout(() => {
+      tuneTimer = 0
+    }, notes.length * beat * 1000 + 100)
+  }
   function playSong() {
     if (tuneTimer) {
       clearTimeout(tuneTimer)
@@ -790,6 +857,86 @@ export function createGame(s, storage) {
     tuneTimer = setTimeout(() => {
       tuneTimer = 0
     }, MUSIC_SONG.length * 200 + 100)
+    return true
+  }
+  const rideKey = (area, o) => area + ':' + o.x + ',' + o.z
+  function activityItem() {
+    const act = ui.activity
+    if (!act) return null
+    const o = s[act.area]?.items?.[key(act.x, act.z)]
+    return o && o.id === act.id ? o : null
+  }
+  function enterActivity(o) {
+    const area = areaKey(s)
+    const cur = cell(s.player)
+    const exit = walkable(s, cur.x, cur.z)
+      ? { x: s.player.x, z: s.player.z }
+      : nearestSpace(s, center(o)) || { x: s.player.x, z: s.player.z }
+    const startPhase = rides.get(rideKey(area, o)) || 0
+    const seatIndex = pickSeatIndex(o, s.player, startPhase)
+    clearRoute()
+    ui.fishing = null
+    ui.swing = 0
+    ui.air = null
+    const kind = RIDE_META[o.id]?.kind || SEAT_SPECS[o.id]?.kind || 'sit'
+    ui.activity = {
+      kind,
+      area,
+      x: o.x,
+      z: o.z,
+      id: o.id,
+      rot: o.rot || 0,
+      seatIndex,
+      age: 0,
+      phase: startPhase,
+      boost: 0,
+      exit,
+    }
+    const pose = activityPose(ui.activity, o)
+    if (pose) Object.assign(s.player, { x: pose.x, z: pose.z, angle: pose.angle })
+    if (o.id === 'carousel') playTune(MELODIES.carousel, 0.19)
+    else if (o.id === 'teacupRide') playTune(MELODIES.teacup, 0.16)
+    else sound(1)
+    note(RIDE_META[o.id]?.note || SEAT_SPECS[o.id]?.note || '坐下来歇了会儿', 3)
+    dirty = true
+    hint()
+    return true
+  }
+  function leaveActivity(silent = false, customExit = null) {
+    const act = ui.activity
+    if (!act) return false
+    ui.activity = null
+    if (act.id === 'carousel' || act.id === 'teacupRide') stopTune()
+    const dest =
+      customExit && walkable(s, round(customExit.x), round(customExit.z))
+        ? customExit
+        : walkable(s, round(act.exit.x), round(act.exit.z))
+          ? act.exit
+          : nearestSpace(s, center({ id: act.id, x: act.x, z: act.z, rot: act.rot })) || act.exit
+    s.player.x = dest.x
+    s.player.z = dest.z
+    ui.pos = cell(s.player)
+    ui.moving = false
+    ui.velocity = 0
+    dirty = true
+    if (!silent) {
+      if (SEAT_SPECS[act.id]?.exitNote) {
+        note(SEAT_SPECS[act.id].exitNote)
+        sound(1)
+      } else sound()
+    }
+    hint()
+    return true
+  }
+  function boostActivity() {
+    const act = ui.activity
+    if (!act) return false
+    if (act.kind === 'slide') return false
+    if (!isBoostableActivity(act)) return leaveActivity()
+    act.boost = 1
+    if (act.id === 'carousel') playTune(MELODIES.carnival, 0.12)
+    else sound(2)
+    note(RIDE_META[act.id]?.boostNote || '轻轻摇晃起来～')
     return true
   }
   function ahead(p, angle = aimYaw()) {
@@ -855,6 +1002,10 @@ export function createGame(s, storage) {
           score = rank
         }
       }
+    if (!best && !near && t === 'hand' && !ui.seed) {
+      const under = itemAt(a, c.x, c.z)
+      if (isFloorMat(under?.id)) return c
+    }
     return best || (near ? animalPoint(near) : f)
   }
   function toolArea() {
@@ -864,6 +1015,7 @@ export function createGame(s, storage) {
       ui.panel ||
       ui.mode !== 'walk' ||
       ui.air ||
+      ui.activity ||
       ui.crossing ||
       ui.fishing ||
       (t === 'hand' && !ui.seed)
@@ -907,6 +1059,10 @@ export function createGame(s, storage) {
     }
   }
   function hint() {
+    if (ui.activity) {
+      ui.action = activityActionLabel(ui.activity)
+      return
+    }
     let label = '互动'
     const t = ui.tool,
       p = target(),
@@ -943,6 +1099,10 @@ export function createGame(s, storage) {
       else if (isPlant(o) || o?.id === 'mushroom') label = '采摘'
       else if (o?.id === 'mailbox') label = '信箱'
       else if (o?.id === 'sign') label = '地图'
+      else {
+        const custom = interactionLabel(o, ui.hour, s.inside)
+        if (custom) label = custom
+      }
     } else if (t === 'shovel' && !s.inside && journal.spotAt(p.x, p.z)) label = '寻宝'
     else label = { rod: '抛竿', net: '挥网', axe: '砍树', hammer: '敲击', shovel: '挖掘', can: '浇水' }[t]
     if (s.inside && !s.upstairs && dist(s.player, entry(s)) < 1.61) label = '出门'
@@ -1061,8 +1221,293 @@ export function createGame(s, storage) {
     sound(1)
     return true
   }
+  function useInteractive(o) {
+    const a = areaOf(s)
+    const id = o.id
+    const c = center(o)
+    if (isRideFacility(id) || SEAT_SPECS[id]) return enterActivity(o)
+    if (isLightItem(id)) {
+      o.lamp = !isLightOn(o, islandHour(s), s.inside)
+      dirty = true
+      ui.shake = { x: o.x, z: o.z }
+      note(namesFor(o) + (o.lamp ? '亮起来了' : '关上了'))
+      ui.swing = 1
+      wait = 0.34
+      sound(1)
+      hint()
+      return true
+    }
+    if (isFireItem(id)) {
+      o.on = !isToggleOn(o)
+      dirty = true
+      ui.shake = { x: o.x, z: o.z }
+      note(o.on ? FIRE_ITEMS[id].onNote : FIRE_ITEMS[id].offNote)
+      ui.swing = 1
+      wait = 0.34
+      sound(1)
+      hint()
+      return true
+    }
+    const prop = PROP_INTERACTIONS[id]
+    if (!prop) return false
+    if (prop.kind === 'wardrobe') {
+      panel('wardrobe')
+      return true
+    }
+    if (prop.kind === 'map') {
+      panel('map')
+      return true
+    }
+    if (prop.kind === 'bag') {
+      panel('bag')
+      return true
+    }
+    if (prop.kind === 'sandbox') {
+      o.stage = ((o.stage || 0) + 1) % SANDBOX_STAGES.length
+      change(false)
+      impact('shovel', c)
+      ui.shake = { x: o.x, z: o.z }
+      note(SANDBOX_STAGES[o.stage])
+      ui.swing = 1
+      wait = 0.36
+      sound(2)
+      return true
+    }
+    if (prop.kind === 'balloonCart') {
+      o.launchAt = Date.now()
+      ui.shake = { x: o.x, z: o.z }
+      ui.heart = { x: c.x, z: c.z, lift: 0.95, at: Date.now() }
+      playTune(MELODIES.carnival, 0.13)
+      note('五彩气球迎着海风飞上天啦！')
+      ui.swing = 1
+      wait = 0.36
+      return true
+    }
+    if (prop.kind === 'well') {
+      let watered = 0
+      for (const crop of Object.values(a.items)) {
+        if (!isPlant(crop) || !crop.ready) continue
+        if (Math.hypot(crop.x - o.x, crop.z - o.z) > 3.5) continue
+        if (water(crop)) watered++
+      }
+      if (watered) {
+        mature(s)
+        change(false)
+      }
+      impact('rod', c)
+      ui.shake = { x: o.x, z: o.z }
+      note(watered ? `打起一桶清甜井水，滋润了附近 ${watered} 株作物` : '摇起一桶冰凉清甜的井水，精神焕发！')
+      ui.swing = 1
+      wait = 0.36
+      sound(1)
+      return true
+    }
+    if (prop.kind === 'moonGate') {
+      const yaw = ((o.rot || 0) * Math.PI) / 2
+      const relZ = (s.player.x - c.x) * Math.sin(yaw) + (s.player.z - c.z) * Math.cos(yaw)
+      const side = relZ >= 0 ? -1.15 : 1.15
+      const across = localToWorld(o, 0, side)
+      const dest = cell(across)
+      if (walkable(s, dest.x, dest.z) && Math.abs(levelAt(a, dest.x, dest.z) - levelAt(a, o.x, o.z)) <= 1) {
+        s.player.x = dest.x
+        s.player.z = dest.z
+        s.player.angle = Math.atan2(dest.x - c.x, dest.z - c.z)
+        ui.pos = dest
+        dirty = true
+        note('穿过月洞门，步入画中景')
+        sound(2)
+      } else {
+        ui.shake = { x: o.x, z: o.z }
+        note('月洞门框住了一幅清雅的园林画卷')
+        sound(1)
+      }
+      wait = 0.34
+      return true
+    }
+    if (prop.kind === 'tv') {
+      o.channel = ((o.channel || 0) + 1) % TV_CHANNELS.length
+      dirty = true
+      ui.shake = { x: o.x, z: o.z }
+      note(TV_CHANNELS[o.channel].note)
+      ui.swing = 1
+      wait = 0.34
+      sound(1)
+      hint()
+      return true
+    }
+    if (prop.kind === 'radio') {
+      o.on = !o.on
+      dirty = true
+      ui.shake = { x: o.x, z: o.z }
+      if (o.on) playTune(MELODIES.radio, 0.2)
+      else stopTune()
+      note(o.on ? '收音机响起了轻快的海岛电台旋律' : '关上了收音机')
+      ui.swing = 1
+      wait = 0.34
+      hint()
+      return true
+    }
+    if (prop.kind === 'gramophone') {
+      o.on = !o.on
+      dirty = true
+      ui.shake = { x: o.x, z: o.z }
+      if (o.on) playTune(MELODIES.gramophone, 0.24)
+      else stopTune()
+      note(o.on ? '黑胶唱片缓缓转动，流淌出温暖的老旋律' : '抬起唱针，留声机停了下来')
+      ui.swing = 1
+      wait = 0.34
+      hint()
+      return true
+    }
+    if (prop.kind === 'piano') {
+      const tunes = [MELODIES.piano1, MELODIES.piano2, MELODIES.piano3]
+      playTune(tunes[pianoIdx++ % tunes.length], 0.17)
+      ui.shake = { x: o.x, z: o.z }
+      ui.heart = { x: c.x, z: c.z, lift: 0.72, at: Date.now() }
+      note('指尖滑过白漆琴键，奏出一段海风圆舞曲')
+      ui.swing = 1
+      wait = 0.36
+      return true
+    }
+    if (prop.kind === 'birdcage') {
+      playTune(MELODIES.bird, 0.11)
+      ui.shake = { x: o.x, z: o.z }
+      ui.heart = { x: c.x, z: c.z, lift: 0.85, at: Date.now() }
+      note('笼里的小蓝鸟扑棱翅膀，清脆地唱起歌来！')
+      ui.swing = 1
+      wait = 0.36
+      return true
+    }
+    if (prop.kind === 'clock') {
+      playTune(MELODIES.clock, 0.18)
+      ui.shake = { x: o.x, z: o.z }
+      note(`${prop.prefix} · 现在是 ${formatDate(ui)} ${formatHour(ui.hour)}`, 3)
+      ui.swing = 1
+      wait = 0.36
+      return true
+    }
+    if (prop.kind === 'spyglass') {
+      const next = weatherForecast(Date.now())[1]
+      ui.shake = { x: o.x, z: o.z }
+      note(
+        next
+          ? `透过铜望远镜远眺：当前${ui.weatherName}，${next.slot}预计${next.name}`
+          : `透过铜望远镜远眺：海天一色，当前${ui.weatherName}`,
+        3.2,
+      )
+      ui.swing = 1
+      wait = 0.36
+      sound(1)
+      return true
+    }
+    if (prop.kind === 'scroll') {
+      ui.shake = { x: o.x, z: o.z }
+      note(SCROLL_POEMS[ui.season] || SCROLL_POEMS.春, 3.2)
+      ui.swing = 1
+      wait = 0.36
+      sound(1)
+      return true
+    }
+    if (prop.kind === 'starChart') {
+      ui.shake = { x: o.x, z: o.z }
+      note(`观星图显示：${formatDate(ui)} ${formatHour(ui.hour)} · 天气${ui.weatherName}`, 3)
+      ui.swing = 1
+      wait = 0.36
+      sound(1)
+      return true
+    }
+    if (prop.kind === 'orrery') {
+      ui.shake = { x: o.x, z: o.z }
+      playTune([587, 740, 880, 1175], 0.14)
+      note('轻轻拨动星象仪，黄铜行星沿着轨道缓缓运转')
+      ui.swing = 1
+      wait = 0.36
+      return true
+    }
+    if (prop.kind === 'rocket') {
+      o.launchAt = Date.now()
+      ui.shake = { x: o.x, z: o.z }
+      playTune([392, 494, 587, 784, 1047], 0.11)
+      note('3、2、1——点火！火箭模型喷出星星火花！')
+      ui.swing = 1
+      wait = 0.36
+      return true
+    }
+    if (prop.kind === 'globe') {
+      ui.shake = { x: o.x, z: o.z }
+      note(GLOBE_PLACES[globeIdx++ % GLOBE_PLACES.length], 3)
+      ui.swing = 1
+      wait = 0.36
+      sound(1)
+      return true
+    }
+    if (prop.kind === 'gumball') {
+      ui.shake = { x: o.x, z: o.z }
+      note('咔嗒！糖果机滚出一颗' + GUMBALL_FLAVORS[gumballIdx++ % GUMBALL_FLAVORS.length] + '糖果！')
+      ui.swing = 1
+      wait = 0.36
+      sound(2)
+      return true
+    }
+    if (prop.kind === 'toggle') {
+      o.on = !isToggleOn(o)
+      dirty = true
+      ui.shake = { x: o.x, z: o.z }
+      note(o.on ? prop.onNote : prop.offNote)
+      ui.swing = 1
+      wait = 0.36
+      sound(1)
+      hint()
+      return true
+    }
+    if (prop.kind === 'splash' || prop.kind === 'mist') {
+      if (!s.inside) impact('can', c)
+      ui.shake = { x: o.x, z: o.z }
+      note(prop.note)
+      ui.swing = 1
+      wait = 0.36
+      sound(1)
+      return true
+    }
+    if (prop.kind === 'hug' || prop.kind === 'taste') {
+      ui.shake = { x: o.x, z: o.z }
+      ui.heart = { x: c.x, z: c.z, lift: 0.65, at: Date.now() }
+      note(prop.note)
+      ui.swing = 1
+      wait = 0.36
+      sound(2)
+      return true
+    }
+    if (prop.kind === 'squeak') {
+      ui.shake = { x: o.x, z: o.z }
+      playTune([880, 1175], 0.08)
+      note(prop.note)
+      ui.swing = 1
+      wait = 0.34
+      return true
+    }
+    if (prop.kind === 'read') {
+      ui.shake = { x: o.x, z: o.z }
+      note(prop.notes[bookIdx++ % prop.notes.length], 3.2)
+      ui.swing = 1
+      wait = 0.36
+      sound(1)
+      return true
+    }
+    ui.shake = { x: o.x, z: o.z }
+    note(prop.note)
+    ui.swing = 1
+    wait = 0.36
+    sound(1)
+    return true
+  }
   function action(point) {
     if (ui.panel || ui.mode === 'build' || wait > 0 || ui.crossing || ui.air) return
+    if (ui.activity && !point) {
+      if (isBoostableActivity(ui.activity)) boostActivity()
+      else leaveActivity()
+      return
+    }
     if (ui.party) {
       if (ui.party.phase === 'result') return
       if (point?.kind === 'animal' && point.animal) return tapGuest(point.animal.id)
@@ -1092,18 +1537,27 @@ export function createGame(s, storage) {
     if (p.kind === 'stairs' && dist(s.player, p) < 1.6) return stairs()
     if (
       !s.upstairs &&
-      (p.kind === 'door' || (s.inside && !canUseFurniture(o))) &&
+      (p.kind === 'door' || (s.inside && !canUseFurniture(o) && !isFloorMat(o?.id))) &&
       dist(s.player, entry(s)) <= 1.61
     ) {
       crossDoor()
       return
     }
-    if (canUseFurniture(o) && t === 'hand' && !ui.seed && dist(p, s.player) <= 2.6) {
-      turnTo(p)
+    const nearItem = o && itemDistance(s.player, o) <= 2.6
+    if (
+      (canUseFurniture(o) || isFloorMat(o?.id)) &&
+      t === 'hand' &&
+      !ui.seed &&
+      (nearItem || dist(p, s.player) <= 2.6)
+    ) {
+      turnTo(center(o))
       if (isTeaTable(o.id) || isStove(o.id)) return openParty(o)
       if (o.id === 'closet') return panel('wardrobe')
       if (isDisplay(o)) return openDisplay(o)
       if (isBin(o)) return openBin(o)
+      if (!handmade[o.id]) {
+        if (useInteractive(o)) return
+      }
       if (o.id === 'tank') openJournal('图鉴')
       if (o.id === 'lighthouse') panel('map')
       if (o.id === 'juice') {
@@ -1388,6 +1842,16 @@ export function createGame(s, storage) {
       else buildAt(p)
       return
     }
+    if (ui.activity) {
+      const cur = activityItem()
+      const hit = kind ? null : itemAt(areaOf(s), round(p.x), round(p.z))
+      if (hit && cur && hit === cur) {
+        if (isBoostableActivity(ui.activity)) boostActivity()
+        else leaveActivity()
+        return
+      }
+      leaveActivity(true)
+    }
     if (kind === 'animal') return approach(p)
     const a = areaOf(s)
     // Land beyond the buildable town boundary is separated by an invisible wall.
@@ -1425,19 +1889,23 @@ export function createGame(s, storage) {
         ((id === 'rod' && ground(a, p.x, p.z) === 'water' && !o) ||
           (id === 'shovel' && dist(p, s.player) < 2.43) ||
           (o && (isPlant(o) || ['rocks', 'stump', 'mushroom', 'hole', 'sign', 'mailbox'].includes(o.id)))))
+    const reachDist = o && interact && kind !== 'door' && kind !== 'stairs' ? itemDistance(s.player, o) : dist(s.player, p)
     if (
       interact &&
       Math.abs(levelAt(a, p.x, p.z) - levelAt(a, s.player.x, s.player.z)) <= 1 &&
-      dist(s.player, p) < (kind === 'door' || kind === 'stairs' ? 0.72 : 2.21)
+      reachDist < (kind === 'door' || kind === 'stairs' ? 0.72 : 2.21)
     ) {
       action(p)
       return
     }
-    const path = goNear(
-      s,
-      cell(p),
-      kind === 'door' || kind === 'stairs' ? 0 : interact ? 1.42 : walkable(s, p.x, p.z) ? 0 : 1,
-    )
+    const path =
+      o && interact && kind !== 'door' && kind !== 'stairs' && kind !== 'bug'
+        ? goNearItem(s, o, 1.42)
+        : goNear(
+            s,
+            cell(p),
+            kind === 'door' || kind === 'stairs' ? 0 : interact ? 1.42 : walkable(s, p.x, p.z) ? 0 : 1,
+          )
     if (!path) {
       note('这里暂时走不过去')
       return
@@ -1686,6 +2154,7 @@ export function createGame(s, storage) {
   }
   function startParty() {
     if (ui.party) return false
+    if (ui.activity) leaveActivity(true)
     const table = partyTable()
     const guestIds = [...ui.partyGuests]
     const err = canStartParty(s, table, guestIds)
@@ -1990,7 +2459,7 @@ export function createGame(s, storage) {
   function categories() {
     return s.inside
       ? ['家具', '陈列', '地面', '墙体', '移动', '拆除']
-      : ['地面', '家具', '陈列', '地形', '植物', '庭院', '园林', '墙体', '移动', '拆除']
+      : ['地面', '家具', '陈列', '地形', '植物', '庭院', '园林', '设施', '墙体', '移动', '拆除']
   }
   function choices() {
     if (ui.tab === '地形') return landTools
@@ -2006,7 +2475,11 @@ export function createGame(s, storage) {
           .filter(([k]) => !(s.inside && k === 'water'))
           .map(([k, v]) => [k, v[0]]),
       )
-    return { 植物: plants, 墙体: walls, 园林: oriental, 庭院: { ...journal.unlocked(), ...garden } }[ui.tab] || {}
+    return (
+      { 植物: plants, 墙体: walls, 园林: oriental, 设施: facilities, 庭院: { ...journal.unlocked(), ...garden } }[
+        ui.tab
+      ] || {}
+    )
   }
   function clearRange() {
     ui.range = false
@@ -2044,6 +2517,7 @@ export function createGame(s, storage) {
   }
   function build(move = false) {
     if (ui.party || ui.crossing) return
+    if (ui.activity) leaveActivity(true)
     panel()
     clearRange()
     ui.mode = 'build'
@@ -2435,9 +2909,57 @@ export function createGame(s, storage) {
     if (ui.camera) {
       const dy = Number(keys.has('KeyQ')) - Number(keys.has('KeyE'))
       if (input > 0.06 || dy) panCamera(dx * dt * 1.4, dz * dt * 1.4, dy * dt * 1.2)
+      if (ui.activity) {
+        const actObj = activityItem()
+        if (actObj) {
+          stepActivityPhase(ui.activity, dt)
+          rides.set(rideKey(ui.activity.area, actObj), ui.activity.phase)
+          const pose = activityPose(ui.activity, actObj)
+          if (pose) {
+            p.x = pose.x
+            p.z = pose.z
+            p.angle = pose.angle
+            if (pose.done) {
+              const land = localToWorld(actObj, 0, 1.35)
+              leaveActivity(true, cell(land))
+            }
+          }
+        } else leaveActivity(true)
+      }
       ui.moving = false
       ui.velocity = 0
       return
+    }
+    if (ui.activity) {
+      const actObj = activityItem()
+      if (!actObj) {
+        leaveActivity(true)
+      } else if (input > 0.12 && ui.activity.age > 0.18) {
+        leaveActivity()
+      } else {
+        stepActivityPhase(ui.activity, dt)
+        rides.set(rideKey(ui.activity.area, actObj), ui.activity.phase)
+        const pose = activityPose(ui.activity, actObj)
+        if (pose) {
+          p.x = pose.x
+          p.z = pose.z
+          p.angle = pose.angle
+          if (pose.done) {
+            const land = localToWorld(actObj, 0, 1.35)
+            ui.heart = { x: land.x, z: land.z, lift: 0.75, at: Date.now() }
+            sound(2)
+            leaveActivity(true, cell(land))
+            return
+          }
+        }
+        ui.moving = false
+        ui.velocity = 0
+        if (now - lastHint > 95) {
+          hint()
+          lastHint = now
+        }
+        return
+      }
     }
     const chase = ui.chase && !s.inside
     const manual = input > 0.06
@@ -2629,6 +3151,7 @@ export function createGame(s, storage) {
       }
       if (ui.panel) panel()
       else if (ui.camera) closeCamera()
+      else if (ui.activity) leaveActivity()
       else if (ui.lifted) tab('移动')
       else if (ui.mode === 'build') finish()
       else if (ui.seed || ui.fishing) tool('hand')
@@ -2681,6 +3204,10 @@ export function createGame(s, storage) {
     insects,
     animals,
     journal,
+    rides,
+    activityItem,
+    leaveActivity,
+    boostActivity,
     displayItem,
     displayAdd,
     displayTake,

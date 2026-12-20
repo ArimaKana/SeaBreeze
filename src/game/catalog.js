@@ -78,6 +78,18 @@ export const garden = {
   bridge: '木栈桥',
   pot: '陶盆绿植',
 }
+export const facilities = {
+  carousel: '旋转木马',
+  ferrisWheel: '海风摩天轮',
+  teacupRide: '旋转咖啡杯',
+  swing: '彩虹秋千',
+  slide: '彩虹滑梯',
+  seesaw: '跷跷板',
+  trampoline: '弹跳蹦床',
+  springHorse: '摇摇木马',
+  sandbox: '海星沙坑',
+  balloonCart: '气球小车',
+}
 export const furniture = {
   客厅: {
     sofa: '蜜瓜沙发',
@@ -279,6 +291,7 @@ export const names = {
   ...plants,
   ...garden,
   ...oriental,
+  ...facilities,
   ...walls,
   ...furnitureNames,
   ...handmade,
@@ -415,7 +428,17 @@ export const small = [
 export const isTree = (o) => !!o && trees.includes(o.id)
 export const isPlant = (o) => !!o && Object.hasOwn(plants, o.id)
 export const isWall = (o) => !!o && Object.hasOwn(walls, o.id)
+export const isFacility = (o) => !!o && Object.hasOwn(facilities, o.id)
 export const largeItems = {
+  carousel: [3, 3],
+  ferrisWheel: [3, 2],
+  teacupRide: [2, 2],
+  swing: [2, 1],
+  slide: [1, 2],
+  seesaw: [2, 1],
+  trampoline: [2, 2],
+  sandbox: [2, 2],
+  balloonCart: [2, 1],
   bowl: [2, 1],
   pavilion: [2, 2],
   moonGate: [2, 1],
@@ -468,6 +491,7 @@ export const largeItems = {
   blanketChest: [2, 1],
   windowSeat: [2, 1],
 }
+export const maxItemSpan = Math.max(1, ...Object.values(largeItems).flat())
 export function size(id, rot = 0) {
   const [w, h] = largeItems[id] || [1, 1]
   return rot % 2 ? [h, w] : [w, h]
