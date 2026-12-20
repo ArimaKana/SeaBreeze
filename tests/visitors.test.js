@@ -7,12 +7,15 @@ import { activityPose } from '../src/game/interactions.js'
 import {
   MAX_VISITORS,
   VISITOR_TIP,
+  VISITOR_MOOD_GIFT,
   VISITOR_ROSTER,
   GATE_SPAWNS,
   islandAttraction,
   syncVisitors,
   stepVisitors,
   visitorStatusText,
+  moodTier,
+  isFavoriteGift,
 } from '../src/game/visitors.js'
 
 function setup(state = freshWorld()) {
@@ -293,4 +296,98 @@ test('greeting visitors awards daily tip once per island day, persists in journa
   assert.equal(g.ui.mode, 'build')
   assert.equal(g.ui.tab, '设施')
   g.finish()
+})
+
+test('visitors support interactive dialogue, mood growth, good-mood return gifts, and player-to-visitor gifting', () => {
+  const g = setup()
+  clearMeadow(g.s)
+  put(g.s.island, 'carousel', 15, 27)
+  put(g.s.island, 'swing', 20, 27)
+  g.change(true)
+
+  // Every roster visitor defines curated gift likes, hint and return gift pool
+  for (const p of VISITOR_ROSTER) {
+    assert(Array.isArray(p.giftLikes) && p.giftLikes.length >= 3, `${p.id} has giftLikes`)
+    assert(typeof p.giftHint === 'string' && p.giftHint.length > 0, `${p.id} has giftHint`)
+    assert(Array.isArray(p.giftPool) && p.giftPool.length >= 2, `${p.id} has giftPool`)
+  }
+
+  const target = g.visitors.find((v) => v.state !== 'leaving')
+  assert(target)
+  target.mood = 50 // start well below VISITOR_MOOD_GIFT so we can test greet -> chat -> gift threshold cleanly
+  g.visitVisitor(target.id)
+
+  // First greeting opens live visitor dialogue card without blocking tick
+  g.action()
+  assert(g.ui.visitorChat, 'greeting opens visitorChat')
+  assert.equal(g.ui.visitorChat.id, target.id)
+  assert(g.ui.visitorChat.line.length > 0)
+  assert.equal(g.ui.visitorChat.tipAwarded, VISITOR_TIP)
+  assert(target.mood > 50, 'greeting raises visitor mood')
+  assert.equal(g.ui.visitorChat.receivedGift, null, 'no return gift yet while mood < VISITOR_MOOD_GIFT')
+
+  // Chatting raises mood further and produces fresh dialogue (still below 75: 50 + 12 + 8 = 70)
+  g.tick(10, 0.1)
+  const moodBeforeChat = target.mood
+  const chatRes = g.chatWithVisitor(target.id)
+  assert(chatRes.ok)
+  assert(target.mood > moodBeforeChat && target.mood < VISITOR_MOOD_GIFT, 'chatting lifts visitor mood cleanly')
+  assert(moodTier(target.mood).label.length > 0)
+
+  // Give a favorite gift from player's bag -> deducts item, boosts affinity +2, pushes mood >= threshold, triggers return gift!
+  const favItem = target.giftLikes[0]
+  g.s.bag[favItem] = (g.s.bag[favItem] || 0) + 2
+  const bagBefore = g.s.bag[favItem]
+  assert.equal(isFavoriteGift(target, favItem), true)
+  const options = g.visitorGiftOptions(target.id)
+  assert(options.some((o) => o.name === favItem && o.liked))
+
+  const giftRes = g.giveGiftToVisitor(favItem, target.id)
+  assert(giftRes.ok)
+  assert.equal(giftRes.liked, true)
+  assert.equal(g.s.bag[favItem], bagBefore - 1, 'giving gift consumes 1 item from bag')
+  assert(target.mood >= VISITOR_MOOD_GIFT, `favorite gift lifts mood to >= ${VISITOR_MOOD_GIFT} (got ${target.mood})`)
+  assert(giftRes.affinity >= 2 && giftRes.hearts >= 1, 'favorite gift builds visitor affinity & heart')
+  assert(giftRes.receivedGift && giftRes.receivedGift.name, 'happy visitor gives a return gift into player bag')
+  assert((g.s.bag[giftRes.receivedGift.name] || 0) >= giftRes.receivedGift.n, 'return gift added to bag')
+
+  // Giving a second normal gift on same day still raises affinity & deducts item, without duplicating daily return gift
+  g.s.bag['木材'] = (g.s.bag['木材'] || 0) + 3
+  const res2 = g.giveGiftToVisitor('木材', target.id)
+  assert(res2.ok)
+  assert.equal(res2.liked, false)
+  assert.equal(res2.receivedGift, null, 'good-mood return gift is awarded once per visitor per island day')
+  assert.equal(res2.affinity, giftRes.affinity + 1)
+
+  // Persistence across save & reload
+  g.save(true)
+  const restored = g.restore()
+  assert.equal(restored.journal.visitors.affinity[target.id], res2.affinity)
+  assert(restored.journal.visitors.giftsReceived >= 1)
+  assert(restored.journal.visitors.giftsGiven >= 2)
+
+  // Closing dialogue cleanly clears visitorChat
+  assert(g.closeVisitorChat())
+  assert.equal(g.ui.visitorChat, null)
+
+  // Next island day allows receiving another good-mood gift when talking to a happy visitor
+  const g2 = setup(restored)
+  for (let i = 0; i < 8; i++) g2.advanceTime()
+  const v2 = g2.visitors.find((v) => v.id === target.id && v.state !== 'leaving')
+  if (v2) {
+    v2.mood = 90
+    g2.visitVisitor(v2.id)
+    g2.action()
+    assert(g2.ui.visitorChat?.receivedGift?.name, 'happy visitor gives a fresh gift on a new island day')
+  }
+
+  // Regression: visitVisitor + action() always greets the focused visitor even next to flowers or the house door
+  const g3 = setup()
+  for (let i = 0; i < 120; i++) g3.tick(0.2)
+  const benchVisitor = g3.visitors.find((v) => v.state !== 'leaving')
+  assert(benchVisitor)
+  g3.visitVisitor(benchVisitor.id)
+  assert.equal(g3.ui.action, '打招呼')
+  g3.action()
+  assert(g3.ui.visitorChat && g3.ui.visitorChat.id === benchVisitor.id, 'action() greets focused visitor instead of nearby plant/door')
 })

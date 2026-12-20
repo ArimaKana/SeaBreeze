@@ -4,6 +4,8 @@ import test from 'node:test'
 import { colors, defaultLook, groups, randomLook } from '../src/game/look.js'
 import { currentOutfit, wearGroups } from '../src/game/outfits.js'
 import { rig, shirtMesh } from '../src/scene/shirt.js'
+import { skirtWeights, skirtSeatedBones, applySkirtSkin } from '../src/scene/skirtRig.js'
+import { MODEL_SCALE } from '../src/scene/gait.js'
 
 test('the default look pairs the tea outfit with no hat and uses available face options and colors', () => {
   const look = defaultLook()
@@ -123,4 +125,66 @@ test('the shirt and sleeves share one continuous surface open only inside the cu
     }
   }
   assert.deepEqual(cuffs, new Set([-1, 1]))
+})
+
+test('skirts drape cleanly over seated legs without sinking through chairs or swing seats', () => {
+  const sampleTube = (profile, folds, fullness) => {
+    const segs = folds * 8
+    const pos = []
+    for (let i = 0; i <= segs; i++) {
+      const a = (i / segs - 0.5) * Math.PI * 2
+      const fold = Math.cos(a * folds)
+      const hem = profile[0][1], waist = profile.at(-1)[1]
+      for (const [r, y] of profile) {
+        const t = (y - hem) / (waist - hem)
+        const rad = r + (1 - t) * fullness * fold
+        pos.push(rad * Math.sin(a), y, rad * Math.cos(a) * 0.89)
+      }
+    }
+    return { positions: new Float32Array(pos) }
+  }
+  // Representative short, mid, wide, narrow, and floor-length skirt profiles
+  const samples = {
+    plaid: sampleTube([[0.388, 0.352], [0.372, 0.424], [0.296, 0.664]], 16, 0.018),
+    tiers: sampleTube([[0.423, 0.298], [0.367, 0.46], [0.294, 0.661]], 16, 0.024),
+    gala: sampleTube([[0.477, 0.257], [0.45, 0.4], [0.343, 0.61], [0.289, 0.659]], 10, 0.016),
+    blossom: sampleTube([[0.422, 0.191], [0.383, 0.337], [0.35, 0.47], [0.296, 0.661]], 12, 0.012),
+    yukata: sampleTube([[0.372, 0.205], [0.348, 0.46], [0.296, 0.665]], 10, 0.009),
+  }
+  const toRootY = (torsoY) => 0.13 + (torsoY - rig.hip) * rig.chest[1]
+  const toWorldX = (torsoX) => torsoX * rig.chest[0] * MODEL_SCALE
+
+  for (const [name, mesh] of Object.entries(samples)) {
+    const wData = skirtWeights(mesh.positions)
+    for (const [w0, w1, w2] of wData.weights) {
+      assert(Math.abs(w0 + w1 + w2 - 1) < 1e-6, `${name} weights sum to 1`)
+    }
+
+    // 1. Seated on chair/bench: no vertex drops below seat surface (y_root >= 0.05) and front clears knees
+    const sitBones = skirtSeatedBones({ pose: 'sit', minY: wData.minY, maxR: wData.maxR })
+    const sitPos = applySkirtSkin(mesh.positions, sitBones, wData)
+    let minRootY = Infinity
+    let maxFrontZ = -Infinity
+    for (let i = 0; i < sitPos.length; i += 3) {
+      const y = sitPos[i + 1], z = sitPos[i + 2]
+      minRootY = Math.min(minRootY, toRootY(y))
+      if (z > 0) maxFrontZ = Math.max(maxFrontZ, z)
+    }
+    assert(minRootY >= 0.05, `${name} sit minRootY=${minRootY.toFixed(3)} stays above chair seat`)
+    assert(maxFrontZ >= 0.36, `${name} sit front drapes over seated knees (maxFrontZ=${maxFrontZ.toFixed(3)})`)
+
+    // 2. Swinging at backward, center, and forward apexes: stays above cushion top (~0.06) and inside ropes (±0.32)
+    for (const swingTheta of [-0.75, 0, 0.75]) {
+      const swBones = skirtSeatedBones({ pose: 'swing', swingTheta, minY: wData.minY, maxR: wData.maxR })
+      const swPos = applySkirtSkin(mesh.positions, swBones, wData)
+      let swMinRootY = Infinity
+      let swMaxWorldX = 0
+      for (let i = 0; i < swPos.length; i += 3) {
+        swMinRootY = Math.min(swMinRootY, toRootY(swPos[i + 1]))
+        swMaxWorldX = Math.max(swMaxWorldX, Math.abs(toWorldX(swPos[i])))
+      }
+      assert(swMinRootY >= 0.065, `${name} swing(${swingTheta}) minRootY=${swMinRootY.toFixed(3)} clears cushion`)
+      assert(swMaxWorldX <= 0.315, `${name} swing(${swingTheta}) maxWorldX=${swMaxWorldX.toFixed(3)} clears ropes`)
+    }
+  }
 })

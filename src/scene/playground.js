@@ -330,15 +330,16 @@ function swingFrame(p) {
 }
 
 function swingSeat(p) {
-  // Pivot is at (0, 0, 0); seat hangs at y = -RIDE_SPEC.swing.ropeLen (-1.24).
+  // Pivot is at (0, 0, 0); seat hangs at y = -RIDE_SPEC.swing.ropeLen.
+  // Ropes are spaced cleanly outside seated skirts and line up with the rider's hands.
   const L = RIDE_SPEC.swing.ropeLen
   for (const s of sides) {
-    ring(p, brass, s * 0.26, 0, 0, 0.05, 0.015, 14).rotation.y = turn
-    rod(p, cream, [s * 0.26, -0.02, 0], [s * 0.26, -L, 0], 0.016, 0.016, 8)
-    box(p, brass, s * 0.26, -L + 0.05, 0, 0.045, 0.06, 0.045, 0.01)
+    ring(p, brass, s * 0.32, 0, 0, 0.05, 0.015, 14).rotation.y = turn
+    rod(p, cream, [s * 0.32, -0.02, 0], [s * 0.32, -L, 0], 0.016, 0.016, 8)
+    box(p, brass, s * 0.32, -L + 0.05, 0, 0.045, 0.06, 0.045, 0.01)
   }
-  box(p, honey, 0, -L - 0.02, 0, 0.68, 0.07, 0.34, 0.025)
-  box(p, coral, 0, -L + 0.025, 0, 0.56, 0.045, 0.28, 0.02)
+  box(p, honey, 0, -L - 0.02, 0, 0.78, 0.07, 0.34, 0.025)
+  box(p, coral, 0, -L + 0.025, 0, 0.62, 0.045, 0.28, 0.02)
 }
 
 // ── 5. Slide (彩虹滑梯, 1×2) ──────────────────────────────────────────────────
@@ -719,8 +720,9 @@ export function playgroundAnim(lib, entity, id, o, s, game) {
     return (time, dt) => {
       const act = activeRider()
       if (act) {
+        const rideAge = act.mount ? 0 : Math.max(0, (act.age || 0) - (act.mountDuration || 0))
         phase = act.phase
-        amp = lerp(spec.idleAmp, spec.rideAmp, smooth(0, 0.45, act.age || 0)) + (act.boost || 0) * spec.boostAmp
+        amp = lerp(spec.idleAmp, spec.rideAmp, smooth(0, 0.45, rideAge)) + (act.boost || 0) * spec.boostAmp
       } else {
         phase += dt * spec.idleSpeed
         amp += (spec.idleAmp - amp) * Math.min(1, dt * 3)
@@ -750,7 +752,8 @@ export function playgroundAnim(lib, entity, id, o, s, game) {
       let target = spec.idleTilt
       const act = activeRider()
       if (act) {
-        const ramp = smooth(0, 0.35, act.age || 0)
+        const rideAge = act.mount ? 0 : Math.max(0, (act.age || 0) - (act.mountDuration || 0))
+        const ramp = smooth(0, 0.35, rideAge)
         tilt = lerp(spec.idleTilt, Math.sin(act.phase) * (spec.rideAmp + (act.boost || 0) * spec.boostAmp), ramp)
       } else {
         tilt += (target - tilt) * Math.min(1, dt * 5)
@@ -783,8 +786,9 @@ export function playgroundAnim(lib, entity, id, o, s, game) {
     return (time, dt) => {
       const act = activeRider()
       if (act) {
+        const rideAge = act.mount ? 0 : Math.max(0, (act.age || 0) - (act.mountDuration || 0))
         phase = act.phase
-        amp = lerp(spec.idleAmp, spec.rideAmp, smooth(0, 0.38, act.age || 0)) + (act.boost || 0) * spec.boostAmp
+        amp = lerp(spec.idleAmp, spec.rideAmp, smooth(0, 0.38, rideAge)) + (act.boost || 0) * spec.boostAmp
       } else {
         phase += dt * spec.idleSpeed
         amp += (spec.idleAmp - amp) * Math.min(1, dt * 3)

@@ -19,6 +19,8 @@ import {
   isToggleOn,
   interactionLabel,
   activityPose,
+  transitionPose,
+  pickSeatIndex,
 } from '../src/game/interactions.js'
 
 function setup(state = freshWorld()) {
@@ -326,4 +328,71 @@ test('TV cycles channels, lights/fires toggle labels, moonGate passes through ac
   g.tick(10, 0.05)
   g.action({ x: 20, z: 30 })
   assert(sap.wet, 'well waters nearby sapling')
+})
+
+test('sitting, rides, and moonGate smoothly transition in and out without instant teleporting', () => {
+  const g = setup()
+  const targets = ['chair', 'bench', 'bed', 'tub', 'rug', 'swing', 'carousel', 'ferrisWheel', 'teacupRide', 'seesaw', 'trampoline', 'springHorse']
+  for (const id of targets) {
+    clearMeadow(g.s)
+    const o = put(g.s.island, id, 18, 30)
+    const start = id === 'rug' ? { x: 18, z: 30, angle: 0 } : { x: 17, z: 30, angle: Math.PI / 2 }
+    g.s.player = { ...start }
+    g.ui.transition = null
+    g.ui.activity = null
+    g.tick(2, 0.05)
+
+    // Enter activity: starts at standing position (poseBlend = 0), never snaps on frame 0
+    g.action({ x: 18, z: 30 })
+    assert(g.ui.activity, `${id} enters activity`)
+    assert(g.ui.activity.mount, `${id} starts with a mount transition`)
+    const p0 = activityPose(g.ui.activity, o)
+    assert.equal(p0.poseBlend, 0, `${id} mount starts at poseBlend 0`)
+    assert(Math.hypot(p0.x - start.x, p0.z - start.z) < 1e-4, `${id} mount begins at player standing spot`)
+
+    // Mid-mount: poseBlend strictly between 0 and 1
+    g.tick(3, 0.05)
+    const pMid = activityPose(g.ui.activity, o)
+    assert(pMid.poseBlend > 0.05 && pMid.poseBlend < 0.99, `${id} mount blends smoothly (${pMid.poseBlend})`)
+
+    // Finish mount: poseBlend reaches 1 and mount clears
+    g.tick(15, 0.05)
+    assert.equal(g.ui.activity.mount, null, `${id} mount finishes cleanly`)
+    const pFull = activityPose(g.ui.activity, o)
+    assert.equal(pFull.poseBlend, 1)
+
+    // Dismount: creates smooth dismount transition with poseBlend easing from 1 -> 0
+    g.jump()
+    assert.equal(g.ui.activity, null)
+    assert.equal(g.ui.transition?.kind, 'dismount', `${id} creates dismount transition`)
+    const d0 = transitionPose(g.ui.transition, { x: g.s.player.x, y: 0, z: g.s.player.z, angle: g.s.player.angle })
+    assert(Math.abs(d0.poseBlend - 1) < 1e-4, `${id} dismount starts from full seated pose`)
+    assert(Math.hypot(d0.x - pFull.x, d0.z - pFull.z) < 0.08, `${id} dismount begins at exact seat position`)
+    g.tick(3, 0.05)
+    if (g.ui.transition) {
+      const dMid = transitionPose(g.ui.transition, { x: g.s.player.x, y: 0, z: g.s.player.z, angle: g.s.player.angle })
+      assert(dMid.poseBlend > 0 && dMid.poseBlend < 1, `${id} dismount blends smoothly`)
+    }
+    g.tick(20, 0.05)
+    assert.equal(g.ui.transition, null, `${id} dismount finishes cleanly`)
+  }
+
+  // MoonGate plays a smooth walk-through transition across the arch
+  clearMeadow(g.s)
+  put(g.s.island, 'moonGate', 20, 30)
+  g.s.player = { x: 20.5, z: 31.15, angle: Math.PI }
+  g.tick(5, 0.05)
+  g.action({ x: 20, z: 30 })
+  assert.equal(g.ui.transition?.kind, 'walk', 'moonGate plays smooth walk-through transition')
+  const w0 = transitionPose(g.ui.transition)
+  assert(Math.hypot(w0.x - 20.5, w0.z - 31.15) < 0.02, 'moonGate walk starts on entry side')
+  g.tick(15, 0.05)
+  assert.equal(g.ui.transition, null, 'moonGate walk finishes cleanly')
+
+  // Carousel & teacup pick the nearest seat rather than always seat 0
+  clearMeadow(g.s)
+  const car = put(g.s.island, 'carousel', 18, 30)
+  const seatSouth = pickSeatIndex(car, { x: 19, z: 33 }, 0)
+  const seatNorth = pickSeatIndex(car, { x: 19, z: 29 }, 0)
+  assert.notEqual(seatSouth, seatNorth, 'carousel picks pony closest to the player')
 })

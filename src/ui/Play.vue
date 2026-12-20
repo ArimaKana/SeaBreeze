@@ -30,6 +30,7 @@ import MapView from './Map.vue'
 import Workshop from './Workshop.vue'
 import PartyHud from './PartyHud.vue'
 import CameraHud from './CameraHud.vue'
+import VisitorChat from './VisitorChat.vue'
 const { game } = defineProps({ game: Object })
 const { inToy, user } = inject('toy')
 const { s, ui } = game
@@ -210,7 +211,7 @@ function press() {
             <span class="cream"><Icon :id="id" /></span><b>{{ ui.inside && id === 'build' ? '装修' : label }}</b>
           </button>
         </nav>
-        <div class="dock cream" v-if="!ui.party">
+        <div class="dock cream" v-if="!ui.party && !ui.visitorChat">
           <button
             v-for="(t, i) in tools"
             :key="t.id"
@@ -283,9 +284,10 @@ function press() {
       <CameraHud :game="game" />
       <Workshop :game="game" @edit="emit('edit')" />
       <PartyHud :game="game" />
+      <VisitorChat :game="game" />
       <div
         class="toast"
-        v-if="ui.toast && ui.party?.phase !== 'result'"
+        v-if="ui.toast && ui.party?.phase !== 'result' && !ui.visitorChat"
         :key="ui.toast"
         :class="{ alert: ui.fishing?.bite }"
       >

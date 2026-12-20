@@ -1,8 +1,8 @@
 <script setup>
 import { computed } from 'vue'
-import { Users, Sparkles, MapPin, FerrisWheel, Check, Coins } from 'lucide-vue-next'
+import { Users, Sparkles, MapPin, FerrisWheel, Check, Coins, Gift, Heart, Smile } from 'lucide-vue-next'
 import { lookImage } from './lookImages.js'
-import { VISITOR_TIP } from '../game/visitors.js'
+import { VISITOR_TIP, VISITOR_MOOD_GIFT } from '../game/visitors.js'
 
 const { game } = defineProps({ game: Object })
 
@@ -45,24 +45,30 @@ const pct = computed(() =>
 
     <p class="visitor-tip">
       <template v-if="summary.count >= summary.maxVisitors">
-        海岛人气爆棚！小城的 {{ summary.maxVisitors }} 位访客已全员齐聚，快去和大家打招呼或一起玩设施吧！
+        海岛人气爆棚！小城的 {{ summary.maxVisitors }} 位访客已全员齐聚，快去和大家打招呼聊天、互送礼物或一起玩设施吧！
       </template>
       <template v-else>
-        在室外多摆放「建造 → 设施」游乐场设施与庭院景观，会吸引越来越多的小城访客；每日首次打招呼可获 +{{ VISITOR_TIP }} 柚币。
+        在室外多摆放游乐场设施与庭院景观可吸引更多访客；每日首次招呼得 +{{ VISITOR_TIP }} 柚币，访客心情 ≥ {{ VISITOR_MOOD_GIFT }} 时还会主动送你礼物，也可以送背包里的物品讨他们欢心！
       </template>
     </p>
 
     <div v-if="summary.list.length" class="visitor-list">
-      <div v-for="v in summary.list" :key="v.id" class="visitor-card" :class="{ playing: v.playing }">
+      <div v-for="v in summary.list" :key="v.id" class="visitor-card" :class="{ playing: v.playing, happy: v.giftReady }">
         <img class="visitor-avatar" :src="lookImage('hair-' + v.look.hair)" alt="" />
         <div class="visitor-meta">
           <div class="visitor-name">
             <b>{{ v.name }}</b>
             <small>{{ v.title }}</small>
+            <span v-if="v.hearts > 0" class="visitor-hearts" :title="'好感度 ' + v.hearts + '/5'">
+              <Heart v-for="i in v.hearts" :key="i" fill="currentColor" />
+            </span>
           </div>
           <div class="visitor-tags">
             <span class="visitor-status" :class="{ playing: v.playing }">{{ v.status }}</span>
-            <span v-if="v.greeted" class="greet-tag done"><Check />今日已招呼</span>
+            <span class="mood-tag" :data-tone="v.moodInfo.tone"><Smile />{{ v.moodInfo.label }} {{ v.mood }}</span>
+            <span v-if="v.giftReady" class="greet-tag gift"><Gift />有礼物相送</span>
+            <span v-else-if="v.giftedToday" class="greet-tag done"><Gift />今日已回礼</span>
+            <span v-if="v.greeted" class="greet-tag done"><Check />已招呼</span>
             <span v-else class="greet-tag reward"><Coins />+{{ VISITOR_TIP }} 币</span>
           </div>
         </div>
@@ -212,6 +218,49 @@ const pct = computed(() =>
 .visitor-card.playing {
   background: #f4fcf8;
   border-color: #bfe8d8;
+}
+.visitor-card.happy {
+  border-color: #f4c675;
+  box-shadow: 0 0.14em 0 #e6cb8e;
+}
+.visitor-hearts {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.08em;
+  color: #f06580;
+}
+.visitor-hearts svg {
+  width: 0.85em;
+  height: 0.85em;
+}
+.mood-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2em;
+  font-size: 0.76em;
+  font-weight: 800;
+  padding: 0.14em 0.5em;
+  border-radius: 0.9em;
+  background: #f1e6c9;
+  color: #775a3e;
+}
+.mood-tag svg {
+  width: 0.95em;
+  height: 0.95em;
+  stroke-width: 2.4;
+}
+.mood-tag[data-tone='bliss'],
+.mood-tag[data-tone='happy'] {
+  background: #d7f5e8;
+  color: #1c745d;
+}
+.mood-tag[data-tone='warm'] {
+  background: #fff0c6;
+  color: #915b16;
+}
+.greet-tag.gift {
+  color: #a83c58;
+  background: #ffe0e9;
 }
 .visitor-avatar {
   width: 3em;

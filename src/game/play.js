@@ -16,6 +16,7 @@ import { spawnInsects, stepInsects, spawnAnimals, stepAnimals, nearestAnimal } f
 import {
   MAX_VISITORS,
   VISITOR_TIP,
+  VISITOR_MOOD_GIFT,
   islandAttraction,
   syncVisitors,
   stepVisitors,
@@ -23,6 +24,12 @@ import {
   nearestVisitor,
   visitorStatusText,
   visitorGreeting,
+  moodTier,
+  isVisitorHappy,
+  adjustVisitorMood,
+  isFavoriteGift,
+  pickVisitorGift,
+  visitorDialogue,
 } from './visitors.js'
 import {
   TEAS,
@@ -124,6 +131,8 @@ import {
   pickSeatIndex,
   stepActivityPhase,
   activityPose,
+  transitionConfig,
+  transitionPose,
 } from './interactions.js'
 
 const choose = (list) => list[Math.floor(Math.random() * list.length)]
@@ -293,6 +302,7 @@ export function createGame(s, storage) {
     shake: null,
     impact: null,
     activity: null,
+    transition: null,
     go: null,
     flash: '',
     display: null,
@@ -313,6 +323,7 @@ export function createGame(s, storage) {
     facilityCount: 0,
     uniqueFacilities: 0,
     visitorRevision: 1,
+    visitorChat: null,
   })
   const journal = createJournal(s, () => {
     save(true)
@@ -551,6 +562,7 @@ export function createGame(s, storage) {
       if (ui.party) note('茶话会结束后再慢慢拍照吧')
       return false
     }
+    ui.visitorChat = null
     panel()
     ui.seed = ''
     ui.fishing = null
@@ -618,9 +630,10 @@ export function createGame(s, storage) {
   function panel(name = '') {
     if (name && ui.crossing) return
     if (name && ui.party) return
+    if (name && ui.visitorChat) ui.visitorChat = null
     if (name && ui.fishing) ui.fishing = null
     if (name && ui.camera && name !== 'album' && name !== 'weather') ui.camera = null
-    if (name && ui.activity && name !== 'album' && name !== 'weather') leaveActivity(true)
+    if (name && ui.activity && name !== 'album' && name !== 'weather') leaveActivity(true, null, true)
     resetMove()
     ui.panel = name
     ui.toast = ''
@@ -638,7 +651,7 @@ export function createGame(s, storage) {
   }
   function tool(id) {
     if (ui.party || ui.mode === 'build' || ui.panel || ui.crossing) return
-    if (ui.activity) leaveActivity(true)
+    if (ui.activity) leaveActivity(true, null, false)
     ui.seed = ''
     ui.fishing = null
     tending = ''
@@ -654,7 +667,7 @@ export function createGame(s, storage) {
   }
   function seed(id) {
     if (ui.party) return
-    if (ui.activity) leaveActivity(true)
+    if (ui.activity) leaveActivity(true, null, false)
     panel()
     ui.tool = 'hand'
     ui.seed = id
@@ -746,6 +759,8 @@ export function createGame(s, storage) {
     const t = nearestSpace(s, p)
     if (!t) return
     resetMove()
+    ui.transition = null
+    ui.visitorChat = null
     Object.assign(s.player, t, { angle: 0 })
     resetCamera()
     ui.pan = { ...t }
@@ -756,7 +771,7 @@ export function createGame(s, storage) {
   }
   function changeFloor() {
     if (ui.party) return false
-    if (ui.activity) leaveActivity(true)
+    if (ui.activity) leaveActivity(true, null, true)
     panel()
     ui.upstairs = s.upstairs = !s.upstairs
     ui.swing = 0
@@ -779,7 +794,7 @@ export function createGame(s, storage) {
   }
   function door() {
     if (ui.party) return false
-    if (ui.activity) leaveActivity(true)
+    if (ui.activity) leaveActivity(true, null, true)
     panel()
     ui.upstairs = s.upstairs = false
     s.inside = !s.inside
@@ -796,7 +811,7 @@ export function createGame(s, storage) {
   }
   function crossDoor() {
     if (ui.party || ui.crossing || ui.mode === 'build') return
-    if (ui.activity) leaveActivity(true)
+    if (ui.activity) leaveActivity(true, null, true)
     panel()
     ui.seed = ''
     ui.tool = 'hand'
@@ -809,7 +824,7 @@ export function createGame(s, storage) {
   }
   function travel(p) {
     if (ui.party) return false
-    if (ui.activity) leaveActivity(true)
+    if (ui.activity) leaveActivity(true, null, true)
     panel()
     if (ui.mode === 'build') {
       ui.pan = { ...p }
@@ -911,18 +926,29 @@ export function createGame(s, storage) {
   }
   function enterActivity(o) {
     const area = areaKey(s)
+    const a = areaOf(s)
     const cur = cell(s.player)
     const exit = walkable(s, cur.x, cur.z)
       ? { x: s.player.x, z: s.player.z }
       : nearestSpace(s, center(o)) || { x: s.player.x, z: s.player.z }
-    const startPhase = rides.get(rideKey(area, o)) || 0
+    // Capture live visual position if interrupting an in-flight dismount/walk transition.
+    const toY = elevation(a, s.player.x, s.player.z)
+    const liveTr = ui.transition ? transitionPose(ui.transition, { x: s.player.x, y: toY, z: s.player.z, angle: s.player.angle }) : null
+    const objGround = elevation(a, o.x, o.z)
+    const fromX = liveTr ? liveTr.x : s.player.x
+    const fromZ = liveTr ? liveTr.z : s.player.z
+    const fromY = (liveTr ? liveTr.y : toY) - objGround
+    const fromAngle = liveTr ? liveTr.angle : s.player.angle
+    const startPhase = o.id === 'trampoline' ? 0 : rides.get(rideKey(area, o)) || 0
     const seatIndex = pickSeatIndex(o, s.player, startPhase)
     if (area === 'island') evictVisitorsForPlayer(visitors, s, o, seatIndex)
     clearRoute()
+    ui.transition = null
     ui.fishing = null
     ui.swing = 0
     ui.air = null
     const kind = RIDE_META[o.id]?.kind || SEAT_SPECS[o.id]?.kind || 'sit'
+    const cfg = transitionConfig(o.id)
     ui.activity = {
       kind,
       area,
@@ -935,6 +961,16 @@ export function createGame(s, storage) {
       phase: startPhase,
       boost: 0,
       exit,
+      mountDuration: cfg.mountDuration,
+      mount: {
+        fromX,
+        fromY,
+        fromZ,
+        fromAngle,
+        elapsed: 0,
+        duration: cfg.mountDuration,
+        arc: cfg.mountArc,
+      },
     }
     const pose = activityPose(ui.activity, o)
     if (pose) Object.assign(s.player, { x: pose.x, z: pose.z, angle: pose.angle })
@@ -946,9 +982,13 @@ export function createGame(s, storage) {
     hint()
     return true
   }
-  function leaveActivity(silent = false, customExit = null) {
+  function leaveActivity(silent = false, customExit = null, immediate = false) {
     const act = ui.activity
     if (!act) return false
+    const actObj = activityItem()
+    const a = areaOf(s)
+    const curPose = actObj ? activityPose(act, actObj) : null
+    const fromElev = actObj && curPose ? elevation(a, actObj.x, actObj.z) + curPose.y : elevation(a, s.player.x, s.player.z)
     ui.activity = null
     if (act.id === 'carousel' || act.id === 'teacupRide') stopTune()
     const dest =
@@ -959,6 +999,35 @@ export function createGame(s, storage) {
           : nearestSpace(s, center({ id: act.id, x: act.x, z: act.z, rot: act.rot })) || act.exit
     s.player.x = dest.x
     s.player.z = dest.z
+    if (!immediate && curPose) {
+      const cfg = transitionConfig(act.id)
+      const moved = Math.hypot(dest.x - curPose.x, dest.z - curPose.z)
+      const exitAngle = moved > 0.08 ? Math.atan2(dest.x - curPose.x, dest.z - curPose.z) : curPose.angle
+      s.player.angle = exitAngle
+      const isSlideLanding = act.id === 'slide' && curPose.done
+      ui.transition = {
+        kind: 'dismount',
+        pose: curPose.pose || 'sit',
+        fromX: curPose.x,
+        fromY: fromElev,
+        fromZ: curPose.z,
+        fromAngle: curPose.angle,
+        fromPitch: curPose.pitch || 0,
+        fromRoll: curPose.roll || 0,
+        fromSwingTheta: curPose.swingTheta || 0,
+        fromAirFrac: curPose.airFrac ?? 0.5,
+        fromPoseBlend: isSlideLanding ? 0.35 : (curPose.poseBlend ?? 1),
+        fromCamLift: curPose.camLift || 0,
+        toX: dest.x,
+        toZ: dest.z,
+        toAngle: exitAngle,
+        arc: isSlideLanding ? 0.05 : cfg.dismountArc,
+        elapsed: 0,
+        duration: isSlideLanding ? 0.18 : cfg.dismountDuration,
+      }
+    } else if (immediate) {
+      ui.transition = null
+    }
     ui.pos = cell(s.player)
     ui.moving = false
     ui.velocity = 0
@@ -1004,16 +1073,16 @@ export function createGame(s, storage) {
       f = front(angle),
       t = ui.tool
     if (s.inside && s.loft && dist(player, stairLanding(s)) < 1.55) return { kind: 'stairs', ...stairLanding(s) }
-    if (!s.upstairs && dist(player, entry(s)) < ((t === 'hand' && !ui.seed) || s.inside ? 1.61 : 0.68))
-      return { kind: 'door', ...entry(s) }
-    // Only an animal or visitor right underfoot comes before plants and furniture;
-    // one nearby is used when nothing else is in reach so it never blocks work.
-    const near = t === 'hand' && !ui.seed && !s.inside ? nearestAnimal(animals, player, 1.9) : null
     if (t === 'hand' && !ui.seed && !s.inside && focusVisitor && Date.now() < focusVisitor.until) {
       const fv = visitors.find((v) => v.id === focusVisitor.id && v.state !== 'leaving')
       if (fv && dist(fv, player) <= 3.0) return visitorPoint(fv)
       focusVisitor = null
     }
+    if (!s.upstairs && dist(player, entry(s)) < ((t === 'hand' && !ui.seed) || s.inside ? 1.61 : 0.68))
+      return { kind: 'door', ...entry(s) }
+    // Only an animal or visitor right underfoot comes before plants and furniture;
+    // one nearby is used when nothing else is in reach so it never blocks work.
+    const near = t === 'hand' && !ui.seed && !s.inside ? nearestAnimal(animals, player, 1.9) : null
     const nearV = t === 'hand' && !ui.seed && !s.inside ? nearestVisitor(visitors, player, 2.0) : null
     if (near && nearV && dist(nearV, player) < 0.9 && dist(nearV, player) < dist(near, player))
       return visitorPoint(nearV)
@@ -1122,6 +1191,10 @@ export function createGame(s, storage) {
     }
   }
   function hint() {
+    if (ui.visitorChat) {
+      ui.action = '对话'
+      return
+    }
     if (ui.activity) {
       ui.action = activityActionLabel(ui.activity)
       return
@@ -1135,7 +1208,13 @@ export function createGame(s, storage) {
     else if (p.kind === 'stairs') label = s.upstairs ? '下楼' : '上楼'
     else if (p.kind === 'door') label = s.inside ? '出门' : '进屋'
     else if (p.kind === 'animal') label = foodFor(p.animal) ? '喂食' : '抚摸'
-    else if (p.kind === 'visitor') label = '打招呼'
+    else if (p.kind === 'visitor') {
+      const dk = ui.season + '-' + ui.day
+      const v = p.visitor
+      if (!journal.visitorGreetedToday(v.id, dk)) label = '打招呼'
+      else if (isVisitorHappy(v) && !journal.visitorGiftedToday(v.id, dk)) label = '收礼物'
+      else label = '对话'
+    }
     else if (t === 'hand') {
       if (handmade[o?.id])
         label = {
@@ -1210,6 +1289,47 @@ export function createGame(s, storage) {
     else if (fresh) note('摸了摸' + a.name + '，它蹭了蹭你')
     else note(a.name + '已经很高兴了')
   }
+  function placedIslandIds() {
+    return new Set(Object.values(s.island?.items || {}).map((o) => o?.id))
+  }
+  function tryVisitorReturnGift(v, dayKey, excludeName = '') {
+    if (!isVisitorHappy(v) || journal.visitorGiftedToday(v.id, dayKey)) return null
+    const picked = pickVisitorGift(v, Math.random, excludeName)
+    const res = journal.receiveVisitorGift(v.id, dayKey, picked)
+    if (!res.ok) return null
+    v.cheer = 2.6
+    v.joy = 2.6
+    ui.flash = `${res.gift.name} ×${res.gift.n}`
+    return res.gift
+  }
+  function buildVisitorChat(v, opts = {}) {
+    const dayKey = ui.season + '-' + ui.day
+    const aff = journal.visitorAffinity(v.id)
+    const mood = Math.round(v.mood ?? 60)
+    const giftedToday = journal.visitorGiftedToday(v.id, dayKey)
+    return {
+      id: v.id,
+      name: v.name,
+      title: v.title,
+      look: v.look,
+      status: visitorStatusText(v),
+      mood,
+      moodInfo: moodTier(mood),
+      moodGiftTarget: VISITOR_MOOD_GIFT,
+      affinity: aff.points,
+      hearts: aff.hearts,
+      giftHint: v.giftHint,
+      greeted: journal.visitorGreetedToday(v.id, dayKey),
+      giftedToday,
+      giftReady: mood >= VISITOR_MOOD_GIFT && !giftedToday,
+      givenToday: journal.visitorGivenToday(v.id, dayKey),
+      line: opts.line || '',
+      tipAwarded: opts.tipAwarded || 0,
+      receivedGift: opts.receivedGift || null,
+      givenReaction: opts.givenReaction || null,
+      showGifts: !!opts.showGifts,
+    }
+  }
   function greetVisitor(v) {
     if (!v || dist(v, s.player) > 3.1) {
       note('再靠近一点和访客打招呼吧')
@@ -1223,19 +1343,176 @@ export function createGame(s, storage) {
     v.wave = 2.4
     if (!v.activity && v.state !== 'leaving') {
       v.state = 'greet'
-      v.timer = 2.6
+      v.timer = 3.2
       v.route = []
     }
     const dayKey = ui.season + '-' + ui.day
     const { firstToday } = journal.greetVisitor(v.id, dayKey, VISITOR_TIP)
+    adjustVisitorMood(v, firstToday ? 12 : 5)
+    const receivedGift = tryVisitorReturnGift(v, dayKey)
+    const attr = islandAttraction(s)
+    const line = visitorDialogue(v, {
+      attraction: attr,
+      placedIds: placedIslandIds(),
+      season: ui.season,
+      weatherName: ui.weatherName,
+      topic: 'greet',
+      returnGift: receivedGift,
+    })
+    ui.visitorChat = buildVisitorChat(v, {
+      line,
+      tipAwarded: firstToday ? VISITOR_TIP : 0,
+      receivedGift,
+      showGifts: false,
+    })
     ui.heart = { x: v.x, z: v.z, lift: v.activity ? 0.95 : 0.48, at: now }
     ui.visitorRevision++
     dirty = true
-    if (firstToday) {
+    if (firstToday && !receivedGift) {
       ui.flash = `+${VISITOR_TIP} 柚币`
       sound(2)
+    } else if (receivedGift) {
+      sound(2)
     } else sound(1)
-    note(visitorGreeting(v, islandAttraction(s), firstToday), 3.4)
+    const suffixes = []
+    if (firstToday) suffixes.push(`收到纪念小费 +${VISITOR_TIP} 柚币`)
+    if (receivedGift) suffixes.push(`收到好心情礼物 ${receivedGift.name} ×${receivedGift.n}`)
+    note(
+      suffixes.length ? `${v.name}：「${line}」（${suffixes.join(' · ')}）` : `${v.name}：「${line}」`,
+      3.6,
+    )
+    hint()
+  }
+  function chatWithVisitor(id = ui.visitorChat?.id) {
+    const v = visitors.find((x) => x.id === id && x.state !== 'leaving')
+    if (!v) {
+      ui.visitorChat = null
+      return { ok: false }
+    }
+    if (dist(v, s.player) > 3.6) {
+      ui.visitorChat = null
+      note('离访客太远了，走近一点再聊吧')
+      return { ok: false }
+    }
+    turnTo(v)
+    ui.swing = 1
+    wait = 0.32
+    const now = Date.now()
+    v.joy = 2.0
+    v.wave = 2.2
+    if (!v.activity) {
+      v.state = 'greet'
+      v.timer = 3.2
+      v.route = []
+    }
+    adjustVisitorMood(v, 8)
+    const dayKey = ui.season + '-' + ui.day
+    const receivedGift = tryVisitorReturnGift(v, dayKey)
+    const line = visitorDialogue(v, {
+      attraction: islandAttraction(s),
+      placedIds: placedIslandIds(),
+      season: ui.season,
+      weatherName: ui.weatherName,
+      topic: 'chat',
+      returnGift: receivedGift,
+    })
+    ui.visitorChat = buildVisitorChat(v, {
+      line,
+      receivedGift,
+      showGifts: false,
+    })
+    ui.heart = { x: v.x, z: v.z, lift: v.activity ? 0.95 : 0.48, at: now }
+    ui.visitorRevision++
+    dirty = true
+    sound(receivedGift ? 2 : 1)
+    if (receivedGift) {
+      note(`${v.name}心情超好，送给你 ${receivedGift.name} ×${receivedGift.n}！`, 3.4)
+    } else {
+      note(`${v.name}：「${line}」`, 3.2)
+    }
+    hint()
+    return { ok: true, line, mood: v.mood, receivedGift }
+  }
+  function visitorGiftOptions(id = ui.visitorChat?.id) {
+    void ui.visitorRevision
+    const v = visitors.find((x) => x.id === id)
+    return Object.entries(s.bag)
+      .filter(([, count]) => count > 0)
+      .map(([name, count]) => ({
+        name,
+        count,
+        liked: isFavoriteGift(v, name),
+      }))
+      .sort((a, b) => Number(b.liked) - Number(a.liked) || b.count - a.count || a.name.localeCompare(b.name, 'zh-CN'))
+  }
+  function giveGiftToVisitor(itemName, id = ui.visitorChat?.id) {
+    const v = visitors.find((x) => x.id === id && x.state !== 'leaving')
+    if (!v || !itemName || !(s.bag[itemName] > 0)) return { ok: false }
+    if (dist(v, s.player) > 3.6) {
+      ui.visitorChat = null
+      note('离访客太远了，走近一点再送礼吧')
+      return { ok: false }
+    }
+    turnTo(v)
+    ui.swing = 1
+    wait = 0.36
+    const dayKey = ui.season + '-' + ui.day
+    const liked = isFavoriteGift(v, itemName)
+    const res = journal.giveVisitorGift(v.id, dayKey, itemName, liked)
+    if (!res.ok) return { ok: false }
+    adjustVisitorMood(v, liked ? 32 : 18)
+    v.joy = 2.6
+    v.cheer = liked ? 2.8 : 2.0
+    if (!v.activity) {
+      v.state = 'greet'
+      v.timer = 3.5
+      v.route = []
+    }
+    const receivedGift = tryVisitorReturnGift(v, dayKey, itemName)
+    const line = visitorDialogue(v, {
+      attraction: islandAttraction(s),
+      placedIds: placedIslandIds(),
+      season: ui.season,
+      weatherName: ui.weatherName,
+      topic: 'receiveGift',
+      giftGiven: itemName,
+      giftLiked: liked,
+      returnGift: receivedGift,
+    })
+    ui.visitorChat = buildVisitorChat(v, {
+      line,
+      receivedGift,
+      givenReaction: { item: itemName, liked },
+      showGifts: false,
+    })
+    ui.heart = { x: v.x, z: v.z, lift: v.activity ? 0.95 : 0.56, at: Date.now() }
+    ui.visitorRevision++
+    dirty = true
+    sound(2)
+    note(
+      receivedGift
+        ? `送给${v.name}「${itemName}」${liked ? '（超喜欢！）' : ''} · 回赠了 ${receivedGift.name} ×${receivedGift.n}！`
+        : `送给${v.name}「${itemName}」${liked ? '，对方开心极了！' : '，对方很开心！'}`,
+      3.5,
+    )
+    hint()
+    return {
+      ok: true,
+      liked,
+      mood: v.mood,
+      affinity: res.affinity,
+      hearts: res.hearts,
+      receivedGift,
+    }
+  }
+  function closeVisitorChat() {
+    if (!ui.visitorChat) return false
+    const v = visitors.find((x) => x.id === ui.visitorChat.id)
+    if (v && v.state === 'greet') v.timer = Math.min(v.timer, 0.5)
+    ui.visitorChat = null
+    hint()
+    sound()
+    return true
   }
   function visitorSummary() {
     void ui.visitorRevision
@@ -1243,29 +1520,44 @@ export function createGame(s, storage) {
     const attr = islandAttraction(s)
     const list = visitors
       .filter((v) => v.state !== 'leaving')
-      .map((v) => ({
-        id: v.id,
-        name: v.name,
-        title: v.title,
-        look: v.look,
-        status: visitorStatusText(v),
-        greeted: journal.visitorGreetedToday(v.id, dayKey),
-        playing: v.state === 'play',
-        x: v.x,
-        z: v.z,
-      }))
+      .map((v) => {
+        const mood = Math.round(v.mood ?? 60)
+        const giftedToday = journal.visitorGiftedToday(v.id, dayKey)
+        const aff = journal.visitorAffinity(v.id)
+        return {
+          id: v.id,
+          name: v.name,
+          title: v.title,
+          look: v.look,
+          status: visitorStatusText(v),
+          greeted: journal.visitorGreetedToday(v.id, dayKey),
+          mood,
+          moodInfo: moodTier(mood),
+          affinity: aff.points,
+          hearts: aff.hearts,
+          giftedToday,
+          giftReady: mood >= VISITOR_MOOD_GIFT && !giftedToday,
+          givenToday: journal.visitorGivenToday(v.id, dayKey),
+          giftHint: v.giftHint,
+          playing: v.state === 'play',
+          x: v.x,
+          z: v.z,
+        }
+      })
     return {
       ...attr,
       count: list.length,
       peak: s.journal.visitors?.peak || list.length,
       totalMet: s.journal.visitors?.met?.length || 0,
+      giftsReceived: s.journal.visitors?.giftsReceived || 0,
+      giftsGiven: s.journal.visitors?.giftsGiven || 0,
       list,
     }
   }
   function visitVisitor(id) {
     const v = visitors.find((x) => x.id === id && x.state !== 'leaving')
     if (!v || ui.party) return false
-    if (ui.activity) leaveActivity(true)
+    if (ui.activity) leaveActivity(true, null, true)
     panel()
     if (s.inside) {
       ui.upstairs = s.upstairs = false
@@ -1464,9 +1756,27 @@ export function createGame(s, storage) {
       const across = localToWorld(o, 0, side)
       const dest = cell(across)
       if (walkable(s, dest.x, dest.z) && Math.abs(levelAt(a, dest.x, dest.z) - levelAt(a, o.x, o.z)) <= 1) {
+        const fromX = s.player.x
+        const fromZ = s.player.z
+        const fromY = elevation(a, fromX, fromZ)
+        const fromAngle = s.player.angle
+        const passAngle = Math.atan2(dest.x - c.x, dest.z - c.z)
         s.player.x = dest.x
         s.player.z = dest.z
-        s.player.angle = Math.atan2(dest.x - c.x, dest.z - c.z)
+        s.player.angle = passAngle
+        ui.transition = {
+          kind: 'walk',
+          fromX,
+          fromY,
+          fromZ,
+          fromAngle,
+          toX: dest.x,
+          toZ: dest.z,
+          toAngle: passAngle,
+          speed: 3.6,
+          elapsed: 0,
+          duration: 0.46,
+        }
         ui.pos = dest
         dirty = true
         note('穿过月洞门，步入画中景')
@@ -1658,6 +1968,14 @@ export function createGame(s, storage) {
   }
   function action(point) {
     if (ui.panel || ui.mode === 'build' || wait > 0 || ui.crossing || ui.air) return
+    if (ui.visitorChat && !point) {
+      const chatV = visitors.find((x) => x.id === ui.visitorChat.id && x.state !== 'leaving')
+      if (chatV && dist(chatV, s.player) <= 3.4) {
+        chatWithVisitor(chatV.id)
+        return
+      }
+      ui.visitorChat = null
+    }
     if (ui.activity && !point) {
       if (isBoostableActivity(ui.activity)) boostActivity()
       else leaveActivity()
@@ -1681,8 +1999,8 @@ export function createGame(s, storage) {
       } else note('鱼儿还没咬钩，等浮标下沉再收竿')
       return
     }
-    clearRoute()
     const p = point || target()
+    clearRoute()
     if (p.kind === 'animal') return greet(p.animal)
     if (p.kind === 'visitor') return greetVisitor(p.visitor)
     const a = areaOf(s),
@@ -2029,6 +2347,7 @@ export function createGame(s, storage) {
       }
       leaveActivity(true)
     }
+    if (ui.visitorChat && !(kind === 'visitor' && p?.id === ui.visitorChat.id)) ui.visitorChat = null
     if (kind === 'animal') return approach(p)
     if (kind === 'visitor') return approachVisitor(p)
     const a = areaOf(s)
@@ -2332,7 +2651,7 @@ export function createGame(s, storage) {
   }
   function startParty() {
     if (ui.party) return false
-    if (ui.activity) leaveActivity(true)
+    if (ui.activity) leaveActivity(true, null, true)
     const table = partyTable()
     const guestIds = [...ui.partyGuests]
     const err = canStartParty(s, table, guestIds)
@@ -2695,7 +3014,7 @@ export function createGame(s, storage) {
   }
   function build(move = false) {
     if (ui.party || ui.crossing) return
-    if (ui.activity) leaveActivity(true)
+    if (ui.activity) leaveActivity(true, null, true)
     panel()
     clearRange()
     ui.mode = 'build'
@@ -3025,6 +3344,10 @@ export function createGame(s, storage) {
     if (now > toastUntil) ui.toast = ''
     if (ui.panel) return
     elapsed += dt
+    if (ui.transition) {
+      ui.transition.elapsed += dt
+      if (ui.transition.elapsed >= ui.transition.duration) ui.transition = null
+    }
     ui.boost = Math.max(0, ui.boost - dt)
     ui.bait = Math.max(0, ui.bait - dt)
     ui.nectar = Math.max(0, ui.nectar - dt)
@@ -3055,10 +3378,14 @@ export function createGame(s, storage) {
       const removed = stepVisitors(visitors, s, dt, {
         player: s.player,
         playerActivity: ui.activity,
+        chattingId: ui.visitorChat?.id || null,
         rides,
         elapsed,
       })
       if (removed) {
+        if (ui.visitorChat && !visitors.some((v) => v.id === ui.visitorChat.id && v.state !== 'leaving')) {
+          ui.visitorChat = null
+        }
         ui.visitorCount = visitors.filter((v) => v.state !== 'leaving').length
         ui.visitorRevision++
       }
@@ -3119,10 +3446,10 @@ export function createGame(s, storage) {
             p.angle = pose.angle
             if (pose.done) {
               const land = localToWorld(actObj, 0, 1.35)
-              leaveActivity(true, cell(land))
+              leaveActivity(true, cell(land), false)
             }
           }
-        } else leaveActivity(true)
+        } else leaveActivity(true, null, true)
       }
       ui.moving = false
       ui.velocity = 0
@@ -3131,7 +3458,7 @@ export function createGame(s, storage) {
     if (ui.activity) {
       const actObj = activityItem()
       if (!actObj) {
-        leaveActivity(true)
+        leaveActivity(true, null, true)
       } else if (input > 0.12 && ui.activity.age > 0.18) {
         leaveActivity()
       } else {
@@ -3146,7 +3473,7 @@ export function createGame(s, storage) {
             const land = localToWorld(actObj, 0, 1.35)
             ui.heart = { x: land.x, z: land.z, lift: 0.75, at: Date.now() }
             sound(2)
-            leaveActivity(true, cell(land))
+            leaveActivity(true, cell(land), false)
             return
           }
         }
@@ -3161,7 +3488,10 @@ export function createGame(s, storage) {
     }
     const chase = ui.chase && !s.inside
     const manual = input > 0.06
-    if (manual) clearRoute()
+    if (manual) {
+      clearRoute()
+      if (ui.visitorChat) ui.visitorChat = null
+    }
     else if (visit && !ui.air) meet()
     if (route.length) {
       if (!walkable(s, route[0].x, route[0].z)) {
@@ -3348,6 +3678,7 @@ export function createGame(s, storage) {
         return
       }
       if (ui.panel) panel()
+      else if (ui.visitorChat) closeVisitorChat()
       else if (ui.camera) closeCamera()
       else if (ui.activity) leaveActivity()
       else if (ui.lifted) tab('移动')
@@ -3407,6 +3738,11 @@ export function createGame(s, storage) {
     attraction: () => islandAttraction(s),
     visitorSummary,
     visitVisitor,
+    greetVisitor,
+    chatWithVisitor,
+    giveGiftToVisitor,
+    visitorGiftOptions,
+    closeVisitorChat,
     buildFacilities,
     activityItem,
     leaveActivity,

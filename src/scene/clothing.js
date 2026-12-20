@@ -1,5 +1,5 @@
 import { Vector3 } from '@galacean/engine-math'
-import { group, box, ball, lathe, rod, cyl, ring, turn, tau, shape } from './shapes.js'
+import { group, box, ball, lathe, rod, cyl, ring, turn, tau, shape, join } from './shapes.js'
 import { tintHex, lerp, smooth, computeVertexNormals, quatFromUnitVectors } from './geometry.js'
 import { rig, shirtProfile, shirtDepth, shirtMesh, shirtPanelArc } from './shirt.js'
 import { bow, panel } from './tailoring.js'
@@ -234,7 +234,6 @@ function bibPanel(p, color) {
 }
 
 const apronProfile = [
-  [0, 0.321],
   [0.344, 0.321],
   [0.355, 0.33],
   [0.357, 0.341],
@@ -242,14 +241,45 @@ const apronProfile = [
   [0.319, 0.52],
   [0.288, 0.637],
   [0.284, 0.672],
-  [0, 0.675],
 ]
+function skirtUndershorts(p) {
+  // Compact cream modesty shorts hidden inside skirts so swinging or low camera
+  // angles never expose hollow gaps, while staying safely above every seat surface.
+  lathe(
+    p,
+    '#fff6e8',
+    0,
+    0,
+    0,
+    [
+      [0, 0.442],
+      [0.215, 0.448],
+      [0.258, 0.495],
+      [0.272, 0.575],
+      [0.264, 0.642],
+      [0, 0.644],
+    ],
+    28,
+  ).scale.z = 0.84
+}
+function bakeSkirtNode(node) {
+  const parts = []
+  node.collect(null, parts)
+  return {
+    mesh: join(parts.map((part) => part.geom)),
+    fabric: null,
+    vertexColor: true,
+    dispose() {},
+  }
+}
 function coffeeApron(p, cloth) {
   const strap = '#b67d43',
     pocket = '#744436'
-  lathe(p, cloth, 0, 0, 0, apronProfile, 48).scale.z = 0.87
+  skirtUndershorts(p)
+  const skirtNode = group()
+  lathe(skirtNode, cloth, 0, 0, 0, apronProfile, 48).scale.z = 0.87
   lathe(
-    p,
+    skirtNode,
     '#dfad6f',
     0,
     0,
@@ -281,7 +311,7 @@ function coffeeApron(p, cloth) {
 
   // The little cup is sewn to a curved pocket with a turned top edge.
   panel(
-    p,
+    skirtNode,
     pocket,
     [
       [0.337, 0.454],
@@ -295,11 +325,12 @@ function coffeeApron(p, cloth) {
     },
     24,
   )
-  for (const s of [-1, 1]) ball(p, brass, s * 0.15, 0.575, 0.248, 0.013)
-  const cup = group(p, -0.009, 0.516, 0.295).setRotation(-0.21, 0, 0)
+  for (const s of [-1, 1]) ball(skirtNode, brass, s * 0.15, 0.575, 0.248, 0.013)
+  const cup = group(skirtNode, -0.009, 0.516, 0.295).setRotation(-0.21, 0, 0)
   cyl(cup, cream, 0, -0.009, 0, 0.036, 0.044, 0.051, 20).scale.z = 0.14
   ring(cup, cream, 0.049, -0.007, 0, 0.014, 0.006, 14)
   for (const x of [-0.024, 0, 0.024]) rod(cup, cream, [x, 0.023, 0], [x - 0.007, 0.046, 0], 0.005)
+  return bakeSkirtNode(skirtNode)
 }
 
 function denimShorts(p, color) {
@@ -347,35 +378,39 @@ function denimShorts(p, color) {
 
 function bottom(p, wear, engine) {
   const jeans = wear.bottomColor
-  if (Object.hasOwn(prints, wear.bottom)) return printedSkirt(p, wear, engine)
+  if (Object.hasOwn(prints, wear.bottom)) {
+    skirtUndershorts(p)
+    return printedSkirt(p, wear, engine)
+  }
   if (wear.bottom === 'bloomers') return denimShorts(p, jeans)
   if (wear.bottom === 'apron') return coffeeApron(p, jeans)
   if (wear.bottom === 'skirt') {
-    // Alternate raised pleats around the full circumference.
+    // Alternate raised pleats around the full circumference, skinned so the
+    // pleated skirt drapes cleanly over the lap when sitting or swinging.
+    skirtUndershorts(p)
+    const skirtNode = group()
     const hem = lathe(
-      p,
+      skirtNode,
       jeans,
       0,
       0,
       0,
       [
-        [0, 0.336],
         [0.363, 0.337],
         [0.364, 0.355],
         [0.303, 0.589],
         [0.293, 0.694],
-        [0, 0.694],
       ],
       48,
     )
     hem.scale.z = 0.853
     for (let j = 0; j < 16; j++) {
-      const pleat = group(p).setRotation(0, (tau * j) / 16, 0)
+      const pleat = group(skirtNode).setRotation(0, (tau * j) / 16, 0)
       const near = 0.362 * Math.hypot(Math.sin((tau * j) / 16), 0.85 * Math.cos((tau * j) / 16))
       rod(pleat, tintHex(jeans, 0.085), [0, 0.36, near - 0.022], [0, 0.614, near * 0.81 - 0.015], 0.029, 0.016)
     }
     lathe(
-      p,
+      skirtNode,
       cream,
       0,
       0,
@@ -386,6 +421,20 @@ function bottom(p, wear, engine) {
       ],
       48,
     ).scale.z = 0.853
+    lathe(
+      p,
+      tintHex(jeans, -0.17),
+      0,
+      0,
+      0,
+      [
+        [0.306, 0.614],
+        [0.301, 0.675],
+      ],
+      32,
+    ).scale.z = 0.844
+    box(p, brass, 0, 0.647, 0.258, 0.084, 0.056, 0.017, 0.015)
+    return bakeSkirtNode(skirtNode)
   } else {
     lathe(
       p,
@@ -1287,7 +1336,7 @@ export function clothingSample(p, wear, part, engine) {
     topDetails(torso, wear)
   }
   const skirt = set || part === 'bottom' ? bottom(torso, wear, engine) : undefined
-  if (skirt) shape(torso, skirt.mesh, null, 0, 0, 0, skirt.fabric)
+  if (skirt) shape(torso, skirt.mesh, null, 0, 0, 0, skirt.fabric || 'clay')
   if (skirt?.pendant) torso.add(skirt.pendant)
   if (set || part === 'bag') backpack(torso, wear)
   for (const d of [-1, 1]) {

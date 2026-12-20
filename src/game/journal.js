@@ -171,6 +171,13 @@ export function createJournal(s, commit) {
   if (!Array.isArray(j.visitors.greetedToday)) j.visitors.greetedToday = []
   if (!Number.isFinite(j.visitors.total)) j.visitors.total = 0
   if (!Number.isFinite(j.visitors.peak)) j.visitors.peak = 0
+  if (typeof j.visitors.giftedDay !== 'string') j.visitors.giftedDay = ''
+  if (!Array.isArray(j.visitors.giftedToday)) j.visitors.giftedToday = []
+  if (typeof j.visitors.givenDay !== 'string') j.visitors.givenDay = ''
+  if (!j.visitors.givenToday || typeof j.visitors.givenToday !== 'object') j.visitors.givenToday = {}
+  if (!j.visitors.affinity || typeof j.visitors.affinity !== 'object') j.visitors.affinity = {}
+  if (!Number.isFinite(j.visitors.giftsReceived)) j.visitors.giftsReceived = 0
+  if (!Number.isFinite(j.visitors.giftsGiven)) j.visitors.giftsGiven = 0
   j.tea ||= {}
   const t = j.tea
   if (!Number.isFinite(t.parties)) t.parties = 0
@@ -484,6 +491,54 @@ export function createJournal(s, commit) {
   function visitorGreetedToday(id, dayKey) {
     return j.visitors.greetedDay === dayKey && j.visitors.greetedToday.includes(id)
   }
+  function visitorGiftedToday(id, dayKey) {
+    return j.visitors.giftedDay === dayKey && j.visitors.giftedToday.includes(id)
+  }
+  function receiveVisitorGift(id, dayKey, gift) {
+    if (!gift?.name) return { ok: false }
+    const v = j.visitors
+    if (v.giftedDay !== dayKey) {
+      v.giftedDay = dayKey
+      v.giftedToday = []
+    }
+    if (v.giftedToday.includes(id)) return { ok: false }
+    v.giftedToday.push(id)
+    v.giftsReceived++
+    const qty = Math.max(1, Math.floor(gift.n || 1))
+    if (gift.name === '柚币') j.coins += qty
+    else s.bag[gift.name] = (s.bag[gift.name] || 0) + qty
+    commit()
+    return { ok: true, gift: { name: gift.name, n: qty } }
+  }
+  function giveVisitorGift(id, dayKey, itemName, liked = false) {
+    if (!itemName || !(s.bag[itemName] > 0)) return { ok: false }
+    const v = j.visitors
+    if (!v.met.includes(id)) v.met.push(id)
+    if (v.givenDay !== dayKey) {
+      v.givenDay = dayKey
+      v.givenToday = {}
+    }
+    remove(itemName, 1)
+    v.givenToday[id] = (v.givenToday[id] || 0) + 1
+    v.giftsGiven++
+    const before = v.affinity[id] || 0
+    const after = Math.min(10, before + (liked ? 2 : 1))
+    v.affinity[id] = after
+    commit()
+    return {
+      ok: true,
+      affinity: after,
+      hearts: Math.floor(after / 2),
+      givenToday: v.givenToday[id],
+    }
+  }
+  function visitorAffinity(id) {
+    const points = j.visitors.affinity?.[id] || 0
+    return { points, hearts: Math.floor(points / 2) }
+  }
+  function visitorGivenToday(id, dayKey) {
+    return j.visitors.givenDay === dayKey ? j.visitors.givenToday?.[id] || 0 : 0
+  }
   const unlocked = () => Object.fromEntries(j.known.map((id) => [id, handmade[id]]))
   const spots = () => j.spots.filter((p) => !p.dug && openSoil(s, p))
   const spotAt = (x, z) => j.spots.find((p) => p.x === x && p.z === z && !p.dug && openSoil(s, p))
@@ -515,6 +570,11 @@ export function createJournal(s, commit) {
     greetVisitor,
     noteVisitorPeak,
     visitorGreetedToday,
+    visitorGiftedToday,
+    receiveVisitorGift,
+    giveVisitorGift,
+    visitorAffinity,
+    visitorGivenToday,
     unlocked,
     spots,
     spotAt,

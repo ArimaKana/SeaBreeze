@@ -35,7 +35,7 @@ import { craftModel, movingPart, digMark, gleam } from './crafts.js'
 import { furnitureModel } from './furniture.js'
 import { playgroundModel, playgroundAnim } from './playground.js'
 import { propAnim } from './propsAnim.js'
-import { activityPose, isClickInteractive } from '../game/interactions.js'
+import { activityPose, transitionPose, isClickInteractive } from '../game/interactions.js'
 import { wallMask, wallPath } from '../game/walls.js'
 import { landscape } from './ground.js'
 import { STEP, elevation, brushBounds } from '../game/landform.js'
@@ -459,10 +459,20 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     return Math.abs(low) <= Math.abs(high) ? low : high
   }
   function currentActivity() {
+    const a = areaOf(s)
     const actObj = game.activityItem?.()
-    if (!actObj || !ui.activity) return null
-    const pose = activityPose(ui.activity, actObj)
-    return pose ? { actObj, pose } : null
+    if (actObj && ui.activity) {
+      const pose = activityPose(ui.activity, actObj)
+      return pose ? { actObj, pose, worldY: elevation(a, actObj.x, actObj.z) + pose.y } : null
+    }
+    if (ui.transition) {
+      const toY = elevation(a, s.player.x, s.player.z)
+      const tr = transitionPose(ui.transition, { x: s.player.x, y: toY, z: s.player.z, angle: s.player.angle })
+      if (!tr) return null
+      if (tr.kind === 'walk') return { actObj: null, walkPose: tr, worldY: tr.y, isTransition: true }
+      return { actObj: null, pose: tr, worldY: tr.y, isTransition: true }
+    }
+    return null
   }
   function view(shot) {
     const w = canvas.clientWidth,
@@ -485,16 +495,18 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     const preview = ui.panel === 'home' && !s.inside && !build && aspect >= 1.15
     const homeHeight = [4.16, 4.45, 4.74, 5.18, 5.692, 6.095][s.house.level]
     const previewSpan = Math.max(homeHeight + 2.199, 12.667 / aspect)
+    const activeAct = !build && !preview && !shot ? currentActivity() : null
+    const visualPlayer = activeAct?.pose || activeAct?.walkPose || s.player
     const aim = preview
       ? { x: s.house.x + previewSpan * aspect * 0.182, z: s.house.z + 0.434 }
       : build
         ? ui.pan
         : s.inside
           ? {
-              x: ((a.w - 1) / 2) * (1 - zoomFollow) + s.player.x * zoomFollow,
-              z: ((a.h - 1) / 2) * (1 - zoomFollow) + s.player.z * zoomFollow,
+              x: ((a.w - 1) / 2) * (1 - zoomFollow) + visualPlayer.x * zoomFollow,
+              z: ((a.h - 1) / 2) * (1 - zoomFollow) + visualPlayer.z * zoomFollow,
             }
-          : s.player
+          : visualPlayer
     const instant = lastTick !== ui.tick || build || s.inside || preview || showingHome
     showingHome = preview
     lastTick = ui.tick
@@ -504,8 +516,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       follow.z = shot.z
     }
     curve.area = a
-    const activeAct = !build && !preview && !shot ? currentActivity() : null
-    const actLift = activeAct ? activeAct.pose.camLift || 0 : 0
+    const actLift = activeAct?.pose ? activeAct.pose.camLift || 0 : 0
     const floor = STEP * terraceLevel(a, s.player.x, s.player.z) + actLift
     if (instant) {
       eyeHeight = build ? 0.3 : floor
@@ -549,7 +560,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       const tx = follow.x + photoCam.offsetX
       const tz = follow.z + photoCam.offsetZ
       const groundY = s.inside ? 0 : terraceLevel(a, tx, tz) * STEP
-      const ty = groundY + photoCam.height + (activeAct ? (activeAct.pose.y || 0) * 0.72 : 0)
+      const ty = groundY + photoCam.height + (activeAct?.pose ? Math.max(0, activeAct.worldY - groundY) * 0.72 : 0)
       const reach = Math.cos(photoCam.pitch) * photoCam.distance
       const cx = tx + Math.sin(photoCam.yaw) * reach
       const cz = tz + Math.cos(photoCam.yaw) * reach
@@ -594,7 +605,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
         tz = follow.z,
         ty =
           (activeAct
-            ? elevation(a, activeAct.actObj.x, activeAct.actObj.z) + activeAct.pose.y
+            ? activeAct.worldY
             : ui.air
               ? ui.air.y
               : footHeight) + 1.18
@@ -832,13 +843,21 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
           (0.137 * (1 - smooth(2.21, 2.37, stepZ)) + 0.131 * (1 - smooth(2.02, 2.19, stepZ))) *
           smooth(1.26, 1.57, stepZ)
     const activeAct = !build ? currentActivity() : null
-    const actObj = activeAct?.actObj
     const actPose = activeAct?.pose || null
+    const walkPose = activeAct?.walkPose || null
+    const renderAvatar = walkPose ? { x: walkPose.x, z: walkPose.z, angle: walkPose.angle } : avatar
+    const renderUi = walkPose ? { ...ui, moving: true, velocity: walkPose.velocity } : ui
     const playerElev = actPose
-      ? curve.height(actPose.x, actPose.z) + elevation(a, actObj.x, actObj.z) + actPose.y
-      : curve.height(p.x, avatar.z) + step + (ui.air?.y ?? footHeight)
-    const playerGround = actPose ? curve.surface(actPose.x, actPose.z) : curve.surface(p.x, avatar.z) + step
-    player(avatar, time, dt, ui, itemAt(a, round(p.x), round(p.z)), playerElev, playerGround, actPose)
+      ? curve.height(actPose.x, actPose.z) + activeAct.worldY
+      : walkPose
+        ? curve.height(walkPose.x, walkPose.z) + activeAct.worldY
+        : curve.height(p.x, avatar.z) + step + (ui.air?.y ?? footHeight)
+    const playerGround = actPose
+      ? curve.surface(actPose.x, actPose.z)
+      : walkPose
+        ? curve.surface(walkPose.x, walkPose.z)
+        : curve.surface(p.x, avatar.z) + step
+    player(renderAvatar, time, dt, renderUi, itemAt(a, round(renderAvatar.x), round(renderAvatar.z)), playerElev, playerGround, actPose)
     if (!shot && !ui.camera) markTool(game, time)
     if (!actPose) steps(s, ui, player.strike, time, player.ahead)
     effects(s.inside || build ? null : ui.impact, time, a)
@@ -945,11 +964,19 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       entry.rig.root.isActive = show
       if (!show) continue
       const vActObj = v.activity ? s.island.items[key(v.activity.x, v.activity.z)] : null
-      const vPose = vActObj ? activityPose(v.activity, vActObj) : null
-      const vElev = vPose
-        ? curve.height(vPose.x, vPose.z) + elevation(s.island, vActObj.x, vActObj.z) + vPose.y
-        : curve.height(v.x, v.z) +
-          (inside(s.island, round(v.x), round(v.z)) ? STEP * terraceLevel(s.island, v.x, v.z) : outerElevation(v.x, v.z))
+      const vFloor = inside(s.island, round(v.x), round(v.z))
+        ? STEP * terraceLevel(s.island, v.x, v.z)
+        : outerElevation(v.x, v.z)
+      let vPose = vActObj ? activityPose(v.activity, vActObj) : null
+      let vElev
+      if (vPose) {
+        vElev = curve.height(vPose.x, vPose.z) + elevation(s.island, vActObj.x, vActObj.z) + vPose.y
+      } else if (v.transition) {
+        vPose = transitionPose(v.transition, { x: v.x, y: vFloor, z: v.z, angle: v.angle })
+        vElev = vPose ? curve.height(vPose.x, vPose.z) + vPose.y : curve.height(v.x, v.z) + vFloor
+      } else {
+        vElev = curve.height(v.x, v.z) + vFloor
+      }
       const vGround = vPose ? curve.surface(vPose.x, vPose.z) : curve.surface(v.x, v.z)
       entry.ui.moving = !!v.moving
       entry.ui.velocity = v.speed || 0

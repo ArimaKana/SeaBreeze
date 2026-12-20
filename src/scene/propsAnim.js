@@ -449,8 +449,11 @@ export function propAnim(lib, entity, id, o, s, game) {
       kick = Math.max(0, kick - dt * 0.8)
       if (isRiding()) {
         const act = game.ui.activity
+        const rideAge = act.mount ? 0 : Math.max(0, (act.age || 0) - (act.mountDuration || 0))
+        const ramp = Math.min(1, Math.max(0, rideAge / 0.35))
+        const sr = ramp * ramp * (3 - 2 * ramp)
         phase = act.phase
-        amp = spec.rideAmp + act.boost * spec.boostAmp
+        amp = spec.idleAmp + (spec.rideAmp - spec.idleAmp) * sr + act.boost * spec.boostAmp
       } else {
         phase += dt * spec.idleSpeed
         const targetAmp = kick > 0 ? 0.14 * kick : spec.idleAmp * 0.45

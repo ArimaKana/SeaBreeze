@@ -21,7 +21,7 @@ import {
 import { outfits } from './outfits.js'
 import { colors } from './look.js'
 import { ground, itemAt } from './world.js'
-import { levelAt, canStep } from './landform.js'
+import { levelAt, canStep, elevation } from './landform.js'
 import {
   RIDE_SPEC,
   RIDE_META,
@@ -30,10 +30,13 @@ import {
   localToWorld,
   activityPose,
   stepActivityPhase,
+  transitionConfig,
 } from './interactions.js'
 
 export const MAX_VISITORS = 12
 export const VISITOR_TIP = 15
+export const VISITOR_MOOD_GIFT = 75
+export const VISITOR_MAX_AFFINITY = 10
 
 // Paved seaside town road gates connecting the surrounding town to the 50x50 district.
 export const GATE_SPAWNS = [
@@ -50,6 +53,14 @@ export const VISITOR_ROSTER = [
     name: '小桃',
     title: '甜点学徒',
     favorites: ['carousel', 'teacupRide', 'balloonCart'],
+    giftLikes: ['草莓', '蜜桃', '草莓蛋糕', '蜜桃挞'],
+    giftHint: '甜甜的水果和甜品',
+    giftPool: [
+      { name: '草莓', n: 2 },
+      { name: '蜜桃', n: 2 },
+      { name: '蜜桃挞', n: 1 },
+      { name: '草莓蛋糕', n: 1 },
+    ],
     look: {
       ...outfits.peach,
       hair: 'twintails',
@@ -72,6 +83,14 @@ export const VISITOR_ROSTER = [
     name: '阿屿',
     title: '海风摄影师',
     favorites: ['ferrisWheel', 'balloonCart', 'lighthouse'],
+    giftLikes: ['珍珠', '蓝闪蝶', '小丑鱼', '星砂'],
+    giftHint: '海边珍宝和彩蝶',
+    giftPool: [
+      { name: '星砂', n: 1 },
+      { name: '珍珠', n: 1 },
+      { name: '柑橘', n: 2 },
+      { name: '海鲈鱼', n: 1 },
+    ],
     look: {
       ...outfits.coast,
       hair: 'crop',
@@ -94,6 +113,14 @@ export const VISITOR_ROSTER = [
     name: '晴子',
     title: '游园达人',
     favorites: ['swing', 'slide', 'trampoline'],
+    giftLikes: ['西瓜', '柑橘', '向日葵', '夏·海风冰茶'],
+    giftHint: '清爽瓜果和向日葵',
+    giftPool: [
+      { name: '向日葵', n: 2 },
+      { name: '柑橘', n: 2 },
+      { name: '玉米', n: 2 },
+      { name: '柑橘果茶', n: 1 },
+    ],
     look: {
       ...outfits.buttercup,
       hair: 'ponytail',
@@ -116,6 +143,14 @@ export const VISITOR_ROSTER = [
     name: '林风',
     title: '森林旅人',
     favorites: ['trampoline', 'seesaw', 'tent'],
+    giftLikes: ['松果', '苹果', '蘑菇', '麦香暖茶'],
+    giftHint: '森林松果和热茶',
+    giftPool: [
+      { name: '松果', n: 2 },
+      { name: '木材', n: 3 },
+      { name: '琥珀', n: 1 },
+      { name: '苹果', n: 2 },
+    ],
     look: {
       ...outfits.forest,
       hair: 'fluffy',
@@ -138,6 +173,14 @@ export const VISITOR_ROSTER = [
     name: '团子',
     title: '沙堡建筑师',
     favorites: ['sandbox', 'springHorse', 'slide'],
+    giftLikes: ['星砂', '南瓜', '胡萝卜', '胡萝卜蛋糕'],
+    giftHint: '星砂和脆甜瓜蔬',
+    giftPool: [
+      { name: '星砂', n: 1 },
+      { name: '黏土', n: 3 },
+      { name: '胡萝卜', n: 2 },
+      { name: '胡萝卜蛋糕', n: 1 },
+    ],
     look: {
       ...outfits.drizzle,
       hair: 'curly',
@@ -160,6 +203,14 @@ export const VISITOR_ROSTER = [
     name: '苏打',
     title: '汽水店店员',
     favorites: ['teacupRide', 'balloonCart', 'carousel'],
+    giftLikes: ['柑橘', '柠檬蝶', '柑橘果茶', '西瓜冰碗'],
+    giftHint: '柑橘风味和清凉果饮',
+    giftPool: [
+      { name: '柑橘', n: 2 },
+      { name: '蓝莓', n: 2 },
+      { name: '柑橘果茶', n: 1 },
+      { name: '西瓜', n: 1 },
+    ],
     look: {
       ...outfits.cherry,
       hair: 'bun',
@@ -182,6 +233,14 @@ export const VISITOR_ROSTER = [
     name: '青岚',
     title: '茶寮画师',
     favorites: ['pavilion', 'ferrisWheel', 'moonGate'],
+    giftLikes: ['雏菊清茶', '白雏菊', '锦鲤', '蓝莓花果茶'],
+    giftHint: '雅致花茶和清雅花草',
+    giftPool: [
+      { name: '白雏菊', n: 2 },
+      { name: '郁金香', n: 2 },
+      { name: '雏菊清茶', n: 1 },
+      { name: '琥珀', n: 1 },
+    ],
     look: {
       ...outfits.porcelain,
       hair: 'long',
@@ -204,6 +263,14 @@ export const VISITOR_ROSTER = [
     name: '小栗',
     title: '学院书虫',
     favorites: ['carousel', 'bench', 'seesaw'],
+    giftLikes: ['苹果热茶', '苹果派', '南瓜饼', '蜜桃甜茶'],
+    giftHint: '暖茶和烘焙点心',
+    giftPool: [
+      { name: '苹果', n: 2 },
+      { name: '小麦', n: 3 },
+      { name: '苹果派', n: 1 },
+      { name: '苹果热茶', n: 1 },
+    ],
     look: {
       ...outfits.tea,
       hair: 'bob',
@@ -226,6 +293,14 @@ export const VISITOR_ROSTER = [
     name: '星见',
     title: '观星少女',
     favorites: ['ferrisWheel', 'moonLamp', 'teacupRide'],
+    giftLikes: ['星砂', '萤火虫', '蓝莓', '蓝莓花果茶'],
+    giftHint: '闪亮星砂和蓝莓',
+    giftPool: [
+      { name: '星砂', n: 1 },
+      { name: '珍珠', n: 1 },
+      { name: '蓝莓', n: 2 },
+      { name: '蓝莓花果茶', n: 1 },
+    ],
     look: {
       ...outfits.nocturne,
       hair: 'breeze',
@@ -248,6 +323,14 @@ export const VISITOR_ROSTER = [
     name: '浪花',
     title: '海湾旅人',
     favorites: ['trampoline', 'slide', 'swing'],
+    giftLikes: ['海鲈鱼', '小丑鱼', '西瓜', '玉米'],
+    giftHint: '新鲜海鱼和夏日蔬果',
+    giftPool: [
+      { name: '珍珠', n: 1 },
+      { name: '石材', n: 3 },
+      { name: '小鱼饼干', n: 1 },
+      { name: '番茄', n: 2 },
+    ],
     look: {
       ...outfits.tide,
       hair: 'crop',
@@ -270,6 +353,14 @@ export const VISITOR_ROSTER = [
     name: '可可',
     title: '烘焙店主',
     favorites: ['seesaw', 'swing', 'balloonCart'],
+    giftLikes: ['小麦', '草莓', '苹果派', '胡萝卜蛋糕'],
+    giftHint: '烘焙食材和甜点',
+    giftPool: [
+      { name: '小麦', n: 3 },
+      { name: '胡萝卜蛋糕', n: 1 },
+      { name: '苹果派', n: 1 },
+      { name: '草莓', n: 2 },
+    ],
     look: {
       ...outfits.maple,
       hair: 'bob',
@@ -292,6 +383,14 @@ export const VISITOR_ROSTER = [
     name: '柚夏',
     title: '假日旅人',
     favorites: ['carousel', 'sandbox', 'ferrisWheel'],
+    giftLikes: ['蜜桃', '葡萄', '向日葵', '葡萄冷萃茶'],
+    giftHint: '蜜桃葡萄和夏日鲜花',
+    giftPool: [
+      { name: '蜜桃', n: 2 },
+      { name: '葡萄', n: 2 },
+      { name: '蜜桃甜茶', n: 1 },
+      { name: '琥珀', n: 1 },
+    ],
     look: {
       ...outfits.sunshine,
       hair: 'long',
@@ -589,12 +688,18 @@ function pickSpawnSpot(s, index, initial) {
   return nearestOpenTile(s, gate, 6)
 }
 
-function createVisitor(profile, spot, index) {
+function createVisitor(profile, spot, index, s = null) {
+  const placed = new Set(Object.values(s?.island?.items || {}).map((o) => o?.id))
+  const favHits = profile.favorites.filter((id) => placed.has(id)).length
+  const baseMood = clamp(58 + favHits * 7 + (index % 5) * 2, 55, 80)
   return {
     id: profile.id,
     name: profile.name,
     title: profile.title,
     favorites: profile.favorites,
+    giftLikes: profile.giftLikes || [],
+    giftHint: profile.giftHint || '小岛特产',
+    giftPool: profile.giftPool || [{ name: '苹果', n: 1 }],
     look: { ...profile.look },
     lines: profile.lines,
     x: spot.x,
@@ -606,22 +711,57 @@ function createVisitor(profile, spot, index) {
     route: [],
     targetItem: null, // { x, z, id }
     activity: null, // ride/seat state identical in shape to ui.activity
+    transition: null, // smooth dismount transition
     timer: 0.4 + (index % 4) * 0.45,
+    mood: baseMood,
     joy: 0,
     wave: 0,
     cheer: 0,
     lastSpot: '',
     lineIdx: 0,
+    chatIdx: 0,
   }
 }
 
-export function dismountVisitor(v, s) {
+export function dismountVisitor(v, s, immediate = false) {
   if (!v.activity) return
-  const exit = v.activity.exit || nearestOpenTile(s, { x: v.x, z: v.z })
+  const act = v.activity
+  const o = s.island?.items?.[key(act.x, act.z)]
+  const curPose = o && o.id === act.id ? activityPose(act, o) : null
+  const fromElev = o && curPose ? elevation(s.island, o.x, o.z) + curPose.y : elevation(s.island, v.x, v.z)
+  const exit = act.exit || nearestOpenTile(s, { x: v.x, z: v.z })
   v.activity = null
   const safe = openTile(s, round(exit.x), round(exit.z)) ? exit : nearestOpenTile(s, exit)
   v.x = safe.x
   v.z = safe.z
+  if (!immediate && curPose) {
+    const cfg = transitionConfig(act.id)
+    const moved = Math.hypot(safe.x - curPose.x, safe.z - curPose.z)
+    const exitAngle = moved > 0.08 ? Math.atan2(safe.x - curPose.x, safe.z - curPose.z) : curPose.angle
+    v.angle = exitAngle
+    v.transition = {
+      kind: 'dismount',
+      pose: curPose.pose || 'sit',
+      fromX: curPose.x,
+      fromY: fromElev,
+      fromZ: curPose.z,
+      fromAngle: curPose.angle,
+      fromPitch: curPose.pitch || 0,
+      fromRoll: curPose.roll || 0,
+      fromSwingTheta: curPose.swingTheta || 0,
+      fromAirFrac: curPose.airFrac ?? 0.5,
+      fromPoseBlend: curPose.poseBlend ?? 1,
+      fromCamLift: 0,
+      toX: safe.x,
+      toZ: safe.z,
+      toAngle: exitAngle,
+      arc: cfg.dismountArc,
+      elapsed: 0,
+      duration: cfg.dismountDuration,
+    }
+  } else if (immediate) {
+    v.transition = null
+  }
   v.state = 'idle'
   v.timer = 0.8
 }
@@ -654,7 +794,7 @@ export function syncVisitors(list, s, { initial = false } = {}) {
     if (!profile) break
     activeIds.add(profile.id)
     const spot = pickSpawnSpot(s, list.length, initial)
-    const v = createVisitor(profile, spot, list.length)
+    const v = createVisitor(profile, spot, list.length, s)
     if (!initial) {
       // Newly arriving visitors head straight toward a facility right away!
       v.timer = 0.1
@@ -701,10 +841,13 @@ function boardAttraction(v, o, list, s, ctx) {
   const freeSeat = findFreeSeat(list, o, ctx.playerActivity, v)
   if (freeSeat >= 0) {
     const rKey = 'island:' + o.x + ',' + o.z
-    const startPhase = ctx.rides?.get(rKey) || 0
+    const startPhase = o.id === 'trampoline' ? 0 : ctx.rides?.get(rKey) || 0
     const exit = openTile(s, round(v.x), round(v.z))
       ? { x: v.x, z: v.z }
       : edgeTileForItem(s, o, v) || nearestOpenTile(s, v)
+    const cfg = transitionConfig(o.id)
+    const fromY = elevation(s.island, v.x, v.z) - elevation(s.island, o.x, o.z)
+    v.transition = null
     v.activity = {
       kind: RIDE_META[o.id]?.kind || SEAT_SPECS[o.id]?.kind || 'sit',
       area: 'island',
@@ -717,6 +860,16 @@ function boardAttraction(v, o, list, s, ctx) {
       phase: startPhase,
       boost: 0,
       exit,
+      mountDuration: cfg.mountDuration,
+      mount: {
+        fromX: v.x,
+        fromY,
+        fromZ: v.z,
+        fromAngle: v.angle,
+        elapsed: 0,
+        duration: cfg.mountDuration,
+        arc: cfg.mountArc,
+      },
     }
     const pose = activityPose(v.activity, o)
     if (pose) {
@@ -728,7 +881,7 @@ function boardAttraction(v, o, list, s, ctx) {
     v.moving = false
     v.speed = 0
     v.lastSpot = key(o.x, o.z)
-    v.timer = o.id === 'slide' ? RIDE_SPEC.slide.duration + 0.2 : 9 + (ctx.random?.() ?? Math.random()) * 7
+    v.timer = o.id === 'slide' ? cfg.mountDuration + RIDE_SPEC.slide.duration + 0.2 : 9 + (ctx.random?.() ?? Math.random()) * 7
     return
   }
   // Full ride or admire-only facility (sandbox, balloonCart, fountain, etc.): admire happily!
@@ -823,20 +976,31 @@ export function stepVisitors(list, s, dt, ctx = {}) {
     v.joy = Math.max(0, v.joy - dt)
     v.wave = Math.max(0, v.wave - dt)
     v.cheer = Math.max(0, v.cheer - dt)
+    if (v.transition) {
+      v.transition.elapsed += dt
+      if (v.transition.elapsed >= v.transition.duration) v.transition = null
+    }
+    const isChatting = ctx.chattingId === v.id
 
-    // 1. Greeting pause: face player & wave happily
-    if (v.state === 'greet') {
+    // 1. Greeting / active conversation pause: face player & stay put
+    if (v.state === 'greet' || (isChatting && !v.activity && v.state !== 'leaving')) {
+      v.state = 'greet'
       v.moving = false
       v.speed = 0
+      v.route = []
       if (ctx.player) {
         const targetAng = Math.atan2(ctx.player.x - v.x, ctx.player.z - v.z)
         const dAng = Math.atan2(Math.sin(targetAng - v.angle), Math.cos(targetAng - v.angle))
         v.angle += dAng * Math.min(1, dt * 10)
       }
-      v.timer -= dt
-      if (v.timer <= 0) {
-        v.state = 'idle'
-        v.timer = 0.8
+      if (isChatting) {
+        v.timer = Math.max(v.timer, 0.8)
+      } else {
+        v.timer -= dt
+        if (v.timer <= 0) {
+          v.state = 'idle'
+          v.timer = 0.8
+        }
       }
       continue
     }
@@ -848,15 +1012,26 @@ export function stepVisitors(list, s, dt, ctx = {}) {
         dismountVisitor(v, s)
         continue
       }
+      // Playing on facilities naturally lifts a visitor's mood (even faster on favorites!).
+      const moodGain = v.favorites.includes(o.id) ? 1.8 : 0.9
+      v.mood = clamp((v.mood ?? 60) + dt * moodGain, 20, 96)
       const rKey = 'island:' + o.x + ',' + o.z
       const playerOnSame =
         !!playerAct && playerAct.area === 'island' && playerAct.x === o.x && playerAct.z === o.z
       if (playerOnSame) {
         // Lock to player's master ride phase when sharing carousel/Ferris wheel/teacups!
+        if (v.activity.mount) {
+          v.activity.mount.elapsed += dt
+          if (v.activity.mount.elapsed >= v.activity.mount.duration) v.activity.mount = null
+        }
         v.activity.phase = playerAct.phase
         v.activity.age += dt
       } else if (o.id !== 'slide' && rides && steppedRides.has(rKey)) {
         // Another visitor already stepped this shared ride's phase this frame
+        if (v.activity.mount) {
+          v.activity.mount.elapsed += dt
+          if (v.activity.mount.elapsed >= v.activity.mount.duration) v.activity.mount = null
+        }
         v.activity.phase = rides.get(rKey) ?? v.activity.phase
         v.activity.age += dt
       } else {
@@ -893,6 +1068,7 @@ export function stepVisitors(list, s, dt, ctx = {}) {
     if (v.state === 'admire') {
       v.moving = false
       v.speed = 0
+      v.mood = clamp((v.mood ?? 60) + dt * 0.45, 20, 88)
       v.timer -= dt
       if (v.timer <= 0) {
         v.state = 'idle'
@@ -1011,6 +1187,37 @@ export function visitorStatusText(v) {
   return '正在园中散步'
 }
 
+export function moodTier(mood = 60) {
+  const m = Math.round(clamp(mood, 0, 100))
+  if (m >= 88) return { level: 4, label: '开心极了', tone: 'bliss' }
+  if (m >= VISITOR_MOOD_GIFT) return { level: 3, label: '心情超好', tone: 'happy' }
+  if (m >= 55) return { level: 2, label: '兴致勃勃', tone: 'warm' }
+  if (m >= 35) return { level: 1, label: '悠闲自在', tone: 'calm' }
+  return { level: 0, label: '有点安静', tone: 'quiet' }
+}
+
+export function isVisitorHappy(v) {
+  return (v?.mood ?? 0) >= VISITOR_MOOD_GIFT
+}
+
+export function adjustVisitorMood(v, delta) {
+  if (!v) return 0
+  v.mood = Math.round(clamp((v.mood ?? 60) + delta, 20, 100))
+  return v.mood
+}
+
+export function isFavoriteGift(v, itemName) {
+  return !!v && Array.isArray(v.giftLikes) && v.giftLikes.includes(itemName)
+}
+
+export function pickVisitorGift(v, random = Math.random, excludeName = '') {
+  const raw = v?.giftPool?.length ? v.giftPool : [{ name: '苹果', n: 1 }]
+  const filtered = excludeName ? raw.filter((item) => item.name !== excludeName) : raw
+  const pool = filtered.length ? filtered : raw
+  const pick = pool[Math.floor(random() * pool.length)]
+  return { name: pick.name, n: pick.n || 1 }
+}
+
 export function visitorGreeting(v, attraction, firstToday = false) {
   const favBuilt = v.favorites.find((id) => facilities[id])
   let line = v.lines[v.lineIdx++ % v.lines.length]
@@ -1020,4 +1227,61 @@ export function visitorGreeting(v, attraction, firstToday = false) {
     line = `听说这里正准备建游乐场呢，如果放上${names[favBuilt] || '游乐设施'}，大家一定会慕名而来！`
   }
   return firstToday ? `${v.name}：「${line}」（收到纪念小费 +${VISITOR_TIP} 柚币）` : `${v.name}：「${line}」`
+}
+
+export function visitorDialogue(v, opts = {}) {
+  const {
+    attraction = { facilityCount: 0, tier: '静谧海湾' },
+    placedIds = null,
+    season = '春',
+    weatherName = '晴朗',
+    topic = 'greet',
+    giftGiven = '',
+    giftLiked = false,
+    returnGift = null,
+  } = opts
+  if (topic === 'receiveGift') {
+    const base = giftLiked
+      ? `哇！！竟然是${giftGiven}！我平时最喜欢${v.giftHint || '这个'}了，谢谢你专门送给我，今天真是太幸福啦！`
+      : `这是送给我的${giftGiven}吗？好贴心呀，谢谢你！我会把这份来自海风小岛的心意好好收起来～`
+    if (returnGift) {
+      return `${base} 我现在心情好极了，这份 ${returnGift.name} ×${returnGift.n} 请你一定要收下！`
+    }
+    return base
+  }
+  if (topic === 'giveGift' && returnGift) {
+    return `今天在你岛上玩得太开心啦！这件 ${returnGift.name} ×${returnGift.n} 是我准备的小礼物，送给你当回礼哦～`
+  }
+  if (topic === 'chat') {
+    const favBuilt = placedIds ? v.favorites.find((id) => placedIds.has(id)) : null
+    const favWish = placedIds ? v.favorites.find((id) => !placedIds.has(id)) : v.favorites[0]
+    const pool = [
+      ...v.lines,
+      `今天岛上是${season}天的${weatherName}天气呢，吹着海风聊天真舒服！`,
+      favBuilt
+        ? `刚才看到岛上建了${names[favBuilt] || '我最爱的设施'}，待会儿我还要再去玩一圈呢！`
+        : `要是岛上哪天摆上了${names[favWish] || '新的游乐设施'}，我一定第一时间跑来打卡！`,
+      `偷偷告诉你，平时散步最让我开心的小礼物就是${v.giftHint || '小岛特产'}啦～`,
+      isVisitorHappy(v)
+        ? `现在这里已经是「${attraction.tier}」了，我今天心情特别好，随时都想把好运分享给你！`
+        : `听说这里越来越有「${attraction.tier}」的气氛了，能和你聊聊天真好呀！`,
+    ]
+    const line = pool[v.chatIdx++ % pool.length]
+    if (returnGift) {
+      return `${line} 对了，和你聊完心情超好，这份 ${returnGift.name} ×${returnGift.n} 送给你！`
+    }
+    return line
+  }
+  // Greet topic
+  const favBuilt = v.favorites.find((id) => facilities[id])
+  let line = v.lines[v.lineIdx++ % v.lines.length]
+  if (attraction.facilityCount >= 6 && v.lineIdx % 3 === 0) {
+    line = `这里已经有 ${attraction.facilityCount} 座游乐设施啦，简直是海滨小城最热闹的乐园！`
+  } else if (attraction.facilityCount === 0 && v.lineIdx === 1) {
+    line = `听说这里正准备建游乐场呢，如果放上${names[favBuilt] || '游乐设施'}，大家一定会慕名而来！`
+  }
+  if (returnGift) {
+    return `${line} 今天心情实在太好了，顺手带了份 ${returnGift.name} ×${returnGift.n} 送给你，收下吧！`
+  }
+  return line
 }

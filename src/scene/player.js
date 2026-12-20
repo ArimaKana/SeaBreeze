@@ -3,6 +3,7 @@ import { Matrix, Quaternion, Vector3, Vector4 } from '@galacean/engine-math'
 import { group, box, ball, lathe, rod, cyl, ring, turn, tau, canvas2d, surface, picture } from './shapes.js'
 import { body, sleeveCuff, forearm, thigh, shin, shoe } from './clothing.js'
 import { rig, shirtMesh } from './shirt.js'
+import { SKIRT_WAIST_Y, skirtWeights, skirtSeatedBones } from './skirtRig.js'
 import { outfits } from '../game/outfits.js'
 import { makeFace } from './face.js'
 import { DEG, clamp, lerp, smooth, computeVertexNormals, createModelMesh, paintGeom } from './geometry.js'
@@ -139,28 +140,31 @@ function bindShirt(spine, limbs, lib, wear) {
 }
 
 function bindSkirt(torso, lib, skirt) {
-  // The belt stays on the torso. The pleats below it gradually follow a
-  // second bone so a lifted knee can push the fabric out during a stride.
-  const hem = torso.createChild('Hem')
+  // The belt stays on the torso while front and back hem bones pivot about the
+  // waist independently so skirts billow during a stride AND drape cleanly over
+  // the lap without sinking through seats or clipping thighs when sitting/swinging.
+  const frontHem = torso.createChild('FrontHem')
+  const backHem = torso.createChild('BackHem')
+  frontHem.transform.setPosition(0, SKIRT_WAIST_Y, 0)
+  backHem.transform.setPosition(0, SKIRT_WAIST_Y, 0)
+  const invWaist = new Matrix()
+  Matrix.translation(new Vector3(0, -SKIRT_WAIST_Y, 0), invWaist)
   const skin = new Skin('Skirt')
   skin.rootBone = torso
-  skin.bones = [torso, hem]
-  skin.inverseBindMatrices = [new Matrix(), new Matrix()]
+  skin.bones = [torso, frontHem, backHem]
+  skin.inverseBindMatrices = [new Matrix(), invWaist, invWaist.clone()]
   const renderer = torso.createChild('Skirt').addComponent(SkinnedMeshRenderer)
-  const { positions } = skirt.mesh
-  const weights = Array.from({ length: positions.length / 3 }, (_, i) => {
-    const waist = smooth(0.37, 0.643, positions[i * 3 + 1])
-    return new Vector4(waist, 1 - waist, 0, 0)
-  })
+  const { weights, minY, maxR } = skirtWeights(skirt.mesh.positions)
   renderer.mesh = createModelMesh(lib.engine, skirt.mesh, {
-    boneIndices: weights.map(() => new Vector4(0, 1, 0, 0)),
-    boneWeights: weights,
+    boneIndices: weights.map(() => new Vector4(0, 1, 2, 0)),
+    boneWeights: weights.map(([w0, w1, w2]) => new Vector4(w0, w1, w2, 0)),
   })
   renderer.skin = skin
-  renderer.setMaterial(skirt.fabric)
-  renderer.localBounds.min.set(-0.63, 0.12, -0.62)
-  renderer.localBounds.max.set(0.63, 0.75, 0.74)
-  return { hem: hem.transform, mesh: renderer.mesh }
+  renderer.setMaterial(skirt.fabric || lib.base)
+  if (skirt.vertexColor) renderer.enableVertexColor = true
+  renderer.localBounds.min.set(-0.68, 0.1, -0.68)
+  renderer.localBounds.max.set(0.68, 0.78, 0.82)
+  return { front: frontHem.transform, back: backHem.transform, minY, maxR, mesh: renderer.mesh }
 }
 
 export function playerModel(parent, lib, look, portrait = false, initialAngle = 0, cachePrefix = '') {
@@ -269,6 +273,8 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
       }
       if (held) held.isActive = false
       toolWeight = 0
+      const blend = clamp(actPose.poseBlend ?? 1, 0, 1)
+      const hop = clamp(actPose.hop || 0, 0, 1)
       const breath = Math.sin(time * 2.67)
       const photoPose = ui.camera?.pose || (ui.cheer ? 'cheer' : ui.wave ? 'wave' : '')
       const mode = actPose.pose || 'sit'
@@ -278,35 +284,83 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
       const swinging = mode === 'swing'
       const sliding = mode === 'slide'
       const air = actPose.airFrac ?? 0.55
+      const standHipY = 2 * legLength + ANKLE - 0.006 - hop * 0.045
       root.transform.setPosition(actPose.x, elevation, actPose.z)
       root.transform.setRotation(0, yaw * DEG, 0)
+
+      let targetHipY = 0.13,
+        targetHipZ = 0,
+        targetHipPitch = actPose.pitch || 0,
+        targetHipRoll = actPose.roll || 0,
+        targetSpinePitch = 0,
+        targetSpineRoll = 0
       if (lying) {
-        hips.transform.setPosition(0, 0.21 + breath * 0.006, 0.1)
-        hips.transform.setRotation(-88, 0, 0)
-        spine.transform.setRotation(breath * 1.2, 0, 0)
+        targetHipY = 0.21 + breath * 0.006
+        targetHipZ = 0.1
+        targetHipPitch = -88
+        targetHipRoll = 0
+        targetSpinePitch = breath * 1.2
       } else if (bouncing) {
-        const hipBounceY = 2 * legLength + ANKLE - 0.006 - (1 - air) * 0.09
-        hips.transform.setPosition(0, hipBounceY, 0)
-        hips.transform.setRotation(0, 0, 0)
-        spine.transform.setRotation(-4 * air + breath * 0.6, 0, Math.sin(time * 3) * 2.2)
+        targetHipY = 2 * legLength + ANKLE - 0.006 - (1 - air) * 0.09
+        targetHipPitch = 0
+        targetHipRoll = 0
+        targetSpinePitch = -4 * air + breath * 0.6
+        targetSpineRoll = Math.sin(time * 3) * 2.2
       } else if (sliding) {
-        hips.transform.setPosition(0, 0.15, 0)
-        hips.transform.setRotation(actPose.pitch || -18, 0, 0)
-        spine.transform.setRotation(-6 + breath * 0.6, 0, 0)
+        targetHipY = 0.15
+        targetHipPitch = actPose.pitch || -18
+        targetHipRoll = 0
+        targetSpinePitch = -6 + breath * 0.6
       } else {
-        hips.transform.setPosition(0, 0.13, 0)
-        hips.transform.setRotation(actPose.pitch || 0, 0, actPose.roll || 0)
+        targetHipY = 0.13
+        targetHipPitch = actPose.pitch || 0
+        targetHipRoll = actPose.roll || 0
         const posePitch = photoPose === 'shy' ? 4 : photoPose === 'cheer' ? -4 : riding ? 5 : 0
         const poseRoll = photoPose === 'shy' ? 4.5 : photoPose === 'hips' ? 2.5 * Math.sin(time * 2.1) : 0
-        spine.transform.setRotation(posePitch + breath * 0.8, 0, poseRoll + Math.sin(time * 1.6) * 1.2)
+        // On the swing, hips stay parallel to the board while spine relaxes gently upright.
+        const swingCounter = swinging ? (actPose.swingTheta || 0) * DEG * 0.42 : 0
+        targetSpinePitch = posePitch + swingCounter + breath * 0.8
+        targetSpineRoll = poseRoll + Math.sin(time * 1.6) * 1.2
       }
+      const standSpinePitch = 4 * hop + breath * 0.57
+      hips.transform.setPosition(0, lerp(standHipY, targetHipY, blend), lerp(0, targetHipZ, blend))
+      hips.transform.setRotation(lerp(0, targetHipPitch, blend), 0, lerp(0, targetHipRoll, blend))
+      spine.transform.setRotation(
+        lerp(standSpinePitch, targetSpinePitch, blend),
+        0,
+        lerp(0, targetSpineRoll, blend),
+      )
+
       if (skirtRig) {
-        const seated = !lying && !bouncing
-        skirtRig.hem.setRotation(seated ? -64 : 0, 0, 0)
-        skirtRig.hem.setPosition(0, seated ? 0.04 : 0, seated ? 0.14 : 0)
-        skirtRig.hem.setScale(seated ? 1.12 : 1, 1, seated ? 1.18 : 1)
-        pendant?.transform.setRotation(seated ? -26 : 0, 0, 0)
+        const seated = skirtSeatedBones({
+          pose: mode,
+          swingTheta: actPose.swingTheta || 0,
+          airFrac: air,
+          minY: skirtRig.minY,
+          maxR: skirtRig.maxR,
+        })
+        const standPush = 0.045 * hop
+        const standLift = 0.015 * hop
+        const standScaleX = 1 + 0.06 * hop
+        const standScaleZ = 1 + 0.12 * hop
+        const applyBone = (bone, target) => {
+          bone.setPosition(
+            lerp(0, target.pos[0], blend),
+            SKIRT_WAIST_Y + lerp(standLift, target.pos[1], blend),
+            lerp(standPush, target.pos[2], blend),
+          )
+          bone.setRotation(lerp(0, target.rot[0], blend), lerp(0, target.rot[1], blend), lerp(0, target.rot[2], blend))
+          bone.setScale(
+            lerp(standScaleX, target.scale[0], blend),
+            lerp(1, target.scale[1], blend),
+            lerp(standScaleZ, target.scale[2], blend),
+          )
+        }
+        applyBone(skirtRig.front, seated.front)
+        applyBone(skirtRig.back, seated.back)
+        pendant?.transform.setRotation(lerp(-14 * hop, seated.pendantX, blend), 0, 0)
       }
+
       neck.transform.setPosition(0, (rig.neck - hip) * chest[1] + breath * 0.004, 0.026)
       const headYaw =
         photoPose === 'peek'
@@ -325,47 +379,81 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
                 ? 7
                 : -8 + breath * 1.4
       const headRoll = photoPose === 'shy' ? -11 : photoPose === 'wave' ? 6 : Math.sin(time * 1.4) * 2.4
-      neck.transform.setRotation(headPitch, headYaw, headRoll)
+      neck.transform.setRotation(
+        lerp(-12 + breath * 1.4, headPitch, blend),
+        lerp(0, headYaw, blend),
+        lerp(0, headRoll, blend),
+      )
       for (const { entity, side, x, z } of tails) {
-        const back = lying ? -8 : swinging ? 14 + Math.abs(actPose.swingTheta || 0) * 28 : sliding ? 24 : bouncing ? 18 * air : 4
-        spring(x, clamp(back + breath * 2, -25, 52), 12, 0.4, dt)
-        spring(z, side * (bouncing || sliding ? 10 : 4), 12, 0.4, dt)
+        const back = lying
+          ? -8
+          : swinging
+            ? 14 + Math.abs(actPose.swingTheta || 0) * 28
+            : sliding
+              ? 24
+              : bouncing
+                ? 18 * air
+                : 4 + 12 * hop
+        spring(x, clamp(lerp(4 + 12 * hop, back, blend) + breath * 2, -25, 52), 12, 0.4, dt)
+        spring(z, side * lerp(4 + 6 * hop, bouncing || sliding ? 10 : 4, blend), 12, 0.4, dt)
         entity.transform.setRotation(x.x, 0, z.x)
       }
       const bt = time + blinkOffset
-      blink((lying && !photoPose) || bt % 4.38 > 4.256 || bt % 10.1 > 9.971)
+      blink((lying && blend > 0.7 && !photoPose) || bt % 4.38 > 4.256 || bt % 10.1 > 9.971)
       for (const { s, upper, lower, leg, calf, foot } of limbs) {
+        let actLegQ, actCalfX, actFootQ
         if (lying) {
-          leg.transform.rotationQuaternion = along(turned(Z, s * 0.04), turned(X, -0.05))
-          calf.transform.setRotation(8, 0, 0)
-          foot.transform.rotationQuaternion = turned(X, 0.16)
+          actLegQ = along(turned(Z, s * 0.04), turned(X, -0.05))
+          actCalfX = 8
+          actFootQ = turned(X, 0.16)
         } else if (bouncing) {
           const tuckAmt = air * 0.65 + (1 - air) * 0.35
-          leg.transform.rotationQuaternion = along(turned(Z, s * 0.08 * air), turned(X, -tuckAmt * 0.95))
-          calf.transform.setRotation(tuckAmt * 105, 0, 0)
-          foot.transform.rotationQuaternion = turned(X, 0.22 * air)
+          actLegQ = along(turned(Z, s * 0.08 * air), turned(X, -tuckAmt * 0.95))
+          actCalfX = tuckAmt * 105
+          actFootQ = turned(X, 0.22 * air)
         } else if (sliding) {
-          leg.transform.rotationQuaternion = along(turned(Z, s * 0.07), turned(X, -1.36))
-          calf.transform.setRotation(18, 0, 0)
-          foot.transform.rotationQuaternion = turned(X, 0.25)
+          actLegQ = along(turned(Z, s * 0.07), turned(X, -1.36))
+          actCalfX = 18
+          actFootQ = turned(X, 0.25)
         } else if (riding) {
-          leg.transform.rotationQuaternion = along(turned(Z, s * 0.34), turned(X, -1.08))
-          calf.transform.setRotation(64, 0, 0)
-          foot.transform.rotationQuaternion = turned(X, 0.12)
+          actLegQ = along(turned(Z, s * 0.34), turned(X, -1.08))
+          actCalfX = 64
+          actFootQ = turned(X, 0.12)
         } else if (swinging) {
           const th = actPose.swingTheta || 0
-          leg.transform.rotationQuaternion = along(turned(Z, s * 0.05), turned(X, -1.48 - th * 0.16))
-          calf.transform.setRotation(clamp(74 - th * 34, 18, 108), 0, 0)
-          foot.transform.rotationQuaternion = turned(X, 0.14)
+          actLegQ = along(turned(Z, s * 0.05), turned(X, -1.46 - th * 0.14))
+          actCalfX = clamp(74 - th * 34, 18, 108)
+          actFootQ = turned(X, 0.14)
         } else {
           // sit / soak
           const kick = Math.sin(time * 2.1 + (s > 0 ? 0 : 1.7)) * 4
-          leg.transform.rotationQuaternion = along(turned(Z, s * 0.06), turned(X, -1.46))
-          calf.transform.setRotation(84 + kick, 0, 0)
-          foot.transform.rotationQuaternion = turned(X, 0.1)
+          actLegQ = along(turned(Z, s * 0.06), turned(X, -1.46))
+          actCalfX = 84 + kick
+          actFootQ = turned(X, 0.1)
+        }
+        if (blend < 0.999) {
+          const hopFlex = hop * 0.48
+          const standLegQ = along(turned(Z, s * 0.03 * hop), turned(X, -hopFlex))
+          const standCalfX = hopFlex * 1.9 * DEG
+          const standFootQ = turned(X, hop * 0.14)
+          const legOut = new Quaternion()
+          const footOut = new Quaternion()
+          Quaternion.slerp(standLegQ, actLegQ, blend, legOut)
+          Quaternion.slerp(standFootQ, actFootQ, blend, footOut)
+          leg.transform.rotationQuaternion = legOut
+          calf.transform.setRotation(lerp(standCalfX, actCalfX, blend), 0, 0)
+          foot.transform.rotationQuaternion = footOut
+        } else {
+          leg.transform.rotationQuaternion = actLegQ
+          calf.transform.setRotation(actCalfX, 0, 0)
+          foot.transform.rotationQuaternion = actFootQ
         }
         const lead = s === -1
-        let swingX, swingY = 0, swingZ, swingLX, swingLZ
+        let swingX,
+          swingY = 0,
+          swingZ,
+          swingLX,
+          swingLZ
         if (photoPose === 'cheer') {
           swingX = -56 - 6 * Math.sin(time * 4.4)
           swingZ = s * (82 + 8 * Math.sin(time * 4.4))
@@ -418,13 +506,17 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
           swingLX = -46
           swingLZ = -s * 16
         }
-        upper.transform.setRotation(swingX, swingY, swingZ)
-        lower.transform.setRotation(swingLX, 0, swingLZ)
+        const standArmX = 4 - 22 * hop
+        const standArmZ = s * (19 + 1.9 * breath + 20 * hop)
+        const standArmLX = -13 - 14 * hop
+        const standArmLZ = s * (-5 - 1.5 * breath)
+        upper.transform.setRotation(lerp(standArmX, swingX, blend), swingY * blend, lerp(standArmZ, swingZ, blend))
+        lower.transform.setRotation(lerp(standArmLX, swingLX, blend), 0, lerp(standArmLZ, swingLZ, blend))
       }
-      shadow.isActive = bouncing
-      if (bouncing) {
+      shadow.isActive = bouncing || blend < 0.85
+      if (shadow.isActive) {
         const distance = Math.max(0, elevation - groundY)
-        const softness = 1 / (1 + distance * 0.48)
+        const softness = (1 / (1 + distance * 0.48)) * (bouncing ? 1 : 1 - blend * 0.7)
         shadow.transform.setScale(softness, 1, softness)
         shadow.transform.setPosition(0, -distance / scale, 0)
       }
@@ -510,17 +602,14 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
       const push = 0.026 * walk + 0.03 * run + 0.074 * tuck + 0.035 * landing
       const flare = run * Math.max(0, fall)
       // Below the belt the cloth hangs down instead of leaning along, turns
-      // with the hips and billows as the body drops.
+      // with the hips and billows as the body drops. Both hem bones pivot at the waist.
       const hang = (-0.5 * pitch - 2.5 * run * fall) / DEG,
         turnY = (lerp(6, 17, run) * drive) / DEG
-      const waist = 0.6
-      skirtRig.hem.setRotation(hang * DEG, turnY * DEG, 0)
-      skirtRig.hem.setPosition(
-        -waist * Math.sin(hang) * Math.sin(turnY) - 0.6 * shift,
-        waist * (1 - Math.cos(hang)) + 0.018 * lift + 0.022 * flare,
-        push - waist * Math.sin(hang) * Math.cos(turnY),
-      )
-      skirtRig.hem.setScale(1 + 0.08 * lift + 0.07 * flare, 1, 1 + 0.2 * lift + 0.07 * flare)
+      for (const bone of [skirtRig.front, skirtRig.back]) {
+        bone.setRotation(hang * DEG, turnY * DEG, 0)
+        bone.setPosition(-0.6 * shift, SKIRT_WAIST_Y + 0.018 * lift + 0.022 * flare, push)
+        bone.setScale(1 + 0.08 * lift + 0.07 * flare, 1, 1 + 0.2 * lift + 0.07 * flare)
+      }
       pendant?.transform.setRotation(-30 * lift - 7 * run * fall, 0, 7 * drive)
     }
     neck.transform.setPosition(0, (rig.neck - hip) * chest[1] + breath * 0.004 - 0.006 * run * fall, 0.026)

@@ -477,6 +477,33 @@ export function localToWorld(o, lx, lz) {
   }
 }
 
+export function transitionConfig(id) {
+  if (FLOOR_MATS.has(id)) return { mountDuration: 0.3, mountArc: 0.03, dismountDuration: 0.26, dismountArc: 0.03 }
+  const seat = SEAT_SPECS[id]
+  if (seat) {
+    if (seat.kind === 'lie') {
+      const low = id === 'sleepingBag'
+      return { mountDuration: 0.42, mountArc: low ? 0.08 : 0.24, dismountDuration: 0.36, dismountArc: low ? 0.08 : 0.22 }
+    }
+    if (seat.kind === 'soak') return { mountDuration: 0.42, mountArc: 0.34, dismountDuration: 0.36, dismountArc: 0.34 }
+    const arc = clamp((seat.y || 0.45) * 0.34, 0.06, 0.22)
+    return { mountDuration: 0.34, mountArc: arc, dismountDuration: 0.3, dismountArc: clamp(arc * 0.9, 0.06, 0.2) }
+  }
+  const rides = {
+    carousel: { mountDuration: 0.42, mountArc: 0.28, dismountDuration: 0.36, dismountArc: 0.26 },
+    ferrisWheel: { mountDuration: 0.46, mountArc: 0.26, dismountDuration: 0.42, dismountArc: 0.24 },
+    teacupRide: { mountDuration: 0.4, mountArc: 0.32, dismountDuration: 0.36, dismountArc: 0.3 },
+    swing: { mountDuration: 0.38, mountArc: 0.24, dismountDuration: 0.34, dismountArc: 0.24 },
+    slide: { mountDuration: 0.28, mountArc: 0.14, dismountDuration: 0.24, dismountArc: 0.12 },
+    seesaw: { mountDuration: 0.38, mountArc: 0.26, dismountDuration: 0.34, dismountArc: 0.24 },
+    trampoline: { mountDuration: 0.36, mountArc: 0.4, dismountDuration: 0.34, dismountArc: 0.34 },
+    springHorse: { mountDuration: 0.38, mountArc: 0.3, dismountDuration: 0.34, dismountArc: 0.26 },
+  }
+  return rides[id] || { mountDuration: 0.34, mountArc: 0.16, dismountDuration: 0.3, dismountArc: 0.15 }
+}
+
+const angleDelta = (a) => Math.atan2(Math.sin(a), Math.cos(a))
+
 // Pick the seat index closest to the player (or lowest gondola on Ferris wheel).
 export function pickSeatIndex(o, player, startPhase = 0) {
   if (o.id === 'ferrisWheel') {
@@ -487,6 +514,36 @@ export function pickSeatIndex(o, player, startPhase = 0) {
       const y = Math.sin(startPhase + (i * TAU) / cars)
       if (y < low) {
         low = y
+        best = i
+      }
+    }
+    return best
+  }
+  if (o.id === 'carousel') {
+    const { radius } = RIDE_SPEC.carousel
+    let best = 0,
+      near = Infinity
+    for (let i = 0; i < 4; i++) {
+      const theta = startPhase + (i * TAU) / 4
+      const w = localToWorld(o, Math.sin(theta) * radius, Math.cos(theta) * radius)
+      const d = Math.hypot(w.x - player.x, w.z - player.z)
+      if (d < near) {
+        near = d
+        best = i
+      }
+    }
+    return best
+  }
+  if (o.id === 'teacupRide') {
+    const { radius, cups } = RIDE_SPEC.teacupRide
+    let best = 0,
+      near = Infinity
+    for (let i = 0; i < cups; i++) {
+      const orb = startPhase + (i * TAU) / cups
+      const w = localToWorld(o, Math.sin(orb) * radius, Math.cos(orb) * radius)
+      const d = Math.hypot(w.x - player.x, w.z - player.z)
+      if (d < near) {
+        near = d
         best = i
       }
     }
@@ -507,11 +564,20 @@ export function pickSeatIndex(o, player, startPhase = 0) {
   return best
 }
 
-// Advance an active ride/seat phase by dt seconds.
+// Advance an active ride/seat phase (and any active mount transition) by dt seconds.
 export function stepActivityPhase(act, dt) {
-  act.age += dt
+  const mounting = !!act.mount
+  if (act.mount) {
+    act.mount.elapsed += dt
+    if (act.mount.elapsed >= act.mount.duration) act.mount = null
+  }
   act.boost = Math.max(0, act.boost - dt * 0.45)
   const id = act.id
+  if (id === 'slide') {
+    if (!mounting) act.age += dt
+    return
+  }
+  act.age += dt
   if (id === 'carousel') {
     const s = RIDE_SPEC.carousel
     act.phase += dt * (s.rideSpeed + act.boost * s.boostSpeed)
@@ -523,29 +589,27 @@ export function stepActivityPhase(act, dt) {
     act.phase += dt * (s.rideSpeed + act.boost * s.boostSpeed)
   } else if (id === 'swing') {
     const s = RIDE_SPEC.swing
-    act.phase += dt * (s.rideSpeed + act.boost * s.boostSpeed)
+    act.phase += dt * (mounting ? s.idleSpeed : s.rideSpeed + act.boost * s.boostSpeed)
   } else if (id === 'seesaw') {
     const s = RIDE_SPEC.seesaw
-    act.phase += dt * (s.rideSpeed + act.boost * s.boostSpeed)
+    if (!mounting) act.phase += dt * (s.rideSpeed + act.boost * s.boostSpeed)
   } else if (id === 'trampoline') {
     const s = RIDE_SPEC.trampoline
-    act.phase += dt * (s.rideSpeed + act.boost * s.boostSpeed)
+    if (!mounting) act.phase += dt * (s.rideSpeed + act.boost * s.boostSpeed)
   } else if (id === 'springHorse') {
     const s = RIDE_SPEC.springHorse
-    act.phase += dt * (s.rideSpeed + act.boost * s.boostSpeed)
+    act.phase += dt * (mounting ? s.idleSpeed : s.rideSpeed + act.boost * s.boostSpeed)
   } else if (id === 'rockingChair') {
     const s = RIDE_SPEC.rockingChair
-    act.phase += dt * (s.rideSpeed + act.boost * s.boostSpeed)
+    act.phase += dt * (mounting ? s.idleSpeed : s.rideSpeed + act.boost * s.boostSpeed)
   }
 }
 
-// Compute the player's world position, height offset (above object ground),
-// facing angle, body pitch/roll and animation pose for any active activity.
-export function activityPose(act, o) {
-  if (!act || !o) return null
+function rawActivityPose(act, o) {
   const id = o.id
   const phase = act.phase || 0
   const boost = act.boost || 0
+  const rideAge = act.mount ? 0 : Math.max(0, (act.age || 0) - (act.mountDuration || 0))
 
   if (id === 'carousel') {
     const s = RIDE_SPEC.carousel
@@ -610,10 +674,12 @@ export function activityPose(act, o) {
 
   if (id === 'swing') {
     const s = RIDE_SPEC.swing
-    const ramp = smooth(0, 0.45, act.age || 0)
+    const ramp = smooth(0, 0.45, rideAge)
     const theta = Math.sin(phase) * (lerp(s.idleAmp, s.rideAmp, ramp) + boost * s.boostAmp)
-    const lz = Math.sin(theta) * s.ropeLen
-    const ly = s.pivotY - Math.cos(theta) * s.ropeLen
+    // Seat cushion top sits snugly under the seated hips along the rope normal.
+    const riderLen = s.ropeLen - 0.028
+    const lz = Math.sin(theta) * riderLen
+    const ly = s.pivotY - Math.cos(theta) * riderLen
     const w = localToWorld(o, 0, lz)
     return {
       x: w.x,
@@ -621,7 +687,8 @@ export function activityPose(act, o) {
       z: w.z,
       angle: w.yaw,
       pose: 'swing',
-      pitch: -theta * DEG * 0.45,
+      // Hips tilt in lock-step with the swing board so the plank never cuts into the skirt.
+      pitch: -theta * DEG * 0.92,
       roll: 0,
       swingTheta: theta,
       camLift: 0.2,
@@ -666,14 +733,14 @@ export function activityPose(act, o) {
       pose,
       pitch,
       roll: 0,
-      done: t >= RIDE_SPEC.slide.duration,
+      done: !act.mount && t >= RIDE_SPEC.slide.duration,
       camLift: ly * 0.3,
     }
   }
 
   if (id === 'seesaw') {
     const s = RIDE_SPEC.seesaw
-    const ramp = smooth(0, 0.35, act.age || 0)
+    const ramp = smooth(0, 0.35, rideAge)
     const tilt = lerp(s.idleTilt, Math.sin(phase) * (s.rideAmp + boost * s.boostAmp), ramp)
     const lx = -s.seatX * Math.cos(tilt)
     const ly = s.pivotY - s.seatX * Math.sin(tilt) + s.seatPad
@@ -711,7 +778,7 @@ export function activityPose(act, o) {
 
   if (id === 'springHorse') {
     const s = RIDE_SPEC.springHorse
-    const ramp = smooth(0, 0.38, act.age || 0)
+    const ramp = smooth(0, 0.38, rideAge)
     const rock = Math.sin(phase) * (lerp(s.idleAmp, s.rideAmp, ramp) + boost * s.boostAmp)
     const lz = Math.sin(rock) * (s.saddleY - s.pivotY)
     const ly = s.pivotY + Math.cos(rock) * (s.saddleY - s.pivotY)
@@ -733,7 +800,8 @@ export function activityPose(act, o) {
   const [lx, lz] = spec.spots[act.seatIndex || 0] || spec.spots[0]
   if (spec.kind === 'rock') {
     const s = RIDE_SPEC.rockingChair
-    const rock = Math.sin(phase) * (s.rideAmp + boost * s.boostAmp)
+    const ramp = smooth(0, 0.35, rideAge)
+    const rock = Math.sin(phase) * (lerp(s.idleAmp, s.rideAmp, ramp) + boost * s.boostAmp)
     const w = localToWorld(o, lx, lz + Math.sin(rock) * 0.16)
     return {
       x: w.x,
@@ -756,6 +824,82 @@ export function activityPose(act, o) {
     pitch: 0,
     roll: 0,
     camLift: 0,
+  }
+}
+
+// Compute the player's world position, height offset (above object ground),
+// facing angle, body pitch/roll, posture blend and animation pose for any active activity.
+export function activityPose(act, o) {
+  if (!act || !o) return null
+  const target = rawActivityPose(act, o)
+  if (!target) return null
+  const m = act.mount
+  if (!m || !(m.duration > 0)) {
+    return { ...target, poseBlend: 1, hop: 0, mounting: false }
+  }
+  const rawU = clamp((m.elapsed || 0) / m.duration, 0, 1)
+  const u = rawU * rawU * (3 - 2 * rawU)
+  const hop = Math.sin(rawU * Math.PI)
+  const dAng = angleDelta(target.angle - (m.fromAngle || 0))
+  return {
+    ...target,
+    x: lerp(m.fromX, target.x, u),
+    y: lerp(m.fromY || 0, target.y, u) + hop * (m.arc || 0),
+    z: lerp(m.fromZ, target.z, u),
+    angle: (m.fromAngle || 0) + dAng * u,
+    pitch: (target.pitch || 0) * u,
+    roll: (target.roll || 0) * u,
+    swingTheta: (target.swingTheta || 0) * u,
+    camLift: (target.camLift || 0) * u,
+    poseBlend: u,
+    hop,
+    mounting: rawU < 1,
+  }
+}
+
+// Evaluate a dismount or walk-through transition (`ui.transition` / `v.transition`).
+// `toPos` supplies the live target world coordinates `{ x, y, z, angle }`.
+export function transitionPose(tr, toPos = null) {
+  if (!tr || !(tr.duration > 0)) return null
+  const rawU = clamp((tr.elapsed || 0) / tr.duration, 0, 1)
+  const u = rawU * rawU * (3 - 2 * rawU)
+  const tx = toPos?.x ?? tr.toX
+  const ty = toPos?.y ?? tr.toY ?? 0
+  const tz = toPos?.z ?? tr.toZ
+  if (tr.kind === 'walk') {
+    const targetAng = tr.toAngle ?? toPos?.angle ?? tr.fromAngle ?? 0
+    const dAng = angleDelta(targetAng - (tr.fromAngle || 0))
+    return {
+      kind: 'walk',
+      x: lerp(tr.fromX, tx, u),
+      y: lerp(tr.fromY ?? ty, ty, u),
+      z: lerp(tr.fromZ, tz, u),
+      angle: (tr.fromAngle || 0) + dAng * smooth(0, 0.35, rawU),
+      velocity: tr.speed || 3.4,
+      walking: true,
+      done: rawU >= 1,
+    }
+  }
+  const inv = 1 - u
+  const hop = Math.sin(rawU * Math.PI)
+  const targetAng = toPos?.angle ?? tr.toAngle ?? tr.fromAngle ?? 0
+  const dAng = angleDelta(targetAng - (tr.fromAngle || 0))
+  return {
+    kind: 'dismount',
+    x: lerp(tr.fromX, tx, u),
+    y: lerp(tr.fromY ?? ty, ty, u) + hop * (tr.arc || 0),
+    z: lerp(tr.fromZ, tz, u),
+    angle: (tr.fromAngle || 0) + dAng * u,
+    pose: tr.pose || 'sit',
+    pitch: (tr.fromPitch || 0) * inv,
+    roll: (tr.fromRoll || 0) * inv,
+    swingTheta: (tr.fromSwingTheta || 0) * inv,
+    airFrac: tr.fromAirFrac ?? 0.5,
+    camLift: (tr.fromCamLift || 0) * inv,
+    poseBlend: (tr.fromPoseBlend ?? 1) * inv,
+    hop,
+    dismounting: true,
+    done: rawU >= 1,
   }
 }
 
