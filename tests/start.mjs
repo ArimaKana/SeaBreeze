@@ -47,6 +47,10 @@ try {
     const page = await open({ width, height }, { mobile })
     await live(page)
     assert.equal(await page.getByRole('heading', { name: '海风茶话会' }).count(), 1)
+    assert(
+      await page.locator('.start-page h1 img').evaluate((img) => img.complete && img.naturalWidth > 0),
+      name + ' title logo loaded',
+    )
     const title = await page.locator('.start-page h1').boundingBox()
     const start = await startButton(page).boundingBox()
     assert(title.x >= 0 && title.y >= 0 && title.x + title.width <= width * 0.55, name + ' title fits')

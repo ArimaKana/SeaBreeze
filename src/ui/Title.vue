@@ -2,16 +2,9 @@
 import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { RotateCw } from 'lucide-vue-next'
 import { startTour } from '../scene/tour.js'
+import titleLogo from '../assets/title-logo.webp'
 const props = defineProps({ world: Object, look: Object, busy: Boolean })
 const emit = defineEmits(['start', 'fail'])
-// Each glyph sits a little off its line: [character, x, y, tilt, colour].
-const letters = [
-  ['海', 88, 176, -5, 'cream'],
-  ['风', 290, 160, 4, 'cream'],
-  ['茶', 4, 364, -4, 'sun'],
-  ['话', 202, 356, 2, 'sun'],
-  ['会', 398, 362, -3, 'sun'],
-]
 // [top, width, seconds to cross, how far along it starts]
 const clouds = [
   [4, 25, 150, 0.12],
@@ -81,22 +74,7 @@ onBeforeUnmount(() => {
     <canvas v-show="!frozen" ref="canvas" class="island" aria-hidden="true"></canvas>
     <canvas v-show="frozen" ref="still" class="island" aria-hidden="true"></canvas>
     <h1 aria-label="海风茶话会">
-      <svg viewBox="-24 -30 640 452" aria-hidden="true">
-        <g v-for="layer in ['shade', 'rim', 'ink']" :key="layer" :class="layer">
-          <text
-            v-for="[letter, x, y, tilt, tone] in letters"
-            :key="letter"
-            :class="tone"
-            :transform="`translate(${x} ${y}) rotate(${tilt} 95 -70)`"
-          >
-            {{ letter }}
-          </text>
-          <g class="sprout" transform="translate(284 24) rotate(8)">
-            <path d="M0 0Q-6 -44 48 -44Q44 -4 0 0" />
-            <path d="M0 0Q4 -30 -40 -30Q-36 -2 0 0" />
-          </g>
-        </g>
-      </svg>
+      <img :src="titleLogo" alt="" width="892" height="606" decoding="sync" fetchpriority="high" draggable="false" />
     </h1>
     <div class="prompt" :class="{ busy }">
       <!-- A click anywhere on the page starts the game, this one included. -->
@@ -159,47 +137,13 @@ h1 {
   margin: 0;
   animation: pop-in 0.5s ease-out;
 }
-h1 svg {
+h1 img {
+  display: block;
   width: 100%;
-  overflow: visible;
-}
-h1 text {
-  font-size: 190px;
-  font-weight: 900;
-}
-h1 g {
-  stroke-linejoin: round;
-  stroke-linecap: round;
-}
-.shade,
-.rim {
-  stroke-width: 46px;
-}
-.shade {
-  fill: #0f5a33;
-  stroke: #0f5a33;
-  transform: translateY(11px);
-}
-.rim {
-  fill: #1c7d46;
-  stroke: #1c7d46;
-}
-/* A stroke in the same colour rounds and fattens whichever system font is used. */
-.ink {
-  stroke-width: 11px;
-}
-.ink .cream {
-  fill: #fff7df;
-  stroke: #fff7df;
-}
-.ink .sun {
-  fill: #ffed74;
-  stroke: #ffed74;
-}
-.ink .sprout {
-  fill: #c9ec3f;
-  stroke: #c9ec3f;
-  stroke-width: 3px;
+  height: auto;
+  user-select: none;
+  pointer-events: none;
+  filter: drop-shadow(0 10px 20px rgba(13, 77, 48, 0.2));
 }
 .prompt {
   position: absolute;
