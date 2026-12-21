@@ -28,6 +28,10 @@ function longSleeves(wear) {
     'frostCape',
     'turtleneck',
     'paddedCoat',
+    'qixiong',
+    'beizi',
+    'mingAo',
+    'hechang',
   ].includes(wear.top)
 }
 
@@ -78,7 +82,7 @@ function topDetails(p, wear) {
     return
   }
   const bib = wear.bottom === 'bib' || wear.bottom === 'apron'
-  if (!['turtleneck', 'poncho', 'paddedCoat'].includes(wear.top)) {
+  if (!['turtleneck', 'poncho', 'paddedCoat', 'hechang'].includes(wear.top)) {
     lathe(
       p,
       wear.top === 'cherries' ? '#c52c46' : cream,
@@ -895,8 +899,10 @@ export function shoe(p, wear, side) {
     snow = style === 'snowboots',
     ankle = style === 'ankleBoots',
     furBoot = style === 'furBoots',
+    xiuhua = style === 'xiuhua',
+    cloudBoot = style === 'cloudBoots',
     strap = style === 'strap'
-  const sole = style === 'lace' || style === 'sneaker' || snow || furBoot ? cream : trim
+  const sole = style === 'lace' || style === 'sneaker' || snow || furBoot || xiuhua || cloudBoot ? cream : trim
   lathe(
     p,
     sole,
@@ -975,6 +981,36 @@ export function shoe(p, wear, side) {
       ball(p, '#fffef4', side * 0.074, y + 0.005, z + 0.012, 0.016)
     }
     rod(p, trim, [0, 0.042, 0.132], [0, 0.068, 0.054], 0.012)
+  } else if (xiuhua) {
+    // Traditional Chinese upturned-toe embroidered Hanfu silk shoes (绣花翘头履)
+    ball(p, color, 0, 0.008, 0.184, 0.048, 0.024, 0.056, 18).rotation.x = -0.68
+    ball(p, brass, 0, 0.032, 0.222, 0.024, 0.024, 0.018, 14)
+    ring(p, brass, 0, 0.046, -0.014, 0.094, 0.011, 22).rotation.x = turn
+    // Delicate embroidered 5-petal blossom perched crisply on the vamp
+    const fl = group(p, 0, 0.046, 0.132).setRotation(-1.05, 0, 0)
+    for (let i = 0; i < 5; i++) {
+      const a = (i * tau) / 5
+      ball(fl, cream, 0.026 * Math.sin(a), 0.026 * Math.cos(a), 0, 0.016, 0.024, 0.01, 12).rotation.z = -a
+    }
+    ball(fl, brass, 0, 0, 0.011, 0.017)
+  } else if (cloudBoot) {
+    // Winter Hanfu fur-trimmed upturned cloud-toe boots (云头暖靴)
+    const fur = '#f8fbff'
+    ball(p, color, 0, 0.01, 0.186, 0.052, 0.026, 0.058, 18).rotation.x = -0.66
+    // Gilded ruyi cloud scroll appliqué standing cleanly outside the upturned toe
+    for (const [cx, cy, cz, r] of [
+      [0, 0.036, 0.228, 0.026],
+      [-0.028, 0.022, 0.212, 0.019],
+      [0.028, 0.022, 0.212, 0.019],
+    ])
+      ball(p, brass, cx, cy, cz, r, r * 0.9, r * 0.72, 12)
+    cyl(p, color, 0, 0.076, -0.005, 0.098, 0.156, 0.11, 22)
+    box(p, brass, 0, 0.074, 0.098, 0.024, 0.118, 0.012, 0.006)
+    for (let i = 0; i < 12; i++) {
+      const a = (i * tau) / 12
+      ball(p, fur, 0.108 * Math.sin(a), 0.15, -0.005 + 0.108 * Math.cos(a), 0.042, 0.038, 0.042, 10)
+    }
+    ball(p, brass, side * 0.108, 0.098, 0.026, 0.017)
   } else if (boot) {
     cyl(p, color, 0, 0.09, -0.005, 0.098, 0.182, 0.111, 20)
     cyl(p, trim, 0, 0.18, -0.005, 0.115, 0.037, 0.116, 20)
@@ -1035,6 +1071,43 @@ function backpack(p, wear) {
   const col = wear.bagColor,
     trim = tintHex(col, -0.28)
   for (const s of [-1, 1]) rod(p, trim, [s * 0.203, 0.973, -0.084], [s * 0.242, 0.701, -0.111], 0.045)
+  if (wear.bag === 'fanBag') {
+    // Traditional Chinese round embroidered silk fan (团扇) paired with a jade-tassel brocade sachet (锦囊).
+    const bamboo = '#c8924d',
+      silk = '#fffaf0',
+      jade = '#59b59f'
+    for (const s of [-1, 1]) rod(p, brass, [s * 0.11, 0.875, -0.258], [s * 0.203, 0.973, -0.084], 0.022)
+    const fan = group(p, 0.04, 0.748, -0.322).setRotation(0.06, 0, -0.18)
+    cyl(fan, silk, 0, 0, 0, 0.202, 0.024, 0.202, 32).rotation.x = turn
+    ring(fan, bamboo, 0, 0, 0, 0.206, 0.015, 32)
+    ring(fan, col, 0, 0, -0.012, 0.176, 0.008, 32)
+    // Sculpted pink lotus & emerald leaves embroidered on the visible back face of the silk fan
+    rod(fan, '#4a9976', [-0.01, -0.136, -0.016], [0.01, 0.008, -0.016], 0.007)
+    ball(fan, '#479b78', -0.062, -0.046, -0.018, 0.05, 0.026, 0.01, 14).rotation.z = 0.42
+    ball(fan, '#5db38c', 0.062, -0.032, -0.018, 0.044, 0.022, 0.01, 14).rotation.z = -0.38
+    for (const [lx, ly, rz, c] of [
+      [-0.038, 0.036, 0.52, '#f28aa8'],
+      [0.038, 0.036, -0.52, '#f28aa8'],
+      [-0.02, 0.05, 0.24, '#ffc2d4'],
+      [0.02, 0.05, -0.24, '#ffc2d4'],
+      [0, 0.058, 0, '#ffe8f0'],
+    ])
+      ball(fan, c, lx, ly, -0.022, 0.022, 0.048, 0.012, 12).rotation.z = rz
+    ball(fan, brass, 0, 0.038, -0.03, 0.017)
+    // Bamboo fan handle + jade bead + golden tassel (proportioned cleanly inside back & thumbnail bounds)
+    rod(fan, bamboo, [0, -0.198, 0], [0, -0.268, -0.004], 0.016, 0.014)
+    ball(fan, jade, 0, -0.278, -0.004, 0.02)
+    cyl(fan, brass, 0, -0.31, -0.004, 0.02, 0.048, 0.009, 14)
+    // Plump embroidered brocade sachet (荷包香囊) resting snugly beside the lower fan
+    const pouch = group(p, -0.14, 0.615, -0.334).setRotation(0, 0, 0.14)
+    ball(pouch, col, 0, 0, 0, 0.094, 0.102, 0.072, 20)
+    ring(pouch, brass, 0, 0.082, 0, 0.05, 0.013, 18).rotation.x = turn
+    ball(pouch, cream, 0, 0.108, 0, 0.052, 0.026, 0.042, 14)
+    ball(pouch, brass, 0, 0.005, -0.068, 0.024, 0.024, 0.012, 12)
+    rod(pouch, brass, [0, -0.1, 0], [0, -0.148, 0], 0.008)
+    cyl(pouch, '#df4f47', 0, -0.18, 0, 0.024, 0.058, 0.011, 14)
+    return
+  }
   if (wear.bag === 'wreath') {
     // Spring round woven rattan bag crowned with pastel daisies & trailing ribbon bow.
     const weave = tintHex(col, -0.18)

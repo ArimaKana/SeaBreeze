@@ -1,5 +1,5 @@
-import { ball, box, cyl, group, join, lathe, rod, surface, tau } from './shapes.js'
-import { computeVertexNormals, latheGeom, tintHex } from './geometry.js'
+import { ball, box, cyl, group, join, lathe, ring, rod, surface, tau } from './shapes.js'
+import { computeVertexNormals, latheGeom, smooth, tintHex } from './geometry.js'
 import { bow, flowerPin, gold, ivory } from './tailoring.js'
 import { skirtPrint } from './skirtPrints.js'
 
@@ -26,6 +26,37 @@ function drape(profile, folds, fullness, scallop = 0) {
   }
   computeVertexNormals(mesh)
   // Both copies of the back seam share a normal, but have different UVs.
+  for (let j = 0; j < profile.length * 3; j++) {
+    const last = segments * profile.length * 3 + j
+    mesh.normals[j] = mesh.normals[last] = (mesh.normals[j] + mesh.normals[last]) / 2
+  }
+  return mesh
+}
+
+// Authentic Ming Mamianqun (马面裙) geometry: flat rectangular front & back apron panels (裙门)
+// flanked by crisp deep knife pleats along both sides.
+function mamianDrape(profile, folds, fullness) {
+  const segments = folds * 8
+  const mesh = latheGeom(profile, segments)
+  const hem = profile[0][1],
+    waist = profile.at(-1)[1]
+  for (let i = 0; i <= segments; i++) {
+    const angle = (i / segments - 0.5) * tau
+    const sideMask = smooth(0.32, 0.48, Math.abs(Math.sin(angle)))
+    const fold = Math.cos(angle * folds) * sideMask
+    const panelLift = 0.008 * (1 - sideMask)
+    for (let j = 0; j < profile.length; j++) {
+      const index = i * profile.length + j
+      const [r, y] = profile[j]
+      const t = (y - hem) / (waist - hem)
+      const radius = r + (1 - t) * (fullness * fold + panelLift)
+      mesh.positions[3 * index] = radius * Math.sin(angle)
+      mesh.positions[3 * index + 1] = y
+      mesh.positions[3 * index + 2] = radius * Math.cos(angle) * 0.89
+      mesh.uvs[2 * index + 1] = t
+    }
+  }
+  computeVertexNormals(mesh)
   for (let j = 0; j < profile.length * 3; j++) {
     const last = segments * profile.length * 3 + j
     mesh.normals[j] = mesh.normals[last] = (mesh.normals[j] + mesh.normals[last]) / 2
@@ -471,6 +502,179 @@ export function printedSkirt(p, { bottom, bottomColor: color }, engine) {
       rod(knot, gold, [0, 0, 0], [x, y, 0], 0.006)
       cyl(knot, crimson, x, y - 0.044, 0, 0.024, 0.086, 0.01)
       ball(knot, gold, x, y, 0, 0.016)
+    }
+  } else if (bottom === 'poqun') {
+    // Spring Tang-dynasty multi-gore Qixiong Ruqun skirt (花朝破裙) with flowing peach silk sashes.
+    mesh = drape(
+      [
+        [0.44, 0.196],
+        [0.422, 0.285],
+        [0.382, 0.425],
+        [0.338, 0.555],
+        [0.296, 0.662],
+      ],
+      16,
+      0.017,
+    )
+    const peach = '#ee7a8d'
+    // Soft apricot-gold waist transition blends continuously from the high chest-band of qixiong into the striped skirt
+    sash(p, '#ffe5b0')
+    lathe(
+      p,
+      gold,
+      0,
+      0,
+      0,
+      [
+        [0.312, 0.654],
+        [0.306, 0.665],
+      ],
+      48,
+    ).scale.z = 0.89
+    backBow(p, peach)
+    pendant = group(null, -0.088, 0.658, 0.265)
+    const ribbons = group(pendant).setRotation(-0.24, -0.26, 0)
+    for (const [s, col] of [
+      [-1, '#42b197'],
+      [1, peach],
+    ]) {
+      const x = s * 0.03,
+        y = -0.155 + s * 0.026
+      rod(ribbons, col, [0, 0, 0], [x, y, 0], 0.013, 0.009)
+      ball(ribbons, gold, x, y - 0.006, 0, 0.014)
+    }
+    flowerPin(group(ribbons, 0, 0, 0.008).setScale(0.92), '#fff4f8', gold)
+  } else if (bottom === 'baidie') {
+    // Summer Song-dynasty finely pleated Baidie lotus skirt (百迭荷裙) with carved jade pendant & tassels.
+    mesh = drape(
+      [
+        [0.418, 0.198],
+        [0.402, 0.295],
+        [0.368, 0.445],
+        [0.33, 0.565],
+        [0.296, 0.662],
+      ],
+      20,
+      0.013,
+    )
+    const jade = '#3c8c72'
+    sash(p, jade)
+    lathe(
+      p,
+      '#fffdf8',
+      0,
+      0,
+      0,
+      [
+        [0.302, 0.672],
+        [0.295, 0.684],
+      ],
+      48,
+    ).scale.z = 0.89
+    pendant = group(null, 0.095, 0.658, 0.264)
+    const charm = group(pendant).setRotation(-0.25, 0.28, 0)
+    rod(charm, gold, [0, 0, 0], [0, -0.068, 0], 0.006)
+    ring(charm, '#72cbb5', 0, -0.088, 0.004, 0.028, 0.009, 20)
+    ball(charm, gold, 0, -0.056, 0.004, 0.014)
+    for (const [s, col] of [
+      [-1, '#f48ea8'],
+      [1, jade],
+    ]) {
+      const x = s * 0.024,
+        y = -0.15 + s * 0.016
+      rod(charm, gold, [0, -0.114, 0.004], [x, y, 0.004], 0.005)
+      cyl(charm, col, x, y - 0.038, 0.004, 0.02, 0.074, 0.009, 14)
+    }
+  } else if (bottom === 'mamian') {
+    // Autumn Ming-dynasty brocade Mamianqun (织金马面裙): flat front/back apron panels + deep pleated sides + center jade pendant.
+    mesh = mamianDrape(
+      [
+        [0.436, 0.196],
+        [0.418, 0.29],
+        [0.378, 0.44],
+        [0.334, 0.56],
+        [0.296, 0.662],
+      ],
+      20,
+      0.02,
+    )
+    const indigo = '#2f3266'
+    sash(p, indigo)
+    lathe(
+      p,
+      gold,
+      0,
+      0,
+      0,
+      [
+        [0.315, 0.648],
+        [0.313, 0.66],
+      ],
+      48,
+    ).scale.z = 0.89
+    lathe(
+      p,
+      gold,
+      0,
+      0,
+      0,
+      [
+        [0.296, 0.692],
+        [0.29, 0.704],
+      ],
+      48,
+    ).scale.z = 0.89
+    // Centered Ming waist jade plaque & crimson-gold tassels hanging straight down the flat front apron panel
+    pendant = group(null, 0, 0.658, 0.274)
+    const plaque = group(pendant).setRotation(-0.22, 0, 0)
+    box(plaque, gold, 0, -0.026, 0.006, 0.056, 0.056, 0.015, 0.008).rotation.z = Math.PI / 4
+    box(plaque, '#e9faf4', 0, -0.026, 0.014, 0.036, 0.036, 0.012, 0.006).rotation.z = Math.PI / 4
+    for (const s of [-1, 1]) {
+      const x = s * 0.028,
+        y = -0.135 + s * 0.018
+      rod(plaque, gold, [0, -0.056, 0.008], [x, y, 0.008], 0.006)
+      ball(plaque, gold, x, y, 0.008, 0.015)
+      cyl(plaque, '#c9384e', x, y - 0.044, 0.008, 0.022, 0.084, 0.01, 14)
+    }
+  } else if (bottom === 'songhe') {
+    // Winter pine-and-crane brocade Hanfu long skirt (松鹤织锦裙) with snowy silk sash & jade peace-buckle tassels.
+    mesh = drape(
+      [
+        [0.432, 0.194],
+        [0.412, 0.295],
+        [0.372, 0.445],
+        [0.332, 0.565],
+        [0.296, 0.662],
+      ],
+      14,
+      0.014,
+    )
+    sash(p, '#f7fbff')
+    lathe(
+      p,
+      gold,
+      0,
+      0,
+      0,
+      [
+        [0.306, 0.666],
+        [0.299, 0.678],
+      ],
+      48,
+    ).scale.z = 0.89
+    pendant = group(null, 0.102, 0.658, 0.264)
+    const charm = group(pendant).setRotation(-0.25, 0.28, 0)
+    rod(charm, gold, [0, 0, 0], [0, -0.062, 0], 0.006)
+    ring(charm, '#72cbb5', 0, -0.082, 0.004, 0.029, 0.01, 20)
+    ball(charm, gold, 0, -0.052, 0.004, 0.015)
+    for (const [s, col] of [
+      [-1, '#f7fbff'],
+      [1, '#2d7484'],
+    ]) {
+      const x = s * 0.026,
+        y = -0.145 + s * 0.018
+      rod(charm, gold, [0, -0.108, 0.004], [x, y, 0.004], 0.005)
+      cyl(charm, col, x, y - 0.04, 0.004, 0.021, 0.078, 0.009, 14)
     }
   } else {
     mesh = drape(

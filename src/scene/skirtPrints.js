@@ -591,6 +591,332 @@ function plumSnowPrint(ctx, color) {
   ctx.fillRect(0, 122, 512, 3)
 }
 
+function poqunPrint(ctx, color) {
+  // Spring Tang 16-gore striped Ruqun (花朝破裙): alternating apricot-gold & peach-blush vertical panels
+  // painted with spring willow boughs, peach blossoms, gliding swallows & gilded Tang brocade hem.
+  for (let i = 0; i < 16; i++) {
+    const x = i * 32
+    const alt = i % 2 === 1
+    const g = ctx.createLinearGradient(0, 0, 0, 128)
+    if (alt) {
+      g.addColorStop(0, '#fff0f2')
+      g.addColorStop(0.42, '#f9bcc9')
+      g.addColorStop(1, '#ee8ca2')
+    } else {
+      g.addColorStop(0, tintHex(color, 0.42))
+      g.addColorStop(0.5, color)
+      g.addColorStop(1, tintHex(color, -0.14))
+    }
+    ctx.fillStyle = g
+    ctx.fillRect(x, 0, 32, 128)
+    ctx.fillStyle = '#f5cb6e70'
+    ctx.fillRect(x, 0, 1.4, 112)
+  }
+  // Flowing spring willow boughs, blooming peach blossoms & paired swallows
+  ctx.lineCap = 'round'
+  for (let i = 0; i < 4; i++) {
+    const x = i * 128 + 8
+    // Graceful drooping willow branch
+    ctx.strokeStyle = '#4c9869'
+    ctx.lineWidth = 2.2
+    ctx.beginPath()
+    ctx.moveTo(x + 12, 34)
+    ctx.quadraticCurveTo(x + 48, 56, x + 88, 92)
+    ctx.moveTo(x + 36, 52)
+    ctx.quadraticCurveTo(x + 68, 44, x + 104, 62)
+    ctx.stroke()
+    for (const [dx, dy, tilt] of [
+      [24, 46, 0.8],
+      [44, 62, -0.6],
+      [62, 74, 0.75],
+      [78, 86, -0.7],
+      [64, 46, 0.4],
+      [88, 54, -0.5],
+      [100, 62, 0.65],
+    ])
+      oval(ctx, '#58aa74', x + dx, dy, 2.5, 7.2, tilt)
+    // Peach blossoms along the lower skirt
+    for (const [bx, by, r, pet] of [
+      [28, 82, 11.5, '#fff5f8'],
+      [54, 92, 9.5, '#ffd0de'],
+      [96, 84, 11, '#fff5f8'],
+      [112, 68, 7.5, '#ffd0de'],
+    ])
+      blossom(ctx, x + bx, by, r, pet, '#ffc94d', 5)
+    // Tiny paired spring swallows soaring above
+    for (const [sx, sy, sc] of [
+      [80, 36, 1],
+      [102, 26, 0.78],
+    ]) {
+      ctx.strokeStyle = '#3b4a62'
+      ctx.lineWidth = 2 * sc
+      ctx.beginPath()
+      ctx.moveTo(x + sx - 9 * sc, sy + 2 * sc)
+      ctx.quadraticCurveTo(x + sx - 3 * sc, sy - 5 * sc, x + sx, sy)
+      ctx.quadraticCurveTo(x + sx + 4 * sc, sy - 5 * sc, x + sx + 10 * sc, sy + 2 * sc)
+      ctx.stroke()
+    }
+  }
+  // Tang coral-red & gold brocade hem border
+  ctx.fillStyle = '#de6379'
+  ctx.fillRect(0, 110, 512, 18)
+  ctx.fillStyle = gold
+  ctx.fillRect(0, 112.5, 512, 2.6)
+  ctx.fillRect(0, 123.5, 512, 2.5)
+  for (let i = 0; i < 32; i++) oval(ctx, ivory, i * 16 + 8, 119, 2.5, 2.5)
+}
+
+function baidiePrint(ctx, color) {
+  // Summer Song Baidie lotus pond skirt (百迭荷裙): watercolor gradient from tender lotus pink
+  // down into misty emerald pond water, painted with lotus pads, blooming pink lotuses & dragonflies.
+  const dye = ctx.createLinearGradient(0, 0, 0, 128)
+  dye.addColorStop(0, tintHex(color, 0.46))
+  dye.addColorStop(0.46, color)
+  dye.addColorStop(0.76, '#8ac7b4')
+  dye.addColorStop(1, '#3f8f77')
+  ctx.fillStyle = dye
+  ctx.fillRect(0, 0, 512, 128)
+  // Crisp subtle fine-pleat vertical sheen
+  ctx.fillStyle = '#ffffff1c'
+  for (let i = 0; i < 64; i++) ctx.fillRect(i * 8, 0, 2, 115)
+  // Gentle silver-white pond ripples near the bottom
+  ctx.strokeStyle = '#e8fff870'
+  ctx.lineWidth = 1.6
+  for (let row = 0; row < 2; row++) {
+    ctx.beginPath()
+    for (let x = 0; x <= 512; x += 4) ctx.lineTo(x, 88 + row * 12 + 3.2 * Math.sin((x * tau) / 64 + row * 1.9))
+    ctx.stroke()
+  }
+  // Song botanical lotus leaves, multi-petal blooming lotuses & hovering gold dragonflies
+  for (let i = 0; i < 4; i++) {
+    const x = i * 128 + 8
+    // Broad emerald lotus pads with pale radiating veins
+    for (const [lx, ly, rx, ry, col] of [
+      [30, 88, 22, 10, '#367d64'],
+      [88, 94, 24, 10.5, '#2f725b'],
+      [62, 100, 16, 7.5, '#4c9c7d'],
+    ]) {
+      oval(ctx, col, x + lx, ly, rx, ry)
+      ctx.strokeStyle = '#9fe2c480'
+      ctx.lineWidth = 1.1
+      for (let k = -2; k <= 2; k++) {
+        ctx.beginPath()
+        ctx.moveTo(x + lx, ly)
+        ctx.lineTo(x + lx + k * rx * 0.34, ly + (k % 2 ? -ry * 0.72 : ry * 0.72))
+        ctx.stroke()
+      }
+    }
+    // Layered blooming lotus blossoms on slender stems
+    for (const [fx, fy, sc] of [
+      [44, 68, 1.05],
+      [96, 74, 0.92],
+      [18, 76, 0.72],
+    ]) {
+      ctx.strokeStyle = '#3c8369'
+      ctx.lineWidth = 1.8
+      ctx.beginPath()
+      ctx.moveTo(x + fx, fy + 6)
+      ctx.lineTo(x + fx - 3, 108)
+      ctx.stroke()
+      for (const [dx, dy, ang, c] of [
+        [-10 * sc, 2 * sc, -0.68, '#f07d9d'],
+        [10 * sc, 2 * sc, 0.68, '#f07d9d'],
+        [-6 * sc, -2 * sc, -0.34, '#ffc0d3'],
+        [6 * sc, -2 * sc, 0.34, '#ffc0d3'],
+        [0, -4 * sc, 0, '#fff4f8'],
+      ])
+        oval(ctx, c, x + fx + dx, fy + dy, 4.4 * sc, 9.5 * sc, ang)
+      oval(ctx, '#ffd85e', x + fx, fy + 1, 3.6 * sc, 2.8 * sc)
+    }
+    // Delicate golden dragonfly hovering above the blossoms
+    const dx = x + 70,
+      dy = 42
+    ctx.strokeStyle = '#ffe588'
+    ctx.lineWidth = 1.5
+    ctx.beginPath()
+    ctx.moveTo(dx - 8, dy + 4)
+    ctx.lineTo(dx + 7, dy - 4)
+    ctx.stroke()
+    oval(ctx, '#fffef4cc', dx - 1, dy - 4, 7, 2.2, -0.35)
+    oval(ctx, '#fffef4cc', dx + 3, dy + 3, 6.5, 2, 0.45)
+  }
+  // Crisp lotus-jade & ivory Song silk hem
+  ctx.fillStyle = '#2d725c'
+  ctx.fillRect(0, 113, 512, 15)
+  ctx.fillStyle = '#fffdf7'
+  ctx.fillRect(0, 115, 512, 2.5)
+  ctx.fillStyle = gold
+  ctx.fillRect(0, 122, 512, 2.4)
+}
+
+function mamianPrint(ctx, color) {
+  // Autumn Ming brocade Mamianqun (织金马面裙): crisp pleated sides + flat gilded front (x=256)
+  // & back (x=0/512) rectangular apron panels (裙门) embroidered with golden chrysanthemums & clouds.
+  fade(ctx, tintHex(color, -0.04), tintHex(color, -0.22))
+  // Vertical pleat shading across left & right pleated regions
+  for (let i = 0; i < 64; i++) {
+    const x = i * 8
+    ctx.fillStyle = i % 2 ? '#00000018' : '#ffd98416'
+    ctx.fillRect(x, 0, 4, 96)
+  }
+  const cloud = (cx, cy, sc, col) => {
+    oval(ctx, col, cx, cy, 7 * sc, 3.6 * sc)
+    oval(ctx, col, cx - 5.2 * sc, cy + 1.2 * sc, 4.4 * sc, 2.6 * sc)
+    oval(ctx, col, cx + 5.2 * sc, cy + 1.2 * sc, 4.4 * sc, 2.6 * sc)
+  }
+  const mum = (cx, cy, r, petCol, centerCol) => {
+    for (let k = 0; k < 10; k++) {
+      const a = (k * tau) / 10
+      oval(ctx, petCol, cx + r * 0.56 * Math.sin(a), cy - r * 0.56 * Math.cos(a), r * 0.22, r * 0.52, a)
+    }
+    oval(ctx, centerCol, cx, cy, r * 0.34)
+  }
+  // Upper gold-woven knee brocade band (织金膝襕)
+  ctx.fillStyle = '#2b2e5e'
+  ctx.fillRect(0, 62, 512, 11)
+  ctx.fillStyle = gold
+  ctx.fillRect(0, 62, 512, 2)
+  ctx.fillRect(0, 71, 512, 2)
+  for (let i = 0; i < 32; i++) oval(ctx, '#ffdf86', i * 16 + 8, 67.5, 4.2, 2.4)
+
+  // Grand Ming gold-woven bottom brocade border (宽幅织金底襕)
+  ctx.fillStyle = '#2b2e5e'
+  ctx.fillRect(0, 94, 512, 34)
+  ctx.fillStyle = gold
+  ctx.fillRect(0, 94, 512, 3)
+  ctx.fillRect(0, 99.5, 512, 1.5)
+  ctx.fillRect(0, 123, 512, 5)
+  for (let i = 0; i < 16; i++) {
+    const cx = i * 32 + 16
+    mum(cx, 111.5, 8.2, '#ffd86b', '#d94862')
+    cloud(cx + 16, 108, 0.72, '#ffe89c')
+  }
+  // Gilded front (center x=256) and back (center x=0 & 512) rectangular Mamian apron panels (裙门)
+  const drawApronPanel = (cx) => {
+    const w = 74,
+      x0 = cx - w / 2
+    const g = ctx.createLinearGradient(0, 0, 0, 128)
+    g.addColorStop(0, tintHex(color, 0.06))
+    g.addColorStop(0.7, tintHex(color, -0.14))
+    g.addColorStop(1, '#2b2e5e')
+    ctx.fillStyle = g
+    ctx.fillRect(x0, 0, w, 128)
+    // Crisp dark-indigo & double-gold vertical 裙门 borders
+    ctx.fillStyle = '#2b2e5e'
+    ctx.fillRect(x0, 0, 6, 128)
+    ctx.fillRect(x0 + w - 6, 0, 6, 128)
+    ctx.fillStyle = gold
+    ctx.fillRect(x0 + 1, 0, 2, 128)
+    ctx.fillRect(x0 + 6, 0, 1.6, 128)
+    ctx.fillRect(x0 + w - 3, 0, 2, 128)
+    ctx.fillRect(x0 + w - 7.6, 0, 1.6, 128)
+    // Gold woven bottom panel & central embroidered autumn chrysanthemum medallion inside the 裙门
+    ctx.fillStyle = '#2b2e5e'
+    ctx.fillRect(x0 + 6, 94, w - 12, 34)
+    ctx.fillStyle = gold
+    ctx.fillRect(x0, 94, w, 3)
+    ctx.fillRect(x0, 123, w, 5)
+    mum(cx, 50, 14, '#ffda72', '#fff7dc')
+    mum(cx - 17, 74, 8.5, '#ffbe55', '#fff7dc')
+    mum(cx + 17, 74, 8.5, '#ffbe55', '#fff7dc')
+    cloud(cx, 25, 1.05, '#ffe79e')
+    cloud(cx, 84, 0.9, '#ffe79e')
+    mum(cx, 111.5, 10, '#ffd86b', '#d94862')
+    oval(ctx, ivory, cx - 22, 111.5, 2.8)
+    oval(ctx, ivory, cx + 22, 111.5, 2.8)
+  }
+  drawApronPanel(256)
+  drawApronPanel(0)
+  drawApronPanel(512)
+}
+
+function songhePrint(ctx, color) {
+  // Winter pine-and-crane brocade skirt (松鹤织锦裙): deep snowy pine-teal silk painted with
+  // flying snow-white cranes, snow-dusted pine branches, golden auspicious clouds & double-gold hem.
+  fade(ctx, tintHex(color, -0.26), tintHex(color, 0.08))
+  // Sweeping golden winter auspicious mist curves
+  ctx.strokeStyle = '#ffe59c56'
+  ctx.lineWidth = 2
+  for (let row = 0; row < 2; row++) {
+    ctx.beginPath()
+    for (let x = 0; x <= 512; x += 4) ctx.lineTo(x, 42 + row * 34 + 8 * Math.sin((x * tau) / 128 + row * 1.8))
+    ctx.stroke()
+  }
+  const crane = (cx, cy, sc, dir = 1) => {
+    ctx.save()
+    ctx.translate(cx, cy)
+    ctx.scale(dir * sc, sc)
+    // Outstretched white wings with crisp ink-black flight feather tips
+    oval(ctx, '#ffffff', -5, -7, 13, 5.5, -0.45)
+    oval(ctx, '#ffffff', 6, -5, 11, 4.8, 0.35)
+    oval(ctx, '#222d3a', -14, -11, 5.2, 2.5, -0.5)
+    oval(ctx, '#222d3a', 14, -7, 4.4, 2.2, 0.4)
+    // Graceful body, slender neck, red crown & gold beak
+    oval(ctx, '#ffffff', 0, 2, 11, 4.6, -0.1)
+    oval(ctx, '#222d3a', -10, 4, 4.5, 2.4, 0.25)
+    ctx.strokeStyle = '#ffffff'
+    ctx.lineWidth = 2.6
+    ctx.lineCap = 'round'
+    ctx.beginPath()
+    ctx.moveTo(8, 1)
+    ctx.quadraticCurveTo(15, -3, 19, -8)
+    ctx.stroke()
+    oval(ctx, '#ffffff', 20, -8.5, 3, 2.4)
+    oval(ctx, '#e63d48', 19.6, -10.2, 1.8, 1.3)
+    ctx.strokeStyle = gold
+    ctx.lineWidth = 1.6
+    ctx.beginPath()
+    ctx.moveTo(22, -8.2)
+    ctx.lineTo(27.5, -7.2)
+    ctx.stroke()
+    ctx.restore()
+  }
+  ctx.lineCap = 'round'
+  for (let i = 0; i < 4; i++) {
+    const x = i * 128 + 8
+    // Twisted ink-brown winter pine bough with evergreen needles dusted in snow
+    ctx.strokeStyle = '#3b2b26'
+    ctx.lineWidth = 2.6
+    ctx.beginPath()
+    ctx.moveTo(x, 102)
+    ctx.quadraticCurveTo(x + 34, 82, x + 76, 86)
+    ctx.moveTo(x + 28, 86)
+    ctx.lineTo(x + 48, 66)
+    ctx.stroke()
+    for (const [px, py, r] of [
+      [20, 88, 11],
+      [48, 64, 10],
+      [76, 84, 12],
+      [56, 84, 9],
+    ]) {
+      oval(ctx, '#255c4b', x + px, py, r, r * 0.56)
+      oval(ctx, '#478f74', x + px, py - 1.5, r * 0.78, r * 0.42)
+      oval(ctx, '#ffffff', x + px, py - 4, r * 0.58, r * 0.24)
+    }
+    // Soaring white crane + golden cloud curls + floating winter snow dots
+    crane(x + 86, 48 + (i % 2) * 8, 0.92, i % 2 ? -1 : 1)
+    oval(ctx, '#ffe28e', x + 28, 44, 10, 3.8)
+    oval(ctx, '#ffe28e', x + 22, 46, 6.5, 2.6)
+    oval(ctx, '#ffe28e', x + 34, 46, 6.5, 2.6)
+    for (const [sx, sy] of [
+      [14, 24],
+      [52, 26],
+      [108, 30],
+      [114, 72],
+      [38, 98],
+    ])
+      oval(ctx, '#ffffff', x + sx, sy, 2.4)
+  }
+  // Regal winter pine-indigo, double-gold & snowy-white brocade hem
+  ctx.fillStyle = '#1e4a58'
+  ctx.fillRect(0, 108, 512, 20)
+  ctx.fillStyle = gold
+  ctx.fillRect(0, 110.5, 512, 2.6)
+  ctx.fillRect(0, 118, 512, 2.2)
+  ctx.fillStyle = '#f7fbff'
+  ctx.fillRect(0, 123, 512, 5)
+}
+
 export const prints = {
   tiers: frosting,
   blossom: plum,
@@ -609,6 +935,10 @@ export const prints = {
   osmanthus: osmanthusPrint,
   frostSkirt: frostPrint,
   plumSnow: plumSnowPrint,
+  poqun: poqunPrint,
+  baidie: baidiePrint,
+  mamian: mamianPrint,
+  songhe: songhePrint,
 }
 
 // One repeat wraps the full circumference. Leave the seam at the back.

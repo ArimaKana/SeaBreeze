@@ -145,13 +145,17 @@ test('skirts drape cleanly over seated legs without sinking through chairs or sw
     }
     return { positions: new Float32Array(pos) }
   }
-  // Representative short, mid, wide, narrow, and floor-length skirt profiles
+  // Representative short, mid, wide, narrow, floor-length, and four-season Hanfu skirt profiles
   const samples = {
     plaid: sampleTube([[0.388, 0.352], [0.372, 0.424], [0.296, 0.664]], 16, 0.018),
     tiers: sampleTube([[0.423, 0.298], [0.367, 0.46], [0.294, 0.661]], 16, 0.024),
     gala: sampleTube([[0.477, 0.257], [0.45, 0.4], [0.343, 0.61], [0.289, 0.659]], 10, 0.016),
     blossom: sampleTube([[0.422, 0.191], [0.383, 0.337], [0.35, 0.47], [0.296, 0.661]], 12, 0.012),
     yukata: sampleTube([[0.372, 0.205], [0.348, 0.46], [0.296, 0.665]], 10, 0.009),
+    poqun: sampleTube([[0.44, 0.196], [0.422, 0.285], [0.382, 0.425], [0.338, 0.555], [0.296, 0.662]], 16, 0.017),
+    baidie: sampleTube([[0.418, 0.198], [0.402, 0.295], [0.368, 0.445], [0.33, 0.565], [0.296, 0.662]], 20, 0.013),
+    mamian: sampleTube([[0.436, 0.196], [0.418, 0.29], [0.378, 0.44], [0.334, 0.56], [0.296, 0.662]], 20, 0.02),
+    songhe: sampleTube([[0.432, 0.194], [0.412, 0.295], [0.372, 0.445], [0.332, 0.565], [0.296, 0.662]], 14, 0.014),
   }
   const toRootY = (torsoY) => 0.13 + (torsoY - rig.hip) * rig.chest[1]
   const toWorldX = (torsoX) => torsoX * rig.chest[0] * MODEL_SCALE

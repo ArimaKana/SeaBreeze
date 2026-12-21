@@ -1,5 +1,5 @@
 import { ball, cyl, group, lathe, rod, tau } from './shapes.js'
-import { lerp, tintHex } from './geometry.js'
+import { lerp, smooth, tintHex } from './geometry.js'
 import { shirtDepth, shirtProfile } from './shirt.js'
 import { bow, flowerPin, gold, ivory, panel } from './tailoring.js'
 
@@ -845,6 +845,373 @@ function paddedCoat(p, bib, color) {
   }
 }
 
+function qixiong(p, bib, color) {
+  // Spring Tang-style Qixiong Ruqun top (唐制齐胸襦衫 + 披帛):
+  // open short blouse over blush inner bodice, high embroidered chest waistband, bow ribbons & floating silk pibo.
+  const peach = '#ee7a8d'
+  const blush = '#fff3e8'
+  const pibo = '#ffb59e'
+  const willow = tintHex(color, -0.22)
+  // Soft ivory-blush inner Tang bodice visible above the high chest band
+  const upperTop = [
+    [bib ? 0.855 : 0.832, -0.088, 0.088],
+    [0.915, -0.084, 0.084],
+    [0.965, -0.078, 0.078],
+    [1.005, -0.068, 0.068],
+  ]
+  front(p, blush, upperTop, 0.011)
+  // Twin delicate open-front Tang blouse lapels with gold piping
+  for (const s of [-1, 1]) {
+    front(
+      p,
+      ivory,
+      upperTop.map(([y, , r]) => [y, s * r - 0.016, s * r + 0.016]),
+      0.015,
+    )
+    front(
+      p,
+      gold,
+      upperTop.map(([y, , r]) => [y, s * (r - 0.012) - 0.005, s * (r - 0.012) + 0.005]),
+      0.017,
+    )
+  }
+  // Embroidered Tang chest-high skirt-header band (齐胸裙头) wrapping cleanly around the bust
+  const bandY0 = bib ? 0.858 : 0.774
+  const bandH = bib ? 0.036 : 0.064
+  const chestBand = (t, u) => {
+    const a = tau * u
+    const y = bandY0 + t * bandH
+    const r = shirtRadius(y) + 0.017
+    return [r * Math.sin(a), y, r * shirtDepth * Math.cos(a)]
+  }
+  panel(p, gold, [0, 0.16], chestBand, 56)
+  panel(p, peach, [0.16, 0.84], chestBand, 56)
+  panel(p, ivory, [0.84, 1], chestBand, 56)
+  if (!bib) {
+    // Upper gathered apricot-blush skirt section bridging the chest band smoothly down to the waist
+    const apron = (t, u) => {
+      const a = tau * u
+      const y = 0.684 + t * 0.092
+      const r = shirtRadius(y) + 0.014
+      return [r * Math.sin(a), y, r * shirtDepth * Math.cos(a)]
+    }
+    panel(p, '#ffe6b5', [0, 0.5, 1], apron, 48)
+    for (let i = -2; i <= 2; i++) {
+      const a = i * 0.34
+      const r0 = shirtRadius(0.69) + 0.017
+      const r1 = shirtRadius(0.77) + 0.017
+      rod(
+        p,
+        i % 2 ? '#f59eb0' : '#f7c57c',
+        [r0 * Math.sin(a), 0.69, r0 * shirtDepth * Math.cos(a)],
+        [r1 * Math.sin(a), 0.77, r1 * shirtDepth * Math.cos(a)],
+        0.007,
+      )
+    }
+  }
+  // Center chest-band bow, floral knot & twin fluttering silk ribbons
+  const knotY = bib ? 0.876 : 0.808
+  const knotZ = shirtDepth * shirtRadius(knotY) + 0.028
+  const tie = group(p, 0, knotY, knotZ).setScale(bib ? 0.58 : 0.76)
+  bow(tie, peach, false)
+  flowerPin(group(tie, 0, 0.004, 0.038).setScale(0.76), ivory, gold)
+  if (!bib) {
+    for (const s of [-1, 1]) {
+      rod(p, peach, [s * 0.018, 0.798, knotZ - 0.002], [s * 0.044, 0.695 + s * 0.012, knotZ + 0.012], 0.011, 0.009)
+      ball(p, gold, s * 0.045, 0.692 + s * 0.012, knotZ + 0.012, 0.013)
+    }
+  }
+  // Ethereal Tang silk pibo (披帛) curving gracefully across the back and draping over both shoulders
+  const piboStrip = (t, u) => {
+    const a = Math.PI + (u - 0.5) * 5.25
+    const backDip = 0.145 * Math.max(0, -Math.cos(a)) ** 1.3
+    const frontDip = 0.115 * Math.max(0, Math.cos(a)) ** 1.15
+    const yTop = 1.012 - backDip - frontDip
+    const width = 0.048 + 0.018 * Math.max(0, -Math.cos(a))
+    const y = yTop - t * width
+    const billow = 0.018 * Math.max(0, -Math.cos(a)) ** 1.4
+    const r = shirtRadius(y) + 0.025 + billow
+    return [r * Math.sin(a), y, r * shirtDepth * Math.cos(a)]
+  }
+  panel(p, gold, [1, 0.82], piboStrip, 64)
+  panel(p, pibo, [0.82, 0.18], piboStrip, 64)
+  panel(p, ivory, [0.18, 0], piboStrip, 64)
+  if (!bib) {
+    // Delicate trailing pibo tails hanging down the back shoulders
+    for (const s of [-1, 1]) {
+      rod(p, pibo, [s * 0.165, 0.895, -0.185], [s * 0.182, 0.715, -0.228], 0.018, 0.011)
+      ball(p, gold, s * 0.182, 0.712, -0.228, 0.013)
+    }
+  }
+}
+
+function beizi(p, bib, color) {
+  // Summer Song-style open-front Beizi cardigan (宋制对襟褙子) over embroidered lotus Moxiong camisole.
+  const lotus = '#f8b9cb'
+  const lotusJade = '#3c8c72'
+  const crisp = '#fffdf8'
+  const shade = tintHex(color, -0.22)
+  // Soft cream inner neckline above the straight-topped camisole
+  front(
+    p,
+    '#fff8ee',
+    [
+      [0.91, -0.088, 0.088],
+      [0.965, -0.086, 0.086],
+      [1.01, -0.08, 0.08],
+    ],
+    0.011,
+  )
+  // Straight-topped pink lotus Moxiong (抹胸) inner bodice
+  const moxRows = bib
+    ? [
+        [0.855, -0.088, 0.088],
+        [0.912, -0.088, 0.088],
+      ]
+    : [
+        [0.686, -0.094, 0.094],
+        [0.785, -0.09, 0.09],
+        [0.86, -0.088, 0.088],
+        [0.912, -0.088, 0.088],
+      ]
+  front(p, lotus, moxRows, 0.012)
+  // Embroidered jade & gold horizontal top band of the Moxiong
+  front(
+    p,
+    lotusJade,
+    [
+      [0.896, -0.09, 0.09],
+      [0.914, -0.09, 0.09],
+    ],
+    0.015,
+  )
+  front(
+    p,
+    gold,
+    [
+      [0.912, -0.09, 0.09],
+      [0.919, -0.09, 0.09],
+    ],
+    0.016,
+  )
+  // Iconic straight vertical parallel Beizi lapels (对襟直领)
+  const lapelCut = bib ? [0.855, 0.915, 0.965, 1.015] : [0.685, 0.785, 0.865, 0.915, 0.965, 1.015]
+  for (const s of [-1, 1]) {
+    const strip = (offset, width) =>
+      lapelCut.map((y) => {
+        const x = s * (0.096 - (y - 0.685) * 0.032 + offset)
+        return [y, x - width / 2, x + width / 2]
+      })
+    front(p, lotusJade, strip(0, 0.042), 0.016)
+    front(p, crisp, strip(-0.004, 0.018), 0.019)
+    front(p, gold, strip(0.018, 0.006), 0.02)
+  }
+  // Classic Song delicate front tie-cords (对襟系带) & pearl knot across the lapels
+  const tieY = bib ? 0.928 : 0.884
+  const tieZ = shirtDepth * shirtRadius(tieY) + 0.025
+  for (const s of [-1, 1]) {
+    rod(p, crisp, [s * 0.088, tieY + 0.004, tieZ - 0.01], [0, tieY - 0.006, tieZ], 0.007)
+    ball(p, lotusJade, s * 0.09, tieY + 0.004, tieZ - 0.006, 0.013)
+    if (!bib) rod(p, crisp, [0, tieY - 0.008, tieZ], [s * 0.026, tieY - 0.068, tieZ + 0.004], 0.006)
+  }
+  ball(p, '#fffef8', 0, tieY - 0.006, tieZ + 0.006, 0.018)
+  if (!bib) {
+    // Sculpted blooming pink lotus & twin emerald leaves embroidered on the Moxiong chest
+    const bloom = group(p, 0, 0.782, shirtDepth * shirtRadius(0.782) + 0.02).setScale(0.95)
+    for (const s of [-1, 1]) {
+      ball(bloom, '#4ba67e', s * 0.044, -0.012, -0.003, 0.034, 0.018, 0.008).rotation.z = s * 0.34
+      ball(bloom, '#f486a5', s * 0.024, 0.004, 0.003, 0.018, 0.032, 0.009).rotation.z = -s * 0.42
+    }
+    ball(bloom, '#ffe4ee', 0, 0.012, 0.005, 0.018, 0.034, 0.01)
+    ball(bloom, gold, 0, 0.004, 0.013, 0.013)
+    // Jade & ivory lower cardigan hem trim around waist
+    const hem = (t, u) => {
+      const a = tau * u
+      const y = 0.682 + t * 0.028
+      const r = shirtRadius(y) + 0.015
+      return [r * Math.sin(a), y, r * shirtDepth * Math.cos(a)]
+    }
+    panel(p, shade, [0, 0.35], hem, 48)
+    panel(p, lotusJade, [0.35, 0.8], hem, 48)
+    panel(p, crisp, [0.8, 1], hem, 48)
+  }
+}
+
+function mingAo(p, bib, color) {
+  // Autumn Ming-style Pipa-sleeve Ao (明制交领琵琶袖云肩袄) with authentic right-over-left 交领右衽 ('y' shape)
+  // and ornate open-front four-lobe Ming embroidered cloud collar (四合如意云肩).
+  const crimson = '#c9384e'
+  const brocade = '#fff3d4'
+  const whiteTrim = '#ffffff'
+  // Authentic 交领右衽 (visual lowercase 'y'): s = +1 (viewer top-right -> bottom-left) overlaps on TOP!
+  for (const s of [-1, 1]) {
+    const cut = [0.915, 0.96, 0.995, 1.025]
+    if (s === -1) cut.unshift(0.884)
+    else if (bib) cut.unshift(0.855)
+    else cut.unshift(0.695, 0.785, 0.865)
+    const lapel = (offset, width) =>
+      cut.map((y) => {
+        const x = s * ((y - 0.879) * 0.8 + offset)
+        return [y, x - width / 2, x + width / 2]
+      })
+    const lift = s < 0 ? 0.009 : 0.019
+    front(p, gold, lapel(0, 0.098), lift)
+    front(p, crimson, lapel(-0.004, 0.068), lift + 0.003)
+    front(p, whiteTrim, lapel(0.024, 0.022), lift + 0.005)
+  }
+  // Ornate open-front four-lobe Ming cloud collar (对开式四合如意云肩) framing front shoulders & back while showcasing 交领右衽
+  if (!bib) {
+    const edge = (t, u) => {
+      const a = tau * u
+      const frontCut = smooth(0.45, 0.82, Math.cos(a))
+      const ruyiLobe = 0.028 * Math.cos(4 * a)
+      const scallop = 0.01 * Math.cos(12 * a)
+      const drop = 0.015 + (1 - frontCut) * (0.142 + ruyiLobe + scallop)
+      const y = 1.036 - t * drop
+      const r = shirtRadius(y) + 0.023
+      return [r * Math.sin(a), y, r * 0.85 * Math.cos(a)]
+    }
+    panel(p, gold, [1, 0.89], edge, 88)
+    panel(p, crimson, [0.89, 0.74], edge, 88)
+    panel(p, brocade, [0.74, 0.45, 0.2, 0], edge, 88)
+    // Tiny crimson & gold tassels hanging right from the back cloud-collar lobe and front shoulder cloud wings
+    rod(p, gold, [0, 0.865, -0.228], [0, 0.815, -0.236], 0.006)
+    cyl(p, crimson, 0, 0.788, -0.238, 0.017, 0.056, 0.009, 12)
+    ball(p, gold, 0, 0.816, -0.236, 0.014)
+    for (const s of [-1, 1]) {
+      const wingA = s * 0.96
+      const wingY = 0.916
+      const wingR = shirtRadius(wingY) + 0.024
+      const tx = wingR * Math.sin(wingA),
+        tz = wingR * 0.85 * Math.cos(wingA)
+      ball(p, gold, tx, wingY, tz, 0.015)
+      cyl(p, crimson, tx, wingY - 0.032, tz + 0.004, 0.014, 0.044, 0.008, 10)
+    }
+    // Golden Ming jade-and-flower lapel clasp on the diagonal over-lapel
+    const pinY = 0.804,
+      pinX = -0.06
+    const pinZ = shirtDepth * Math.sqrt(Math.max(0, shirtRadius(pinY) ** 2 - pinX ** 2)) + 0.026
+    const clasp = group(p, pinX, pinY, pinZ).setRotation(0, -0.24, -0.15).setScale(0.86)
+    flowerPin(clasp, gold, '#56b89e')
+    // Gold & crimson lower brocade hem border
+    const hem = (t, u) => {
+      const a = tau * u
+      const y = 0.682 + t * 0.028
+      const r = shirtRadius(y) + 0.015
+      return [r * Math.sin(a), y, r * shirtDepth * Math.cos(a)]
+    }
+    panel(p, crimson, [0, 0.55], hem, 48)
+    panel(p, gold, [0.55, 1], hem, 48)
+  } else {
+    const z = shirtDepth * shirtRadius(0.925) + 0.024
+    flowerPin(group(p, 0.036, 0.925, z).setScale(0.68), gold, '#56b89e')
+  }
+}
+
+function hechang(p, bib, color) {
+  // Winter snow-fox fur-trimmed Hanfu crane cloak (雪霁鹤氅) worn over an inner 交领右衽 pine-teal winter robe.
+  const fur = '#ffffff'
+  const pine = '#2d7484'
+  const jade = '#6ec9b7'
+  const crimson = '#d44552'
+  // Stand-up pine-teal inner collar + plush snow-fox fur ring around neck
+  lathe(
+    p,
+    pine,
+    0,
+    0,
+    0,
+    [
+      [0.146, 1.008],
+      [0.144, 1.062],
+      [0.12, 1.074],
+      [0.095, 1.064],
+    ],
+    28,
+  ).scale.z = 0.89
+  for (let i = 0; i < 16; i++) {
+    const a = (i * tau) / 16
+    ball(p, fur, 0.178 * Math.sin(a), 1.016 + 0.008 * Math.cos(2 * a), 0.158 * Math.cos(a), 0.052, 0.044, 0.048, 12)
+  }
+  // Inner pine-teal winter robe visible through the open front of the cloak
+  const innerCut = bib ? [0.855, 0.915, 0.965, 1.005] : [0.685, 0.785, 0.865, 0.915, 0.965, 1.005]
+  front(
+    p,
+    pine,
+    innerCut.map((y) => [y, -0.104, 0.104]),
+    0.011,
+  )
+  // Authentic 交领右衽 ('y' shape) on the inner pine-teal robe
+  for (const s of [-1, 1]) {
+    const cut = [0.915, 0.96, 0.995]
+    if (s === -1) cut.unshift(0.884)
+    else if (bib) cut.unshift(0.86)
+    else cut.unshift(0.75, 0.83, 0.875)
+    const lapel = (offset, width) =>
+      cut.map((y) => {
+        const x = s * ((y - 0.885) * 0.74 + offset)
+        return [y, Math.max(-0.098, x - width / 2), Math.min(0.098, x + width / 2)]
+      })
+    const lift = s < 0 ? 0.013 : 0.017
+    front(p, ivory, lapel(0, 0.046), lift)
+    front(p, gold, lapel(0.018, 0.008), lift + 0.002)
+  }
+  // Plush vertical white fox-fur front cloak lapels + pine-gold brocade outer edging
+  for (const s of [-1, 1]) {
+    front(
+      p,
+      gold,
+      innerCut.map((y) => [y, s * 0.122 - 0.007, s * 0.122 + 0.007]),
+      0.017,
+    )
+    front(
+      p,
+      pine,
+      innerCut.map((y) => [y, s * 0.134 - 0.008, s * 0.134 + 0.008]),
+      0.016,
+    )
+    const furPts = bib
+      ? [0.975, 0.94, 0.905, 0.87]
+      : [0.98, 0.946, 0.912, 0.878, 0.844, 0.81, 0.776, 0.742, 0.708]
+    for (const y of furPts) {
+      const x = s * 0.104
+      const r = shirtRadius(y)
+      const z = shirtDepth * Math.sqrt(Math.max(0, r * r - x * x)) + 0.019
+      ball(p, fur, x, y, z, 0.028, 0.028, 0.022, 10)
+    }
+  }
+  // Sculpted winter crane-cloak mantle (鹤氅后摆) sweeping cleanly over the back without poking past front shoulders
+  if (!bib) {
+    const mantle = (t, u) => {
+      const a = Math.PI + (u - 0.5) * 2.85
+      const backWeight = smooth(0.1, 0.85, -Math.cos(a))
+      const drop = 0.08 + backWeight * 0.23
+      const y = 1.032 - t * drop
+      const r = shirtRadius(y) + 0.024 + 0.014 * t * backWeight
+      return [r * Math.sin(a), y, r * 0.855 * Math.cos(a)]
+    }
+    panel(p, gold, [1, 0.93], mantle, 56)
+    panel(p, pine, [0.93, 0.81], mantle, 56)
+    panel(p, color, [0.81, 0.55, 0.28, 0], mantle, 56)
+  }
+  // Ornate winter Hanfu jade-and-gold chest clasp (鎏金碧玉子母扣) + crimson silk tassels
+  const claspY = bib ? 0.932 : 0.892
+  const claspZ = shirtDepth * shirtRadius(claspY) + 0.03
+  rod(p, gold, [-0.098, claspY, claspZ - 0.012], [0.098, claspY, claspZ - 0.012], 0.008)
+  for (const s of [-1, 1]) {
+    ball(p, gold, s * 0.098, claspY, claspZ - 0.008, 0.02, 0.018, 0.012)
+    ball(p, jade, s * 0.098, claspY, claspZ + 0.002, 0.012)
+  }
+  ball(p, gold, 0, claspY, claspZ + 0.004, 0.024, 0.024, 0.014)
+  ball(p, jade, 0, claspY, claspZ + 0.015, 0.014)
+  if (!bib) {
+    for (const s of [-1, 1]) {
+      rod(p, gold, [0, claspY - 0.01, claspZ + 0.005], [s * 0.026, claspY - 0.075, claspZ + 0.01], 0.005)
+      cyl(p, crimson, s * 0.026, claspY - 0.098, claspZ + 0.01, 0.014, 0.044, 0.008, 10)
+    }
+  }
+}
+
 export const blouses = {
   ribbon,
   petal,
@@ -868,6 +1235,10 @@ export const blouses = {
   frostCape,
   turtleneck,
   paddedCoat,
+  qixiong,
+  beizi,
+  mingAo,
+  hechang,
 }
 
 export function blouseSleeve(p, { top, topColor: color }) {
@@ -933,6 +1304,98 @@ export function blouseSleeve(p, { top, topColor: color }) {
     )
     cyl(p, '#e04850', 0, -0.158, 0, 0.151, 0.038, 0.146, 28)
     cyl(p, gold, 0, -0.128, 0, 0.144, 0.011, 0.141, 28)
+  } else if (top === 'qixiong') {
+    // Dramatic wide flared Tang Hanfu broad sleeve (唐制广袖) with peach-coral & gold embroidered cuffs
+    lathe(
+      p,
+      color,
+      0,
+      0,
+      0,
+      [
+        [0, -0.175],
+        [0.156, -0.175],
+        [0.158, -0.146],
+        [0.124, -0.042],
+        [0.098, 0.014],
+        [0.074, 0.052],
+        [0, 0.074],
+      ],
+      30,
+    )
+    cyl(p, '#ee7a8d', 0, -0.16, 0, 0.161, 0.038, 0.156, 30)
+    cyl(p, ivory, 0, -0.138, 0, 0.157, 0.012, 0.155, 30)
+    cyl(p, gold, 0, -0.126, 0, 0.153, 0.009, 0.151, 30)
+  } else if (top === 'beizi') {
+    // Airy Song Dynasty straight-cut Beizi sleeve (宋制直袖) with lotus-jade & ivory brocade cuff
+    lathe(
+      p,
+      color,
+      0,
+      0,
+      0,
+      [
+        [0, -0.17],
+        [0.132, -0.17],
+        [0.134, -0.138],
+        [0.114, -0.04],
+        [0.098, 0.014],
+        [0.072, 0.052],
+        [0, 0.074],
+      ],
+      28,
+    )
+    cyl(p, '#3c8c72', 0, -0.156, 0, 0.137, 0.034, 0.134, 28)
+    cyl(p, '#fffdf8', 0, -0.135, 0, 0.134, 0.011, 0.133, 28)
+    cyl(p, gold, 0, -0.126, 0, 0.132, 0.007, 0.131, 28)
+  } else if (top === 'mingAo') {
+    // Classic Ming Dynasty Pipa sleeve (明制琵琶袖): generous rounded belly tapering cleanly to a gilded cuff
+    lathe(
+      p,
+      color,
+      0,
+      0,
+      0,
+      [
+        [0, -0.174],
+        [0.09, -0.172],
+        [0.1, -0.144],
+        [0.148, -0.09],
+        [0.146, -0.038],
+        [0.108, 0.014],
+        [0.074, 0.052],
+        [0, 0.074],
+      ],
+      30,
+    )
+    cyl(p, '#c9384e', 0, -0.158, 0, 0.096, 0.044, 0.106, 26)
+    cyl(p, gold, 0, -0.134, 0, 0.106, 0.011, 0.11, 26)
+    cyl(p, gold, 0, -0.17, 0, 0.094, 0.009, 0.095, 26)
+  } else if (top === 'hechang') {
+    // Wide winter Hanfu crane-cloak sleeve (毛领鹤氅广袖) edged in pine-teal brocade, gold & snow-white fox fur
+    lathe(
+      p,
+      color,
+      0,
+      0,
+      0,
+      [
+        [0, -0.172],
+        [0.136, -0.172],
+        [0.138, -0.142],
+        [0.116, -0.044],
+        [0.098, 0.014],
+        [0.074, 0.052],
+        [0, 0.074],
+      ],
+      28,
+    )
+    cyl(p, '#2d7484', 0, -0.13, 0, 0.137, 0.03, 0.132, 26)
+    cyl(p, gold, 0, -0.112, 0, 0.133, 0.01, 0.131, 26)
+    for (let i = 0; i < 12; i++) {
+      const a = (i * tau) / 12
+      ball(p, '#ffffff', 0.13 * Math.sin(a), -0.158, 0.13 * Math.cos(a), 0.042, 0.038, 0.042, 10)
+    }
   } else if (top === 'coat' || top === 'paddedCoat') {
     lathe(
       p,

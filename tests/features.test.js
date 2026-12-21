@@ -273,12 +273,12 @@ test('rain visuals: sky layers keep rainy nights dark & starless, rain streaks a
 
 test('four-season outfits cover every season, seasonal randomizer respects filter, and saved outfits persist', () => {
   const expectedBySeason = {
-    春: ['sakura', 'clover', 'wisteria', 'gardener'],
-    夏: ['sunshine', 'fireworks', 'aloha', 'lemonade'],
-    秋: ['maple', 'ginkgo', 'harvest', 'osmanthus'],
-    冬: ['snowfall', 'frost', 'cocoa', 'plumSnow'],
+    春: ['sakura', 'clover', 'wisteria', 'gardener', 'huazhao'],
+    夏: ['sunshine', 'fireworks', 'aloha', 'lemonade', 'qinghe'],
+    秋: ['maple', 'ginkgo', 'harvest', 'osmanthus', 'jinqiu'],
+    冬: ['snowfall', 'frost', 'cocoa', 'plumSnow', 'xueji'],
   }
-  const minCountBySeason = { 春: 8, 夏: 8, 秋: 8, 冬: 7 }
+  const minCountBySeason = { 春: 9, 夏: 9, 秋: 9, 冬: 8 }
   for (const season of SEASONS) {
     const keys = outfitKeysForSeason(season)
     assert(keys.length >= minCountBySeason[season], `season ${season} should have at least ${minCountBySeason[season]} outfits`)
