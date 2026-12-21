@@ -41,6 +41,11 @@ export const VISITOR_MOOD_GIFT = 75
 export const VISITOR_MAX_AFFINITY = 10
 export const VISITOR_ARRIVAL_FIRST = 6
 export const VISITOR_ARRIVAL_INTERVAL = 14
+export const VISITOR_STAY_MIN = 90
+export const VISITOR_STAY_MAX = 125
+export const VISITOR_INTERACT_EXTEND = 22
+export const VISITOR_QUIET_MIN = 65
+export const VISITOR_QUIET_MAX = 95
 export const FACILITY_GRACE_SECONDS = 9
 export const RIDE_BOARD_COOLDOWN = 7
 export const VISITOR_NAMETAG_RANGE = 5.5
@@ -811,15 +816,121 @@ function pickStrollSpot(s, v, random = Math.random, list = null, player = null) 
   return nearestOpenTile(s, { x: s.house.x, z: s.house.z + 4 })
 }
 
-// ── Spawning & Population Synchronization ─────────────────────────────────────
-function pickNextProfile(activeIds, activeNames, s) {
+// ── Spawning, Visit Rhythm & Population Synchronization ───────────────────────
+const MAX_RECENT_VISITORS = Math.max(MAX_VISITORS, VISITOR_ROSTER.length - MAX_VISITORS)
+
+export function createVisitorCycle() {
+  return {
+    phase: 'idle', // 'idle' (target=0) | 'visiting' (wave active) | 'quiet' (player alone time)
+    cooldown: Infinity,
+    gateCursor: -1,
+    waveQuota: 0,
+    waveSpawned: 0,
+    quietLeft: 0,
+    quietDuration: 0,
+    lastTarget: 0,
+    recentIds: [],
+  }
+}
+
+export function rollVisitorStay(index = 0, random = Math.random, initial = false) {
+  const span = VISITOR_STAY_MAX - VISITOR_STAY_MIN
+  if (initial) {
+    // Stagger initial visitors smoothly so they wind down and depart gradually
+    // rather than everyone leaving on the exact same frame.
+    const slot = (index % MAX_VISITORS) / MAX_VISITORS
+    return Math.round((VISITOR_STAY_MIN + span * (0.12 + slot * 0.68 + random() * 0.2)) * 10) / 10
+  }
+  return Math.round((VISITOR_STAY_MIN + random() * span) * 10) / 10
+}
+
+export function rollVisitorQuiet(random = Math.random) {
+  return Math.round((VISITOR_QUIET_MIN + random() * (VISITOR_QUIET_MAX - VISITOR_QUIET_MIN)) * 10) / 10
+}
+
+export function extendVisitorStay(v, minSeconds = VISITOR_INTERACT_EXTEND) {
+  if (!v || v.state === 'leaving') return 0
+  const cur = Number.isFinite(v.stayLeft) ? v.stayLeft : VISITOR_STAY_MIN
+  v.stayLeft = Math.max(cur, minSeconds)
+  return v.stayLeft
+}
+
+function recordRecentVisitor(cycle, id) {
+  if (!cycle || !id) return
+  if (!Array.isArray(cycle.recentIds)) cycle.recentIds = []
+  const idx = cycle.recentIds.indexOf(id)
+  if (idx >= 0) cycle.recentIds.splice(idx, 1)
+  cycle.recentIds.push(id)
+  while (cycle.recentIds.length > MAX_RECENT_VISITORS) cycle.recentIds.shift()
+}
+
+function ensureCycleFields(cycle, target, liveCount) {
+  if (!cycle) return null
+  if (!cycle.phase) {
+    cycle.phase = target > 0 ? 'visiting' : 'idle'
+    cycle.waveQuota = target
+    cycle.waveSpawned = liveCount
+    cycle.quietLeft = 0
+    cycle.quietDuration = 0
+    cycle.lastTarget = target
+    if (!Array.isArray(cycle.recentIds)) cycle.recentIds = []
+  }
+  return cycle
+}
+
+export function visitorCycleStatus(list, s, cycle = null) {
+  const attr = islandAttraction(s)
+  const target = clamp(attr.targetCount, 0, MAX_VISITORS)
+  const liveCount = list.filter((v) => v.state !== 'leaving').length
+  const leavingCount = list.filter((v) => v.state === 'leaving').length
+  if (target <= 0) {
+    return {
+      phase: 'idle',
+      pending: 0,
+      leavingCount,
+      quietLeft: 0,
+      quietDuration: 0,
+    }
+  }
+  if (!cycle || !cycle.phase) {
+    return {
+      phase: 'visiting',
+      pending: Math.max(0, target - liveCount),
+      leavingCount,
+      quietLeft: 0,
+      quietDuration: 0,
+    }
+  }
+  const phase = cycle.phase
+  const pending =
+    phase === 'visiting'
+      ? Math.max(0, Math.min(target - liveCount, (cycle.waveQuota ?? target) - (cycle.waveSpawned ?? liveCount)))
+      : 0
+  return {
+    phase,
+    pending,
+    leavingCount,
+    quietLeft: phase === 'quiet' ? Math.max(0, Math.ceil(cycle.quietLeft || 0)) : 0,
+    quietDuration: phase === 'quiet' ? Math.max(0, Math.ceil(cycle.quietDuration || 0)) : 0,
+  }
+}
+
+function pickNextProfile(activeIds, activeNames, s, recentIds = null) {
   const placed = new Set(Object.values(s.island?.items || {}).map((o) => o?.id))
   const available = VISITOR_ROSTER.filter((p) => !activeIds.has(p.id) && !activeNames.has(p.name))
   if (!available.length) return null
   const dayOffset = Math.max(0, (s.journal?.day || 1) - 1)
   const rankOf = (p) => (VISITOR_ROSTER.indexOf(p) + dayOffset) % VISITOR_ROSTER.length
-  // Prioritize visitors whose favorite facility is currently built on the island!
+  const recentOrder = Array.isArray(recentIds) && recentIds.length ? recentIds : null
+  // Rotate fresh visitors across waves while still prioritizing visitors whose
+  // favorite facilities are currently built on the island!
   available.sort((a, b) => {
+    const recA = recentOrder ? recentOrder.lastIndexOf(a.id) : -1
+    const recB = recentOrder ? recentOrder.lastIndexOf(b.id) : -1
+    const wasRecA = recA >= 0 ? 1 : 0
+    const wasRecB = recB >= 0 ? 1 : 0
+    if (wasRecA !== wasRecB) return wasRecA - wasRecB
+    if (wasRecA && recA !== recB) return recA - recB
     const scoreA = a.favorites.reduce((acc, id, idx) => acc + (placed.has(id) ? 3 - idx : 0), 0)
     const scoreB = b.favorites.reduce((acc, id, idx) => acc + (placed.has(id) ? 3 - idx : 0), 0)
     if (scoreB !== scoreA) return scoreB - scoreA
@@ -844,7 +955,7 @@ function pickSpawnSpot(s, index, initial, list = null) {
   return nearestOpenTile(s, gate, 6)
 }
 
-function createVisitor(profile, spot, index, s = null, initial = true) {
+function createVisitor(profile, spot, index, s = null, initial = true, random = Math.random) {
   const placed = new Set(Object.values(s?.island?.items || {}).map((o) => o?.id))
   const favHits = profile.favorites.filter((id) => placed.has(id)).length
   const baseMood = clamp(58 + favHits * 7 + (index % 5) * 2, 55, 80)
@@ -869,6 +980,9 @@ function createVisitor(profile, spot, index, s = null, initial = true) {
     activity: null, // ride/seat state identical in shape to ui.activity
     transition: null, // smooth dismount transition
     timer: initial ? 1.5 + (index % 5) * 1.8 : 0.45,
+    stayLeft: rollVisitorStay(index, random, initial),
+    leaveReason: '',
+    leaveGate: null,
     justArrived: !initial,
     mood: baseMood,
     joy: 0,
@@ -899,18 +1013,43 @@ function createVisitor(profile, spot, index, s = null, initial = true) {
   }
 }
 
-export function spawnNextVisitor(list, s, { initial = false, gateIndex = null } = {}) {
+export function spawnNextVisitor(list, s, { initial = false, gateIndex = null, recentIds = null, random = Math.random } = {}) {
   const liveCount = list.filter((v) => v.state !== 'leaving').length
   if (liveCount >= MAX_VISITORS) return null
   const activeIds = new Set(list.map((v) => v.id))
   const activeNames = new Set(list.map((v) => v.name))
-  const profile = pickNextProfile(activeIds, activeNames, s)
+  const profile = pickNextProfile(activeIds, activeNames, s, recentIds)
   if (!profile) return null
   const idx = gateIndex ?? list.length
   const spot = pickSpawnSpot(s, idx, initial, list)
-  const v = createVisitor(profile, spot, idx, s, initial)
+  const v = createVisitor(profile, spot, idx, s, initial, random)
   list.push(v)
   return v
+}
+
+export function sendVisitorHome(v, s, reason = 'done', list = null, player = null) {
+  if (!v || v.state === 'leaving') return false
+  if (v.activity) dismountVisitor(v, s)
+  v.state = 'leaving'
+  v.leaveReason = reason
+  v.targetItem = null
+  v.photoSpot = null
+  v.photoReady = false
+  v.photoPose = ''
+  v.photoUnreachable = false
+  v.photoPoseKey = ''
+  v.wave = Math.max(v.wave || 0, 2.2)
+  v.timer = 34 // generous safety cap so departing visitors always walk out to the town gate cleanly
+  v.stuckTime = 0
+  v.stuckCount = 0
+  v.wpTime = 0
+  v.walkTime = 0
+  const gate = GATE_SPAWNS.reduce((best, g) => (dist(v, g) < dist(v, best) ? g : best), GATE_SPAWNS[0])
+  v.leaveGate = gate
+  const avoid = list || player ? occupiedBlockerTiles(list, v, player) : null
+  v.route = findPath(s, v, gate, 2200, avoid)
+  v.bestGoalDist = v.route.length ? v.route.length + dist(v, v.route[0]) : 0
+  return true
 }
 
 export function dismountVisitor(v, s, immediate = false) {
@@ -956,60 +1095,208 @@ export function dismountVisitor(v, s, immediate = false) {
   v.timer = 0.8
 }
 
-// Reconcile the live visitor list with the island's current facility attraction count.
-export function syncVisitors(list, s, { initial = false, gradual = !initial } = {}) {
+// Reconcile the live visitor list with the island's current facility attraction count
+// while respecting the natural visiting wave and player alone-time (quiet) cadence.
+export function syncVisitors(list, s, { initial = false, gradual = !initial, cycle = null, wake = false, random = Math.random } = {}) {
   const attr = islandAttraction(s)
   const target = clamp(attr.targetCount, 0, MAX_VISITORS)
   const added = []
   const leaving = []
 
-  // First, if visitors were leaving and attraction went back up, invite them to stay!
-  const staying = list.filter((v) => v.state !== 'leaving')
-  if (staying.length < target) {
-    for (const v of list) {
-      if (staying.length >= target) break
-      if (v.state === 'leaving') {
-        v.state = 'idle'
-        v.route = []
-        v.timer = 0.8
-        v.stuckTime = 0
-        v.stuckCount = 0
-        staying.push(v)
+  const sendExcessHome = () => {
+    const active = list.filter((v) => v.state !== 'leaving' && v.state !== 'party')
+    while (active.length > target) {
+      const v = active.pop()
+      if (!v) break
+      sendVisitorHome(v, s, 'excess', list)
+      leaving.push(v)
+    }
+  }
+
+  if (!cycle) {
+    // Legacy / direct sync without visit-cycle scheduling.
+    const staying = list.filter((v) => v.state !== 'leaving')
+    if (staying.length < target) {
+      for (const v of list) {
+        if (staying.length >= target) break
+        if (v.state === 'leaving' && v.leaveReason !== 'done') {
+          v.state = 'idle'
+          v.leaveReason = ''
+          v.leaveGate = null
+          v.route = []
+          v.timer = 0.8
+          v.stuckTime = 0
+          v.stuckCount = 0
+          staying.push(v)
+        }
+      }
+    }
+    if (!gradual) {
+      while (list.filter((v) => v.state !== 'leaving').length < target) {
+        const v = spawnNextVisitor(list, s, { initial, random })
+        if (!v) break
+        added.push(v)
+      }
+    }
+    sendExcessHome()
+    const liveCount = list.filter((v) => v.state !== 'leaving').length
+    return {
+      attraction: attr,
+      added,
+      leaving,
+      pending: Math.max(0, target - liveCount),
+    }
+  }
+
+  // Cycle-aware sync: preserves quiet alone-time and wave caps across ordinary
+  // island updates (crops maturing, doors, farming), while waking up promptly
+  // whenever new facilities increase island attraction.
+  if (target <= 0) {
+    sendExcessHome()
+    cycle.phase = 'idle'
+    cycle.cooldown = Infinity
+    cycle.waveQuota = 0
+    cycle.waveSpawned = 0
+    cycle.quietLeft = 0
+    cycle.quietDuration = 0
+    cycle.lastTarget = 0
+    return { attraction: attr, added, leaving, pending: 0 }
+  }
+
+  if (initial) {
+    cycle.phase = 'visiting'
+    cycle.quietLeft = 0
+    cycle.quietDuration = 0
+    cycle.lastTarget = target
+    if (!gradual) {
+      while (list.filter((v) => v.state !== 'leaving').length < target) {
+        const v = spawnNextVisitor(list, s, { initial: true, recentIds: cycle.recentIds, random })
+        if (!v) break
+        recordRecentVisitor(cycle, v.id)
+        added.push(v)
+      }
+    }
+    const liveCount = list.filter((v) => v.state !== 'leaving').length
+    cycle.waveQuota = target
+    cycle.waveSpawned = liveCount
+    cycle.cooldown = liveCount < target ? VISITOR_ARRIVAL_FIRST : Infinity
+    return {
+      attraction: attr,
+      added,
+      leaving,
+      pending: Math.max(0, target - liveCount),
+    }
+  }
+
+  const prevTarget = cycle.lastTarget ?? 0
+  const targetGrew = target > prevTarget
+  const targetShrank = target < prevTarget
+  cycle.lastTarget = target
+
+  if (targetShrank) {
+    sendExcessHome()
+    const remainingLive = list.filter((v) => v.state !== 'leaving').length
+    cycle.waveQuota = Math.min(cycle.waveQuota ?? target, target)
+    cycle.waveSpawned = Math.min(Math.max(cycle.waveSpawned ?? remainingLive, remainingLive), cycle.waveQuota)
+    if (cycle.phase === 'visiting' && cycle.waveSpawned >= cycle.waveQuota) {
+      cycle.cooldown = Infinity
+    }
+  }
+
+  const liveNow = list.filter((v) => v.state !== 'leaving')
+  const shouldWake = targetGrew || wake
+
+  if (cycle.phase === 'idle') {
+    cycle.phase = 'visiting'
+    cycle.quietLeft = 0
+    cycle.quietDuration = 0
+    cycle.waveQuota = target
+    cycle.waveSpawned = liveNow.length
+    if (!gradual) {
+      while (list.filter((v) => v.state !== 'leaving').length < target) {
+        const v = spawnNextVisitor(list, s, { initial: false, recentIds: cycle.recentIds, random })
+        if (!v) break
+        recordRecentVisitor(cycle, v.id)
+        cycle.waveSpawned++
+        added.push(v)
+      }
+    }
+  } else if (cycle.phase === 'quiet') {
+    if (shouldWake) {
+      // Newly built attractions excite town visitors out of the quiet interval.
+      cycle.phase = 'visiting'
+      cycle.quietLeft = 0
+      cycle.quietDuration = 0
+      cycle.waveQuota = target
+      cycle.waveSpawned = liveNow.length
+      if (!gradual) {
+        while (list.filter((v) => v.state !== 'leaving').length < target) {
+          const v = spawnNextVisitor(list, s, { initial: false, recentIds: cycle.recentIds, random })
+          if (!v) break
+          recordRecentVisitor(cycle, v.id)
+          cycle.waveSpawned++
+          added.push(v)
+        }
+      }
+    } else {
+      // Keep the player's peaceful alone time undisturbed.
+      cycle.cooldown = Infinity
+    }
+  } else if (cycle.phase === 'visiting') {
+    if (shouldWake) {
+      // Invite back any visitors who were only leaving due to temporary demolition (never those done visiting).
+      const staying = list.filter((v) => v.state !== 'leaving')
+      let recalled = 0
+      if (staying.length < target) {
+        for (const v of list) {
+          if (staying.length >= target) break
+          if (v.state === 'leaving' && v.leaveReason === 'excess') {
+            v.state = 'idle'
+            v.leaveReason = ''
+            v.leaveGate = null
+            v.route = []
+            v.timer = 0.8
+            v.stuckTime = 0
+            v.stuckCount = 0
+            extendVisitorStay(v, Math.round(VISITOR_STAY_MIN * 0.65))
+            staying.push(v)
+            recalled++
+          }
+        }
+      }
+      cycle.waveSpawned = Math.max((cycle.waveSpawned ?? 0) + recalled, staying.length)
+      const room = Math.max(0, target - staying.length)
+      const extraNeeded = wake ? room : Math.min(room, Math.max(0, target - prevTarget))
+      cycle.waveQuota = Math.max(cycle.waveQuota ?? 0, cycle.waveSpawned + extraNeeded)
+      // Current visitors linger a little longer to enjoy brand-new attractions.
+      for (const v of staying) extendVisitorStay(v, Math.round(VISITOR_STAY_MIN * 0.65))
+      if (!gradual) {
+        while (
+          list.filter((v) => v.state !== 'leaving').length < target &&
+          cycle.waveSpawned < cycle.waveQuota
+        ) {
+          const v = spawnNextVisitor(list, s, { initial: false, recentIds: cycle.recentIds, random })
+          if (!v) break
+          recordRecentVisitor(cycle, v.id)
+          cycle.waveSpawned++
+          added.push(v)
+        }
       }
     }
   }
 
-  // Only populate immediately on initial load or when gradual arrival is explicitly disabled.
-  if (!gradual) {
-    while (list.filter((v) => v.state !== 'leaving').length < target) {
-      const v = spawnNextVisitor(list, s, { initial })
-      if (!v) break
-      added.push(v)
-    }
+  const status = visitorCycleStatus(list, s, cycle)
+  if (status.pending > 0) {
+    if (!Number.isFinite(cycle.cooldown) || cycle.cooldown < 0) cycle.cooldown = VISITOR_ARRIVAL_FIRST
+  } else {
+    cycle.cooldown = Infinity
   }
 
-  // Politely send excess visitors back toward a town gate if facilities were removed
-  const active = list.filter((v) => v.state !== 'leaving' && v.state !== 'party')
-  while (active.length > target) {
-    const v = active.pop()
-    if (!v) break
-    dismountVisitor(v, s)
-    v.state = 'leaving'
-    v.targetItem = null
-    v.timer = 22 // safety cap so departing visitors always exit cleanly
-    v.stuckTime = 0
-    v.stuckCount = 0
-    const gate = GATE_SPAWNS.reduce((best, g) => (dist(v, g) < dist(v, best) ? g : best), GATE_SPAWNS[0])
-    v.route = findPath(s, v, gate, 1200)
-    leaving.push(v)
-  }
-
-  const liveCount = list.filter((v) => v.state !== 'leaving').length
   return {
     attraction: attr,
     added,
     leaving,
-    pending: Math.max(0, target - liveCount),
+    pending: status.pending,
   }
 }
 
@@ -1626,6 +1913,7 @@ export function releaseSelfieVisitors(list) {
     v.speed = 0
     v.wave = Math.max(v.wave || 0, 1.1)
     v.timer = 0.8
+    extendVisitorStay(v, 8)
     released = true
   }
   return released
@@ -1637,6 +1925,7 @@ export function celebrateSelfieSnap(list) {
   for (const v of list) {
     if (v.state !== 'photo') continue
     v.cheer = Math.max(v.cheer || 0, 1.9)
+    extendVisitorStay(v, 15)
     if (!v.photoGreeted) {
       adjustVisitorMood(v, 4)
       v.photoGreeted = true
@@ -1915,8 +2204,8 @@ function recoverBlockedWalker(v, list, s, ctx) {
   v.progressZ = v.z
 
   if (v.state === 'leaving') {
-    const gate = GATE_SPAWNS.reduce((best, g) => (dist(v, g) < dist(v, best) ? g : best), GATE_SPAWNS[0])
-    v.route = findPath(s, v, gate, 1000, avoid)
+    const gate = v.leaveGate || GATE_SPAWNS.reduce((best, g) => (dist(v, g) < dist(v, best) ? g : best), GATE_SPAWNS[0])
+    v.route = findPath(s, v, gate, 2200, avoid)
     v.bestGoalDist = v.route.length ? v.route.length + dist(v, v.route[0]) : 0
     v.yieldTimer = Math.max(v.yieldTimer || 0, 2.0)
     return
@@ -2081,35 +2370,102 @@ export function stepVisitors(list, s, dt, ctx = {}) {
   const rides = ctx.rides
   const playerAct = ctx.playerActivity
   const selfie = ctx.selfie || null
+  const random = ctx.random || Math.random
   const steppedRides = new Set()
   let removed = false
+  let targetCache = null
+  const getTarget = () => {
+    if (targetCache === null) targetCache = clamp(islandAttraction(s).targetCount, 0, MAX_VISITORS)
+    return targetCache
+  }
 
-  // Gradual visitor arrival from town gates when island attraction exceeds current live visitors.
+  // Visiting wave & quiet alone-time scheduling:
+  // Visitors arrive gradually up to the wave quota, enjoy the island for a while,
+  // head home once their visit ends, and leave a quiet alone-time window before
+  // a fresh batch strolls in from the town gates.
   if (ctx.arrival && !ctx.paused) {
-    const attr = islandAttraction(s)
-    const target = clamp(attr.targetCount, 0, MAX_VISITORS)
+    const target = getTarget()
     const liveCount = list.filter((v) => v.state !== 'leaving').length
-    if (liveCount < target) {
-      if (!Number.isFinite(ctx.arrival.cooldown) || ctx.arrival.cooldown < 0) {
-        ctx.arrival.cooldown = VISITOR_ARRIVAL_FIRST
-      }
-      ctx.arrival.cooldown -= dt
-      if (ctx.arrival.cooldown <= 0) {
-        const gateIndex = (ctx.arrival.gateCursor = ((ctx.arrival.gateCursor ?? -1) + 1) % GATE_SPAWNS.length)
-        const spawned = spawnNextVisitor(list, s, { initial: false, gateIndex })
-        if (spawned) {
-          ctx.arrived?.push(spawned)
-          ctx.arrival.cooldown = liveCount + 1 < target ? VISITOR_ARRIVAL_INTERVAL : Infinity
-        } else {
-          ctx.arrival.cooldown = Infinity
-        }
+    const cycle = ensureCycleFields(ctx.arrival, target, liveCount)
+    if (target <= 0) {
+      cycle.phase = 'idle'
+      cycle.cooldown = Infinity
+      cycle.quietLeft = 0
+      cycle.quietDuration = 0
+    } else if (cycle.phase === 'quiet') {
+      cycle.cooldown = Infinity
+      cycle.quietLeft = Math.max(0, (cycle.quietLeft || 0) - dt)
+      if (cycle.quietLeft <= 0) {
+        cycle.phase = 'visiting'
+        cycle.waveQuota = target
+        cycle.waveSpawned = liveCount
+        cycle.quietLeft = 0
+        cycle.quietDuration = 0
+        cycle.lastTarget = target
+        cycle.cooldown = liveCount < target ? VISITOR_ARRIVAL_FIRST : Infinity
       }
     } else {
-      ctx.arrival.cooldown = Infinity
+      if (cycle.phase === 'idle') {
+        cycle.phase = 'visiting'
+        cycle.waveQuota = target
+        cycle.waveSpawned = liveCount
+        cycle.lastTarget = target
+      }
+      const wavePending = Math.max(
+        0,
+        Math.min(target - liveCount, (cycle.waveQuota ?? target) - (cycle.waveSpawned ?? liveCount)),
+      )
+      if (wavePending > 0) {
+        if (!Number.isFinite(cycle.cooldown) || cycle.cooldown < 0) {
+          cycle.cooldown = VISITOR_ARRIVAL_FIRST
+        }
+        cycle.cooldown -= dt
+        if (cycle.cooldown <= 0) {
+          const gateIndex = (cycle.gateCursor = ((cycle.gateCursor ?? -1) + 1) % GATE_SPAWNS.length)
+          const spawned = spawnNextVisitor(list, s, {
+            initial: false,
+            gateIndex,
+            recentIds: cycle.recentIds,
+            random,
+          })
+          if (spawned) {
+            cycle.waveSpawned = (cycle.waveSpawned ?? liveCount) + 1
+            recordRecentVisitor(cycle, spawned.id)
+            ctx.arrived?.push(spawned)
+            const nextPending = Math.max(0, Math.min(target - (liveCount + 1), cycle.waveQuota - cycle.waveSpawned))
+            cycle.cooldown = nextPending > 0 ? VISITOR_ARRIVAL_INTERVAL : Infinity
+          } else {
+            cycle.cooldown = Infinity
+          }
+        }
+      } else {
+        cycle.cooldown = Infinity
+      }
     }
   }
 
-  if (!list.length) return false
+  const maybeEnterQuiet = () => {
+    if (!ctx.arrival || ctx.paused) return
+    const cycle = ctx.arrival
+    if (cycle.phase !== 'visiting') return
+    const target = getTarget()
+    if (target <= 0 || list.length > 0) return
+    if ((cycle.waveQuota ?? 0) > 0 && (cycle.waveSpawned ?? 0) >= cycle.waveQuota) {
+      const quietSec = rollVisitorQuiet(random)
+      cycle.phase = 'quiet'
+      cycle.quietLeft = quietSec
+      cycle.quietDuration = quietSec
+      cycle.cooldown = Infinity
+      cycle.waveQuota = 0
+      cycle.waveSpawned = 0
+      ctx.onQuietStart?.(quietSec)
+    }
+  }
+
+  if (!list.length) {
+    maybeEnterQuiet()
+    return false
+  }
 
   updateSelfieGathering(list, s, selfie, ctx.player)
 
@@ -2127,6 +2483,17 @@ export function stepVisitors(list, s, dt, ctx = {}) {
       if (v.transition.elapsed >= v.transition.duration) v.transition = null
     }
     const isChatting = ctx.chattingId === v.id
+    const busyWithPlayer = isChatting || v.state === 'greet' || v.state === 'photo'
+    if (!ctx.paused && !ctx.holdStay && v.state !== 'leaving' && !busyWithPlayer && Number.isFinite(v.stayLeft)) {
+      v.stayLeft = Math.max(0, v.stayLeft - dt)
+      // Once their visit wraps up (and any current ride/dismount animation finishes),
+      // visitors politely wave goodbye and stroll back out a town gate.
+      if (v.stayLeft <= 0 && !v.activity && !v.transition) {
+        sendVisitorHome(v, s, 'done', list, ctx.player)
+        recordRecentVisitor(ctx.arrival, v.id)
+        ctx.departed?.push(v)
+      }
+    }
 
     // 0. Gathering & posing beside player for a front-camera group selfie
     if (v.state === 'photo' && selfie?.pose) {
@@ -2353,10 +2720,23 @@ export function stepVisitors(list, s, dt, ctx = {}) {
       if (v.state === 'leaving') {
         v.timer -= dt
         const atBorder = v.x <= 1.6 || v.x >= s.island.w - 2.6 || v.z <= 1.6
-        if (atBorder || v.timer <= 0 || !v.route.length) {
+        if (atBorder || v.timer <= 0) {
           list.splice(i, 1)
           removed = true
           continue
+        }
+        if (!v.route.length) {
+          const gate =
+            v.leaveGate || GATE_SPAWNS.reduce((best, g) => (dist(v, g) < dist(v, best) ? g : best), GATE_SPAWNS[0])
+          const more = findPath(s, v, gate, 2200, occupiedBlockerTiles(list, v, ctx.player))
+          if (more.length && dist(more[more.length - 1], gate) < dist(v, gate) - 0.5) {
+            v.route = more
+            v.bestGoalDist = more.length + dist(v, more[0])
+          } else {
+            list.splice(i, 1)
+            removed = true
+            continue
+          }
         }
       }
       if (rescueFromObstacle(v, s, VISITOR_SPEED * dt)) {
@@ -2402,8 +2782,9 @@ export function stepVisitors(list, s, dt, ctx = {}) {
         v.stuckTime = 0
         v.wpTime = 0
         if (v.state === 'leaving') {
-          const gate = GATE_SPAWNS.reduce((best, g) => (dist(v, g) < dist(v, best) ? g : best), GATE_SPAWNS[0])
-          v.route = findPath(s, v, gate, 900)
+          const gate =
+            v.leaveGate || GATE_SPAWNS.reduce((best, g) => (dist(v, g) < dist(v, best) ? g : best), GATE_SPAWNS[0])
+          v.route = findPath(s, v, gate, 2200, occupiedBlockerTiles(list, v, ctx.player))
           v.bestGoalDist = v.route.length ? v.route.length + dist(v, v.route[0]) : 0
         } else {
           v.state = 'idle'
@@ -2509,6 +2890,7 @@ export function stepVisitors(list, s, dt, ctx = {}) {
   }
 
   separateWalkingVisitors(list, s, ctx.player, dt)
+  maybeEnterQuiet()
   return removed
 }
 

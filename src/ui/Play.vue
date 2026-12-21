@@ -205,7 +205,11 @@ function press() {
               </button>
               <button
                 class="corner-chip cream visitor-btn"
-                :title="`海岛访客 · ${ui.visitorTier} (${ui.visitorCount}/${ui.visitorMax})`"
+                :title="
+                  ui.visitorPhase === 'quiet' && ui.visitorTarget > 0
+                    ? `海岛访客 · 独处时光 (0/${ui.visitorMax})`
+                    : `海岛访客 · ${ui.visitorTier} (${ui.visitorCount}/${ui.visitorMax})`
+                "
                 aria-label="访客"
                 @click="game.panel('visitors')"
               >

@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { Users, Sparkles, MapPin, FerrisWheel, Check, Coins, Gift, Heart, Smile } from 'lucide-vue-next'
+import { Users, Sparkles, MapPin, FerrisWheel, Check, Coins, Gift, Heart, Smile, Wind } from 'lucide-vue-next'
 import { facilities } from '../game/catalog.js'
 import { lookImage } from './lookImages.js'
 import { VISITOR_TIP, VISITOR_MOOD_GIFT } from '../game/visitors.js'
@@ -13,6 +13,14 @@ const unlockedFacilities = computed(() => Object.keys(game.journal.unlockedFacil
 const pct = computed(() =>
   summary.value.maxVisitors ? Math.min(100, Math.round((summary.value.count / summary.value.maxVisitors) * 100)) : 0,
 )
+function formatWait(seconds) {
+  const s = Math.max(1, Math.ceil(seconds || 0))
+  const m = Math.floor(s / 60)
+  const r = s % 60
+  if (m > 0 && r > 0) return `${m} 分 ${r} 秒`
+  if (m > 0) return `${m} 分钟`
+  return `${r} 秒`
+}
 </script>
 
 <template>
@@ -23,7 +31,13 @@ const pct = computed(() =>
         <div class="hero-main">
           <div class="hero-title">
             <h3>{{ summary.tier }}</h3>
-            <span class="hero-count">{{ summary.count }} / {{ summary.maxVisitors }} 位访客</span>
+            <span class="hero-count" :class="{ quiet: summary.phase === 'quiet' && summary.targetCount > 0 }">
+              {{
+                summary.phase === 'quiet' && summary.targetCount > 0
+                  ? `独处时光 · 0 / ${summary.maxVisitors}`
+                  : `${summary.count} / ${summary.maxVisitors} 位访客`
+              }}
+            </span>
           </div>
           <div class="hero-bar" role="progressbar" :aria-valuenow="summary.count" :aria-valuemax="summary.maxVisitors">
             <i :style="{ width: pct + '%' }"></i>
@@ -47,14 +61,23 @@ const pct = computed(() =>
     </div>
 
     <p class="visitor-tip">
-      <template v-if="summary.count >= summary.maxVisitors">
-        海岛人气爆棚！当前已有 {{ summary.maxVisitors }} 位访客同游满员，快去和大家打招呼聊天、互送礼物，或邀请他们一起参加茶话会吧！
+      <template v-if="summary.phase === 'quiet' && summary.targetCount > 0">
+        客人们刚心满意足地回城啦，现在是属于你的海风独处时光～ 约 {{ formatWait(summary.quietLeft) }} 后会有新一批访客陆续从街口来玩，也可以趁现在安心种菜、钓鱼或布置小岛！
       </template>
-      <template v-else-if="summary.targetCount > summary.count">
-        当前设施已吸引 {{ summary.targetCount }} 位访客的目光，还有 {{ summary.targetCount - summary.count }} 位访客正陆续从街口赶来游玩（同时最多 {{ summary.maxVisitors }} 位在岛）！
+      <template v-else-if="summary.count >= summary.maxVisitors">
+        海岛人气爆棚！当前已有 {{ summary.maxVisitors }} 位访客同游满员，大家玩上一阵后会陆续道别回城，留给你惬意的海风独处时光～
+      </template>
+      <template v-else-if="summary.pending > 0">
+        当前设施已吸引 {{ summary.targetCount }} 位访客的目光，还有 {{ summary.pending }} 位访客正陆续从街口赶来游玩（同时最多 {{ summary.maxVisitors }} 位在岛）！
+      </template>
+      <template v-else-if="summary.leavingCount > 0 && summary.count > 0">
+        已有 {{ summary.leavingCount }} 位访客玩得尽兴正道别回城，其余朋友稍后也会陆续离开，随后进入安静的海风独处时光～
+      </template>
+      <template v-else-if="summary.leavingCount > 0">
+        这一批访客都已玩得心满意足，正沿着海风街口慢慢回城，马上就能享受安静的海风独处时光啦～
       </template>
       <template v-else>
-        在室外多摆放游乐场设施与庭院景观可逐步吸引更多访客（同时最多 {{ summary.maxVisitors }} 位）；每日首次招呼得 +{{ VISITOR_TIP }} 柚币，访客心情 ≥ {{ VISITOR_MOOD_GIFT }} 时还会主动送你礼物，也能直接邀请他们参加茶话会增进好感！
+        访客们会分批来岛游玩一阵再道别回城，中间留给你安静的独处时光；每日首次招呼得 +{{ VISITOR_TIP }} 柚币，访客心情 ≥ {{ VISITOR_MOOD_GIFT }} 时还会主动送你礼物，也能直接邀请他们参加茶话会！
       </template>
     </p>
 
@@ -80,6 +103,27 @@ const pct = computed(() =>
         </div>
         <button class="pill visit-btn" @click="game.visitVisitor(v.id)"><MapPin />去看看</button>
       </div>
+    </div>
+
+    <div v-else-if="summary.phase === 'quiet' && summary.targetCount > 0" class="visitor-empty quiet">
+      <Wind />
+      <h3>海风独处时光</h3>
+      <p>
+        上一批访客已经心满意足地回城啦，享受一会儿安静的小岛吧～ 约 {{ formatWait(summary.quietLeft) }}
+        后会有新朋友陆续再来游玩。
+      </p>
+    </div>
+
+    <div v-else-if="summary.leavingCount > 0" class="visitor-empty quiet">
+      <Wind />
+      <h3>客人们正挥手道别</h3>
+      <p>这批访客已经玩得尽兴，正沿着海风街口慢慢回城，稍后就会进入安静的独处时光～</p>
+    </div>
+
+    <div v-else-if="summary.pending > 0" class="visitor-empty">
+      <Users />
+      <h3>新一批访客正在赶来</h3>
+      <p>远处的街口已经热闹起来，很快就会有新朋友穿过海风街口来岛上游玩啦！</p>
     </div>
 
     <div v-else class="visitor-empty">
@@ -162,6 +206,10 @@ const pct = computed(() =>
   padding: 0.2em 0.65em;
   border-radius: 1.2em;
   white-space: nowrap;
+}
+.hero-count.quiet {
+  color: #366a88;
+  background: #dceff8;
 }
 .hero-bar {
   height: 0.68em;
@@ -365,6 +413,9 @@ const pct = computed(() =>
   width: 2.4em;
   height: 2.4em;
   color: #c8b288;
+}
+.visitor-empty.quiet svg {
+  color: #63b5cc;
 }
 .visitor-empty h3 {
   font-size: 1.04em;

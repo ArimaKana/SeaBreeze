@@ -12,6 +12,11 @@ import {
   VISITOR_ROSTER,
   VISITOR_ARRIVAL_FIRST,
   VISITOR_ARRIVAL_INTERVAL,
+  VISITOR_STAY_MIN,
+  VISITOR_STAY_MAX,
+  VISITOR_INTERACT_EXTEND,
+  VISITOR_QUIET_MIN,
+  VISITOR_QUIET_MAX,
   FACILITY_GRACE_SECONDS,
   RIDE_BOARD_COOLDOWN,
   VISITOR_NAMETAG_RANGE,
@@ -548,9 +553,17 @@ test('newly built facilities do not immediately fill with riders and cap concurr
   assert.equal(ridersDuringGrace.length, 0, 'newly built carousel stays open during initial grace window instead of filling immediately')
 
   // Advance full gradual arrival time -> reaches 5 concurrent visitors and NEVER exceeds 5!
-  g.tick(Math.ceil((VISITOR_ARRIVAL_FIRST + VISITOR_ARRIVAL_INTERVAL * 8) / 0.2), 0.2)
+  let peakLive = 0
+  const arrivalFrames = Math.ceil((VISITOR_ARRIVAL_FIRST + VISITOR_ARRIVAL_INTERVAL * 4) / 0.2)
+  for (let i = 0; i < arrivalFrames; i++) {
+    g.tick(1, 0.2)
+    const curLive = g.visitors.filter((v) => v.state !== 'leaving').length
+    assert(curLive <= MAX_VISITORS, `concurrent visitors must never exceed ${MAX_VISITORS} (got ${curLive})`)
+    if (curLive > peakLive) peakLive = curLive
+  }
   const live = g.visitors.filter((v) => v.state !== 'leaving')
-  assert.equal(live.length, MAX_VISITORS, 'concurrent visitors reach cap of 5')
+  assert.equal(peakLive, MAX_VISITORS, 'concurrent visitors reach cap of 5')
+  assert.equal(live.length, MAX_VISITORS, 'all 5 visitors are present together at wave peak')
   assert.equal(g.ui.visitorCount, MAX_VISITORS)
   assert.equal(new Set(live.map((v) => v.name)).size, live.length, 'all concurrent visitor names are unique')
 
@@ -800,4 +813,165 @@ test('front selfie fills the viewport, fills open gaps around trees, staggers fr
     const gap = obsAll[i].ndcX - obsAll[i - 1].ndcX
     assert(gap >= 0.16, `obstacle gap-fill slots ${obsAll[i - 1].name} & ${obsAll[i].name} should stay staggered (gap=${gap.toFixed(2)})`)
   }
+})
+
+test('visitors stay for a while, depart through town gates without immediate backfill, leave quiet alone time, and rotate fresh faces next wave', () => {
+  const g = setup()
+  clearMeadow(g.s, 10, 22, 24, 18)
+  g.s.player = { x: 11, z: 36, angle: 0 }
+  put(g.s.island, 'carousel', 14, 26)
+  put(g.s.island, 'swing', 20, 26)
+  g.change(true)
+
+  // Let wave 1 fill completely (starter + 2 facilities -> target >= 2).
+  g.tick(Math.ceil((VISITOR_ARRIVAL_FIRST + VISITOR_ARRIVAL_INTERVAL * 3) / 0.2), 0.2)
+  const wave1 = g.visitors.filter((v) => v.state !== 'leaving')
+  const wave1Ids = new Set(wave1.map((v) => v.id))
+  assert(wave1.length >= 2, `wave 1 should have >= 2 visitors (got ${wave1.length})`)
+  assert.equal(g.visitorSummary().phase, 'visiting')
+  for (const v of wave1) {
+    assert(v.stayLeft > 0 && v.stayLeft <= VISITOR_STAY_MAX, `${v.name} has finite stayLeft=${v.stayLeft}`)
+  }
+
+  // Advance until all wave 1 visitors finish their stay and walk out to town gates -> enters quiet alone time!
+  let sawLeaving = false
+  let enteredQuietAt = -1
+  for (let step = 1; step <= 1100; step++) {
+    g.tick(1, 0.2)
+    if (g.visitors.some((v) => v.state === 'leaving' && v.leaveReason === 'done')) sawLeaving = true
+    if (g.visitorCycle.phase === 'quiet') {
+      enteredQuietAt = step * 0.2
+      break
+    }
+  }
+  assert(sawLeaving, 'visitors naturally enter leaving state when their stay finishes')
+  assert(enteredQuietAt > 0, 'island transitions into quiet alone time after wave 1 exits')
+  assert.equal(g.visitors.length, 0, 'no visitors remain during quiet alone time')
+  assert.equal(g.ui.visitorCount, 0)
+  assert.equal(g.ui.visitorPhase, 'quiet')
+
+  const quietSummary = g.visitorSummary()
+  assert.equal(quietSummary.phase, 'quiet')
+  assert.equal(quietSummary.pending, 0, 'no newcomers are pending during quiet alone time')
+  assert(
+    quietSummary.quietLeft >= VISITOR_QUIET_MIN - 2 && quietSummary.quietLeft <= VISITOR_QUIET_MAX + 1,
+    `quiet window (${quietSummary.quietLeft}s) stays within [${VISITOR_QUIET_MIN}, ${VISITOR_QUIET_MAX}]`,
+  )
+
+  // Ordinary island updates (e.g. crops maturing or gardening) and non-facility build edits must NOT interrupt quiet time!
+  g.change(false)
+  assert.equal(g.visitorCycle.phase, 'quiet', 'maturing crops/garden changes do not break quiet alone time')
+  g.build()
+  g.finish()
+  assert.equal(g.visitorCycle.phase, 'quiet', 'closing build mode without adding new attractions keeps quiet alone time')
+
+  // Stay completely alone for at least VISITOR_QUIET_MIN - 2 seconds.
+  const quietCheckSteps = Math.floor((VISITOR_QUIET_MIN - 3) / 0.2)
+  for (let i = 0; i < quietCheckSteps; i++) {
+    g.tick(1, 0.2)
+    assert.equal(g.visitors.length, 0, 'island stays visitor-free throughout quiet alone time')
+    assert.equal(g.visitorCycle.phase, 'quiet')
+  }
+
+  // Advance past remaining quiet time + next wave's gradual arrival window -> fresh wave arrives!
+  const remainingQuiet = Math.ceil((VISITOR_QUIET_MAX - VISITOR_QUIET_MIN + VISITOR_ARRIVAL_FIRST + VISITOR_ARRIVAL_INTERVAL * 4 + 8) / 0.2)
+  g.tick(remainingQuiet, 0.2)
+  assert.equal(g.visitorCycle.phase, 'visiting', 'new visiting wave starts after quiet alone time finishes')
+  const wave2 = g.visitors.filter((v) => v.state !== 'leaving')
+  assert.equal(wave2.length, g.ui.visitorTarget, 'wave 2 fills back up to attraction target')
+  const freshFaces = wave2.filter((v) => !wave1Ids.has(v.id))
+  assert.equal(freshFaces.length, wave2.length, 'wave 2 rotates in fresh visitors who were not in wave 1')
+})
+
+test('visitors do not abruptly leave mid-ride, mid-chat, or mid-selfie, and player interactions extend stay; new facilities wake quiet time', () => {
+  const g = setup()
+  clearMeadow(g.s, 10, 22, 24, 18)
+  g.s.player = { x: 20, z: 32, angle: Math.PI }
+  put(g.s.island, 'swing', 18, 28)
+  g.change(true)
+  g.tick(Math.ceil((VISITOR_ARRIVAL_FIRST + 2) / 0.2), 0.2)
+
+  const v = g.visitors.find((x) => x.state !== 'leaving')
+  assert(v)
+
+  // 1. Mid-ride protection: stayLeft hits 0 while riding swing -> finishes ride before leaving.
+  const swing = g.s.island.items[key(18, 28)]
+  v.state = 'play'
+  v.timer = 2.0
+  v.stayLeft = 0.2
+  v.activity = {
+    kind: 'swing',
+    area: 'island',
+    id: 'swing',
+    x: swing.x,
+    z: swing.z,
+    rot: 0,
+    seatIndex: 0,
+    age: 1,
+    phase: 0.4,
+    boost: 0,
+    exit: { x: 18, z: 29 },
+  }
+  g.tick(5, 0.1) // 0.5s: stayLeft is 0, but ride timer still has 1.5s left
+  assert.equal(v.state, 'play', 'visitor stays on ride until current ride finishes')
+  assert.notEqual(v.activity, null)
+
+  // Once ride & dismount transition finish, visitor politely heads home.
+  g.tick(30, 0.1) // +3.0s
+  assert.equal(v.state, 'leaving', 'visitor begins leaving cleanly after dismounting')
+  assert.equal(v.leaveReason, 'done')
+
+  // 2. Chat & selfie protection + interaction stay extension:
+  v.state = 'idle'
+  v.leaveReason = ''
+  v.activity = null
+  v.transition = null
+  v.route = []
+  v.x = 20
+  v.z = 30.8
+  v.stayLeft = 1.0
+
+  // Greeting extends stayLeft and holds visitor while chat dialog is open.
+  g.greetVisitor(v)
+  assert(g.ui.visitorChat && g.ui.visitorChat.id === v.id)
+  assert(v.stayLeft >= VISITOR_INTERACT_EXTEND, `greeting extends stayLeft to >= ${VISITOR_INTERACT_EXTEND}s (got ${v.stayLeft})`)
+  v.stayLeft = 0.05
+  g.tick(20, 0.1)
+  assert.notEqual(v.state, 'leaving', 'visitor never walks away while chatting with player')
+  g.closeVisitorChat()
+
+  // Front selfie pauses stay countdown so posing friends never walk off mid-photo.
+  g.s.player = { x: 20, z: 32, angle: Math.PI }
+  v.x = 20
+  v.z = 29.5
+  v.state = 'idle'
+  v.stayLeft = 0.5
+  assert.equal(g.openCamera('rear'), true)
+  assert.equal(g.setCameraLens('front'), true)
+  g.tick(20, 0.1)
+  assert.equal(v.state, 'photo')
+  assert.notEqual(v.state, 'leaving', 'visitor stays posed during front selfie')
+  g.closeCamera()
+  assert(v.stayLeft >= 7, 'closing selfie grants a short linger buffer before leaving')
+
+  // 3. Building a brand-new facility during quiet alone time wakes a fresh visiting wave!
+  g.visitors.length = 0
+  g.visitorCycle.phase = 'quiet'
+  g.visitorCycle.quietLeft = 80
+  g.visitorCycle.quietDuration = 80
+  g.visitorCycle.waveQuota = 0
+  g.visitorCycle.waveSpawned = 0
+  g.visitorCycle.cooldown = Infinity
+  g.s.journal.known.push('carousel')
+
+  g.build()
+  g.tab('设施')
+  g.ui.pick = 'carousel'
+  assert(g.buildAt({ x: 14, z: 26 }))
+  g.finish()
+
+  assert.equal(g.visitorCycle.phase, 'visiting', 'building a new facility wakes the island from quiet alone time')
+  assert(g.visitorSummary().pending > 0, 'newly built facility queues visitors to arrive')
+  g.tick(Math.ceil((VISITOR_ARRIVAL_FIRST + 1) / 0.1), 0.1)
+  assert(g.ui.visitorCount >= 1, 'visitors start arriving after building a new facility during quiet time')
 })

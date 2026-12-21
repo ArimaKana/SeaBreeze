@@ -21,9 +21,13 @@ import {
   VISITOR_MOOD_GIFT,
   VISITOR_ROSTER,
   VISITOR_SPEED,
-  VISITOR_ARRIVAL_FIRST,
+  VISITOR_INTERACT_EXTEND,
   FACILITY_GRACE_SECONDS,
   islandAttraction,
+  createVisitorCycle,
+  visitorCycleStatus,
+  extendVisitorStay,
+  sendVisitorHome,
   syncVisitors,
   stepVisitors,
   dismountVisitor,
@@ -338,6 +342,8 @@ export function createGame(s, storage) {
     visitorTarget: 0,
     visitorMax: MAX_VISITORS,
     visitorTier: '静谧海湾',
+    visitorPhase: 'idle',
+    visitorQuietLeft: 0,
     facilityCount: 0,
     uniqueFacilities: 0,
     visitorRevision: 1,
@@ -371,7 +377,7 @@ export function createGame(s, storage) {
   const insects = spawnInsects(s),
     animals = spawnAnimals(s),
     visitors = []
-  const visitorArrival = { cooldown: Infinity, gateCursor: -1 }
+  const visitorCycle = createVisitorCycle()
   const facilityGrace = new Map()
   const rideBoardedAt = new Map()
   let knownFacilityKeys = new Set(
@@ -451,21 +457,23 @@ export function createGame(s, storage) {
     }
     knownFacilityKeys = currentKeys
   }
-  function refreshVisitors(initial = false, announce = false) {
-    const res = syncVisitors(visitors, s, { initial, gradual: !initial })
+  function syncVisitorUiState() {
     const live = visitors.filter((v) => v.state !== 'leaving').length
+    const status = visitorCycleStatus(visitors, s, visitorCycle)
     ui.visitorCount = live
+    ui.visitorPhase = status.phase
+    ui.visitorQuietLeft = status.quietLeft
+    return { live, status }
+  }
+  function refreshVisitors(initial = false, announce = false, { wake = false } = {}) {
+    const res = syncVisitors(visitors, s, { initial, gradual: !initial, cycle: visitorCycle, wake })
+    const { live } = syncVisitorUiState()
     ui.visitorTarget = res.attraction.targetCount
     ui.visitorTier = res.attraction.tier
     ui.facilityCount = res.attraction.facilityCount
     ui.uniqueFacilities = res.attraction.uniqueFacilities
     ui.visitorRevision++
     journal.noteVisitorPeak(live)
-    if (res.pending > 0) {
-      if (!Number.isFinite(visitorArrival.cooldown)) visitorArrival.cooldown = VISITOR_ARRIVAL_FIRST
-    } else {
-      visitorArrival.cooldown = Infinity
-    }
     if (announce && res.added.length) {
       const namesList =
         res.added
@@ -1466,6 +1474,7 @@ export function createGame(s, storage) {
     const now = Date.now()
     v.joy = 2.0
     v.wave = 2.4
+    extendVisitorStay(v, VISITOR_INTERACT_EXTEND)
     if (!v.activity && v.state !== 'leaving') {
       v.state = 'greet'
       v.timer = 3.2
@@ -1525,6 +1534,7 @@ export function createGame(s, storage) {
     const now = Date.now()
     v.joy = 2.0
     v.wave = 2.2
+    extendVisitorStay(v, VISITOR_INTERACT_EXTEND)
     if (!v.activity) {
       v.state = 'greet'
       v.timer = 3.2
@@ -1588,6 +1598,7 @@ export function createGame(s, storage) {
     adjustVisitorMood(v, liked ? 32 : 18)
     v.joy = 2.6
     v.cheer = liked ? 2.8 : 2.0
+    extendVisitorStay(v, VISITOR_INTERACT_EXTEND)
     if (!v.activity) {
       v.state = 'greet'
       v.timer = 3.5
@@ -1643,6 +1654,7 @@ export function createGame(s, storage) {
     void ui.visitorRevision
     const dayKey = ui.season + '-' + ui.day
     const attr = islandAttraction(s)
+    const cycleStatus = visitorCycleStatus(visitors, s, visitorCycle)
     const list = visitors
       .filter((v) => v.state !== 'leaving')
       .map((v) => {
@@ -1671,6 +1683,7 @@ export function createGame(s, storage) {
       })
     return {
       ...attr,
+      ...cycleStatus,
       count: list.length,
       peak: s.journal.visitors?.peak || list.length,
       totalMet: s.journal.visitors?.met?.length || 0,
@@ -1701,6 +1714,7 @@ export function createGame(s, storage) {
       v.wave = 2.2
       v.route = []
     }
+    extendVisitorStay(v, VISITOR_INTERACT_EXTEND)
     focusVisitor = { id: v.id, until: Date.now() + 5000 }
     hint()
     sound(1)
@@ -2997,10 +3011,11 @@ export function createGame(s, storage) {
       chattingId: null,
       rides,
       elapsed,
+      holdStay: true,
       blockedItems: p.area === 'island' ? p.seatKeys : null,
     })
     if (removed) {
-      ui.visitorCount = visitors.filter((v) => v.state !== 'leaving').length
+      syncVisitorUiState()
       ui.visitorRevision++
     }
     if (p.phase === 'gather') {
@@ -3249,7 +3264,12 @@ export function createGame(s, storage) {
             v.z = g.returnPos.z
             v.angle = g.returnPos.angle ?? v.angle
           }
-          if (g.wasLeaving) syncNeeded = true
+          if (g.wasLeaving) {
+            sendVisitorHome(v, s, v.leaveReason || 'done', visitors, s.player)
+            syncNeeded = true
+          } else {
+            extendVisitorStay(v, VISITOR_INTERACT_EXTEND)
+          }
         } else if (g.actor) {
           g.actor.seated = false
           g.actor.joy = 0.9
@@ -3404,10 +3424,11 @@ export function createGame(s, storage) {
     buildStart = null
     if (!s.inside) {
       stampNewFacilityGrace(facilitiesBeforeBuild)
-      const res = refreshVisitors(false, false)
+      const addedFacility = [...knownFacilityKeys].some((k) => !facilitiesBeforeBuild.has(k))
+      const res = refreshVisitors(false, false, { wake: addedFacility })
       const gained = ui.visitorCount - visitorsBeforeBuild
       const targetGained = ui.visitorTarget - visitorTargetBeforeBuild
-      if (res.pending > 0 && (targetGained > 0 || res.pending > 0 && ui.facilityCount > facilitiesBeforeBuild.size)) {
+      if (res.pending > 0 && (targetGained > 0 || addedFacility)) {
         note(`新设施建好啦！预计将陆续吸引 ${res.pending} 位访客前来游玩`, 3.4)
       } else if (gained > 0) {
         note(`新设施吸引了 ${gained} 位新访客正赶来游玩！当前访客 ${ui.visitorCount} 位`, 3.4)
@@ -3730,6 +3751,10 @@ export function createGame(s, storage) {
       stepAnimals(animals, dt, s, s.player, ui.velocity > 3.4)
       if (ui.mode !== 'build') {
         const arrived = []
+        const departed = []
+        const prevPhase = visitorCycle.phase
+        const prevQuietSec = ui.visitorQuietLeft
+        let enteredQuiet = false
         const removed = stepVisitors(visitors, s, dt, {
           player: s.player,
           playerActivity: ui.activity,
@@ -3737,25 +3762,46 @@ export function createGame(s, storage) {
           selfie: currentSelfieContext(),
           rides,
           elapsed,
-          arrival: visitorArrival,
+          arrival: visitorCycle,
           arrived,
+          departed,
+          onQuietStart: () => {
+            enteredQuiet = true
+          },
           facilityGrace,
           rideBoardedAt,
         })
         syncSelfieFriends()
-        if (removed || arrived.length) {
+        const phaseChanged = visitorCycle.phase !== prevPhase
+        const nextQuietSec = visitorCycle.phase === 'quiet' ? Math.max(0, Math.ceil(visitorCycle.quietLeft || 0)) : 0
+        const quietTicked = visitorCycle.phase === 'quiet' && nextQuietSec !== prevQuietSec
+        if (removed || arrived.length || departed.length || phaseChanged || enteredQuiet) {
           if (ui.visitorChat && !visitors.some((v) => v.id === ui.visitorChat.id && v.state !== 'leaving')) {
             ui.visitorChat = null
           }
-          const live = visitors.filter((v) => v.state !== 'leaving').length
-          ui.visitorCount = live
+          const { live } = syncVisitorUiState()
           ui.visitorRevision++
+          const canToast = !s.inside && !ui.panel && !ui.party && !ui.camera && !ui.visitorChat && !ui.toast
           if (arrived.length) {
             journal.noteVisitorPeak(live)
-            if (!s.inside && !ui.panel && !ui.party && !ui.camera && !ui.visitorChat && !ui.toast) {
+            if (canToast) {
               note(`「${arrived[0].name}」穿过街口来到小岛游玩啦！（当前 ${live} 位访客）`, 2.8)
             }
+          } else if (enteredQuiet) {
+            if (canToast) {
+              note('客人们都心满意足地回城啦，享受一会儿海风独处时光吧～', 3.0)
+            }
+          } else if (departed.length && canToast) {
+            note(
+              live > 0
+                ? `「${departed[0].name}」玩得很开心，挥手道别准备回城啦（当前 ${live} 位访客）`
+                : `「${departed[0].name}」玩得很开心，正准备回城，小岛很快就要安静下来啦～`,
+              2.8,
+            )
           }
+        } else if (quietTicked) {
+          ui.visitorQuietLeft = nextQuietSec
+          if (ui.panel === 'visitors') ui.visitorRevision++
         }
       }
     }
@@ -4103,6 +4149,7 @@ export function createGame(s, storage) {
     insects,
     animals,
     visitors,
+    visitorCycle,
     journal,
     rides,
     attraction: () => islandAttraction(s),
