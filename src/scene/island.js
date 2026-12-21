@@ -29,7 +29,7 @@ import { recycler } from './recycler.js'
 import { isCrop } from '../game/farm.js'
 import { WISH_MS } from '../game/tea.js'
 import { bugModel, displayModel, displayMovers } from './creatures.js'
-import { animalRig } from './animals.js'
+import { animalHeight, animalRig } from './animals.js'
 import { cottage, doorLeaf, interior, outdoor, wallModel } from './cottage.js'
 import { craftModel, movingPart, digMark, gleam } from './crafts.js'
 import { furnitureModel } from './furniture.js'
@@ -1126,7 +1126,9 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     const beat = ui.heart ? Math.max(0, 1 - (Date.now() - ui.heart.at) / 1200) : 0
     heart.isActive = beat > 0 && (!s.inside || !!ui.party)
     if (heart.isActive) {
-      place(curve, heart, ui.heart.x, ui.heart.z, 0, 0.95 + (ui.heart.lift || 0) + (1 - beat) * 0.4)
+      const heartLift =
+        (ui.heart.lift || 0) + (ui.heart.kind ? Math.max(0, animalHeight(ui.heart.kind, ui.heart.seated) - 0.85) : 0)
+      place(curve, heart, ui.heart.x, ui.heart.z, 0, 0.95 + heartLift + (1 - beat) * 0.4)
       const k = 1.2 + Math.sin(beat * Math.PI) * 1.1
       heart.transform.setScale(k, k, k)
     }
@@ -1263,7 +1265,8 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       if (capture || nowMs - marksAt > 90) {
         marksAt = nowMs
         ui.partyMarks = party.guests.map((g) => {
-          const at = project(g.seat.x, g.seat.z, (g.type === 'visitor' ? 1.55 : 1.05) + (g.lift || 0))
+          const markY = g.type === 'visitor' ? 1.55 : Math.max(1.05, animalHeight(g.kind, true) + 0.28)
+          const at = project(g.seat.x, g.seat.z, markY + (g.lift || 0))
           return {
             id: g.id,
             left: (at.x / width) * 100,
@@ -1318,7 +1321,10 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       if (ui.party.phase === 'result') return
       for (const g of ui.party.guests) {
         if (!g.arrived) continue
-        const y = g.type === 'visitor' ? 0.78 + (g.lift || 0) : 0.55 + Math.max(0, (g.lift || 0) - 0.03)
+        const y =
+          g.type === 'visitor'
+            ? 0.78 + (g.lift || 0)
+            : Math.max(0.55, animalHeight(g.kind, true) * 0.62) + Math.max(0, (g.lift || 0) - 0.03)
         if (dist(project(g.seat.x, g.seat.z, y), screen) < height * 0.076 * s.zoom * hitScale) {
           game.click(g, g.type === 'visitor' ? 'visitor' : 'animal')
           return
@@ -1360,7 +1366,10 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     if (!s.inside) {
       if (ui.tool === 'hand' && !ui.seed) {
         for (const a of game.animals) {
-          if (dist(project(a.x, a.z, 0.3), screen) < height * 0.058 * s.zoom * hitScale) {
+          const h = animalHeight(a.kind)
+          const tapY = Math.max(0.3, h * 0.48)
+          const tapR = height * (0.058 + Math.max(0, h - 0.8) * 0.024) * s.zoom * hitScale
+          if (dist(project(a.x, a.z, tapY), screen) < tapR) {
             game.click(a, 'animal')
             return
           }

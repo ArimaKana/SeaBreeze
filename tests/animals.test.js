@@ -6,7 +6,7 @@ import { animalKinds, animalRoster } from '../src/game/catalog.js'
 globalThis.window ??= globalThis
 globalThis.document ??= { createElement: () => ({ getContext: () => null, style: {} }), addEventListener() {} }
 const { Clay } = await import('../src/scene/sculpt.js')
-const { animalMesh } = await import('../src/scene/animals.js')
+const { animalHeight, animalMesh } = await import('../src/scene/animals.js')
 
 const points = ({ positions }) => Array.from({ length: positions.length / 3 }, (_, i) => positions.slice(i * 3, i * 3 + 3))
 function figure() {
@@ -76,10 +76,30 @@ for (const { id, kind, look } of animalRoster) {
     for (const list of [geom.positions, geom.normals, geom.colors]) assert(list.every(Number.isFinite))
     assert(geom.colors.every((v) => v >= 0 && v <= 1.001))
     const low = Math.min(...at.map((p) => p[1]))
+    const high = Math.max(...at.map((p) => p[1]))
+    const scale = animalKinds[kind].scale || 1
     assert(Math.abs(low) < 0.015, 'feet at ' + low)
-    // Side to side it keeps to the room it is given, a fanned train included.
-    const reach = Math.max(...at.map((p) => Math.abs(p[0])))
+    const top = high * scale
+    assert(animalHeight(kind) >= top - 0.02 && animalHeight(kind) <= top + 0.14, `height ${animalHeight(kind)} vs ${top.toFixed(3)}`)
+    // Side to side it keeps to the room it is given, a fanned train included,
+    // and every kind stays narrow enough to cross a 1-tile bridge or gap.
+    const reach = Math.max(...at.map((p) => Math.abs(p[0]))) * scale
     assert(reach <= (animalKinds[kind].show || animalKinds[kind].reach), 'reach ' + reach)
+    assert(animalKinds[kind].reach < 0.5, 'bridge clearance ' + animalKinds[kind].reach)
     assert(geom.indices.length / 3 < 20000)
   })
 }
+
+test('larger animals are scaled up to read naturally beside smaller critters and the player', () => {
+  assert(animalKinds.deer.scale >= 1.4)
+  assert(animalKinds.sheep.scale >= 1.35)
+  assert(animalKinds.alpaca.scale >= 1.35)
+  assert(animalKinds.peacock.scale > 1.1)
+  assert(animalKinds.dog.scale > 1.1)
+  assert(animalHeight('deer') > animalHeight('dog'))
+  assert(animalHeight('sheep') > animalHeight('cat'))
+  assert(animalHeight('alpaca') > animalHeight('deer'))
+  assert(animalHeight('alpaca') < 1.78, 'taller than the player')
+  assert(animalHeight('deer', true) < animalHeight('deer'))
+  assert(animalHeight('alpaca', true) < animalHeight('alpaca'))
+})

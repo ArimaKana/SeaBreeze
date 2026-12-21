@@ -28,13 +28,21 @@ export function rest(legs) {
 
 // ---------- 步态 ----------
 // `usual` is the speed an animal trots at. Strolling it keeps more feet down,
-// in a hurry it spends longer in the air.
+// in a hurry it spends longer in the air. `g.scale` converts model-space
+// stride travel to world tiles so scaled animals never slide their feet.
 export function paceOf(g, v, usual) {
+  const scale = g.scale || 1
   const quick = v / usual,
     hurry = smooth(0.95, 1.8, quick)
   const travel = g.travel * (1 - Math.exp(-4 * quick)) * (1 + 0.2 * hurry)
   const duty = g.bound ? lerp(0.38, 0.3, hurry) : lerp(0.66, 0.42, smooth(0.5, 1.5, quick))
-  return { travel, duty, rate: travel > 1e-5 ? min(g.quick || 4.6, (v * duty) / travel) : 0, trot: smooth(0.7, 1.05, quick), hurry }
+  return {
+    travel,
+    duty,
+    rate: travel > 1e-5 ? min(g.quick || 4.6, (v * duty) / (travel * scale)) : 0,
+    trot: smooth(0.7, 1.05, quick),
+    hurry,
+  }
 }
 // Where in the stride each foot is. A walk is four beats, hind foot first; a
 // trot moves diagonal pairs; an alpaca keeps the legs of one side together.

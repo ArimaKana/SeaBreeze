@@ -1404,7 +1404,7 @@ export function createGame(s, storage) {
     if (fresh) ({ hearts, became } = journal.befriend(a.id, food ? 2 : 1))
     if (!kind.shy || hearts >= FRIEND) a.follow = Math.max(a.follow, kind.friend)
     journal.record('pet')
-    ui.heart = { x: a.x, z: a.z, at: now }
+    ui.heart = { x: a.x, z: a.z, kind: a.kind, at: now }
     dirty = true
     if (became) {
       s.bag[kind.gift] = (s.bag[kind.gift] || 0) + 1
@@ -3154,7 +3154,14 @@ export function createGame(s, storage) {
     else if (res.fav || res.skill || res.done) sound(2)
     else sound(1)
     pop(id, '+' + res.gain + (res.combo > 1 ? ' 默契 ×' + res.combo : ''), res.slip ? 'slip' : res.skill || res.fav ? 'great' : '')
-    ui.heart = { x: g.seat.x, z: g.seat.z, lift: (g.lift || 0) + (g.type === 'visitor' ? 0.5 : 0), at: Date.now() }
+    ui.heart = {
+      x: g.seat.x,
+      z: g.seat.z,
+      kind: g.type === 'visitor' ? '' : g.kind,
+      seated: g.type !== 'visitor',
+      lift: (g.lift || 0) + (g.type === 'visitor' ? 0.5 : 0),
+      at: Date.now(),
+    }
     const actor = partyGuestActor(g)
     if (actor && !res.slip) {
       actor.joy = g.type === 'visitor' ? 1.4 : 0.9

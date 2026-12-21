@@ -739,6 +739,7 @@ function squirrel(f) {
 const RIGS = {
   rabbit: {
     build: rabbit,
+    height: 0.75,
     skull: 1.14,
     at: {
       body: [0, 0.21, -0.06],
@@ -762,6 +763,7 @@ const RIGS = {
   },
   bird: {
     build: bird,
+    height: 0.56,
     skull: 1.08,
     at: {
       body: [0, 0.21, -0.02],
@@ -784,6 +786,7 @@ const RIGS = {
   },
   cat: {
     build: cat,
+    height: 0.62,
     skull: 1.2,
     at: {
       body: [0, 0.205, -0.075],
@@ -811,6 +814,7 @@ const RIGS = {
   },
   dog: {
     build: dog,
+    height: 0.68,
     skull: 1.18,
     at: {
       body: [0, 0.245, -0.06],
@@ -837,6 +841,7 @@ const RIGS = {
   },
   redpanda: {
     build: redpanda,
+    height: 0.62,
     skull: 1.16,
     at: {
       body: [0, 0.24, -0.04],
@@ -865,6 +870,7 @@ const RIGS = {
   },
   deer: {
     build: deer,
+    height: 0.91,
     cell: 0.0125,
     at: {
       body: [0, 0.44, -0.05],
@@ -894,6 +900,7 @@ const RIGS = {
   },
   sheep: {
     build: sheep,
+    height: 0.59,
     at: {
       body: [0, 0.34, -0.03],
       head: [0, 0.4, 0.15],
@@ -921,6 +928,7 @@ const RIGS = {
   },
   alpaca: {
     build: alpaca,
+    height: 1.04,
     at: {
       body: [0, 0.46, -0.04],
       head: [0, 0.52, 0.14],
@@ -950,6 +958,7 @@ const RIGS = {
   },
   peacock: {
     build: peacock,
+    height: 0.88,
     cell: 0.0125,
     at: {
       body: [0, 0.31, 0],
@@ -974,6 +983,7 @@ const RIGS = {
   },
   squirrel: {
     build: squirrel,
+    height: 0.62,
     skull: 1.12,
     cell: 0.0132,
     at: {
@@ -1068,6 +1078,17 @@ function* carve(kind, look) {
   return { geom, boneIndices: four(bones), boneWeights: four(weights) }
 }
 export const animalMesh = (kind, look) => finished(carve(kind, look))
+export function animalHeight(kind, seated = false) {
+  const g = RIGS[kind] || RIGS.rabbit
+  const scale = animalKinds[kind]?.scale || 1
+  const drop =
+    seated && seats[kind] === 'lie'
+      ? g.belly || 0
+      : seated && seats[kind] === 'sit'
+        ? (g.at.legs.at(-1)?.[1] || 0) * 0.25
+        : 0
+  return Math.max(0.35, (g.height - drop) * scale)
+}
 // One root entity per animal. Its parts are bones hinged at their pivots under
 // a single skin, so a leg bends at the hip without opening a gap.
 // `tick` plays the stride from the distance the animal really covers, so
@@ -1077,10 +1098,12 @@ export const animalMesh = (kind, look) => finished(carve(kind, look))
 // The rig starts out bare. `dress` works on the skin until the clock reaches
 // `until` and tells whether it is on; without a deadline it is put on at once.
 export function animalRig(lib, parent, a, index = 0) {
-  const g = { bob: 1, lean: 0, rock: 0, waddle: 0, twist: 0, nod: 0, sway: 0, wag: 1, fold: 0, belly: 0.1, graze: 50, ...(RIGS[a.kind] || RIGS.rabbit) }
+  const scale = animalKinds[a.kind]?.scale || 1
+  const g = { bob: 1, lean: 0, rock: 0, waddle: 0, twist: 0, nod: 0, sway: 0, wag: 1, fold: 0, belly: 0.1, graze: 50, ...(RIGS[a.kind] || RIGS.rabbit), scale }
   const at = g.at,
     count = at.legs.length
   const entity = parent.createChild('animal-' + a.id)
+  if (scale !== 1) entity.transform.setScale(scale, scale, scale)
   const rel = (pivot, from) => [pivot[0] - from[0], pivot[1] - from[1], pivot[2] - from[2]]
   const skin = new Skin('animal-' + a.id)
   skin.rootBone = entity

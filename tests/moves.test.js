@@ -141,6 +141,16 @@ test('animal feet hold their ground: a walk keeps most of them down, a trot spri
     }
     assert(fewest >= most, `${fewest} feet down at ${v}`)
   }
+  // A scaled rig slows its cadence proportionally so planted feet never slide.
+  for (const scale of [1.18, 1.42, 1.5]) {
+    const scaled = { ...shared, scale }
+    for (const v of [0.55, 1.0, 1.9]) {
+      const pace = paceOf(scaled, v, 1)
+      const a = pawOf(0.1 * pace.duty, pace, 0.04, 30),
+        b = pawOf(0.9 * pace.duty, pace, 0.04, 30)
+      assert(Math.abs((a.z - b.z) * scale * pace.rate - v * 0.8 * pace.duty) < 1e-9 || pace.rate === 4.6)
+    }
+  }
 })
 
 test('every animal has habits of its own and its own way of being happy', () => {
