@@ -43,8 +43,8 @@ export function toolEffects(lib, world, curve, avatar) {
   })
   function pieces(kind) {
     if (groups.has(kind)) return groups.get(kind)
-    const bits = Array.from({ length: 10 }, (_, i) =>
-      lib.spawn(
+    const bits = Array.from({ length: 10 }, (_, i) => {
+      const piece = lib.spawn(
         world,
         'impact-' + kind + (i % 2),
         (p) => {
@@ -59,8 +59,10 @@ export function toolEffects(lib, world, curve, avatar) {
         },
         false,
         false,
-      ),
-    )
+      )
+      piece.isActive = false
+      return piece
+    })
     groups.set(kind, bits)
     return bits
   }
@@ -313,20 +315,20 @@ export function aimMarker(lib, world, curve) {
     const mat = new UnlitMaterial(lib.engine)
     mat.baseTexture = createCanvasTexture(lib.engine, c.canvas)
     mat.isTransparent = true
-    markers.push(
-      lib.spawn(
-        world,
-        'aim' + i,
-        (p) => {
-          picture(p, mat, 0, 0, 0, 1.02, 1.02).rotation.x = -turn
-        },
-        false,
-        false,
-      ),
+    const marker = lib.spawn(
+      world,
+      'aim' + i,
+      (p) => {
+        picture(p, mat, 0, 0, 0, 1.02, 1.02).rotation.x = -turn
+      },
+      false,
+      false,
     )
+    marker.isActive = false
+    markers.push(marker)
   }
-  return (game, time) => {
-    const a = game.toolArea()
+  return (game, time, hidden = false) => {
+    const a = hidden ? null : game.toolArea()
     const id = a ? (a.round ? 2 : 0) + Number(a.valid) : -1
     markers.forEach((m, i) => {
       m.isActive = i === id
@@ -391,18 +393,20 @@ export function beachSteps(lib, world, curve) {
       false,
       false,
     )
+    print.isActive = false
     return { print, mat, born: -20 }
   })
-  const grains = Array.from({ length: 24 }, (_, i) => ({
-    piece: lib.spawn(
+  const grains = Array.from({ length: 24 }, (_, i) => {
+    const piece = lib.spawn(
       world,
       'sand-grain' + (i % 2),
       (p) => ball(p, i % 2 ? '#fff1bc' : '#efb864', 0, 0, 0, 0.04, 0.031, 0.034, 6),
       false,
       false,
-    ),
-    born: -20,
-  }))
+    )
+    piece.isActive = false
+    return { piece, born: -20 }
+  })
   // Subtle water splash rings & micro-droplets kicked up when walking in rain.
   const rainRingTex = createCanvasTexture(lib.engine, rippleCanvas())
   const rainRings = Array.from({ length: 8 }, (_, i) => {
@@ -421,26 +425,27 @@ export function beachSteps(lib, world, curve) {
     ringEntity.isActive = false
     return { entity: ringEntity, mat, born: -20, x: 0, z: 0, lift: 0.04, power: 1 }
   })
-  const rainDrops = Array.from({ length: 18 }, (_, i) => ({
-    piece: lib.spawn(
+  const rainDrops = Array.from({ length: 18 }, (_, i) => {
+    const piece = lib.spawn(
       world,
       'rain-step-drop-' + (i % 2),
       (p) => ball(p, i % 2 ? '#e4f8ff' : '#a8e3f5', 0, 0, 0, 0.028, 0.038, 0.028, 6),
       false,
       false,
-    ),
-    born: -20,
-  }))
+    )
+    piece.isActive = false
+    return { piece, born: -20 }
+  })
   let next = 0,
     grain = 0,
     rainRingNext = 0,
     rainDropNext = 0,
     wasAir = false
-  return (state, ui, strike, time, ahead = 0.086, rain = 0) => {
+  return (state, ui, strike, time, ahead = 0.086, rain = 0, seated = false) => {
     const { player, island } = state
     const active = !state.inside && ui.mode === 'walk'
-    const land = wasAir && !ui.air && ui.landing > 0
-    wasAir = !!ui.air
+    const land = !seated && wasAir && !ui.air && ui.landing > 0
+    wasAir = !seated && !!ui.air
     const step = (side, ahead = 0.086) => {
       const angle = player.angle,
         c = Math.cos(angle),
@@ -492,7 +497,7 @@ export function beachSteps(lib, world, curve) {
         })
       }
     }
-    if (active && !ui.air) {
+    if (active && !seated && !ui.air) {
       if (land) {
         step(-1)
         step(1)

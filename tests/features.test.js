@@ -507,3 +507,20 @@ test('visitors inside the front selfie camera lens gather beside the player for 
   assert.equal(g.ui.selfieFriends.length, 0)
   g.closeCamera()
 })
+
+test('toolArea hides in camera mode and indoors so aim decals never linger', () => {
+  const g = setup()
+  g.s.player.x = 25
+  g.s.player.z = 25
+  g.s.player.angle = 0
+  g.ui.tool = 'shovel'
+  assert.notEqual(g.toolArea(), null, 'shovel outdoors shows aim marker')
+
+  assert.equal(g.openCamera(), true)
+  assert.equal(g.toolArea(), null, 'camera mode must hide tool aim marker')
+  g.closeCamera()
+  assert.notEqual(g.toolArea(), null, 'closing camera restores aim marker')
+
+  g.s.inside = true
+  assert.equal(g.toolArea(), null, 'indoors must hide tool aim marker')
+})

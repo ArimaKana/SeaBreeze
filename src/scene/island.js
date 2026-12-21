@@ -910,8 +910,8 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
         : curve.surface(p.x, avatar.z) + step
     player.root.isActive = !(wasPhoto && ui.camera?.lens === 'rear')
     player(renderAvatar, time, dt, renderUi, itemAt(a, round(renderAvatar.x), round(renderAvatar.z)), playerElev, playerGround, actPose)
-    if (!shot && !ui.camera) markTool(game, time)
-    if (!actPose) steps(s, ui, player.strike, time, player.ahead, s.inside ? 0 : weatherBlend.rain)
+    markTool(game, time, !!shot || !!ui.camera)
+    steps(s, ui, actPose ? 0 : player.strike, time, player.ahead, s.inside ? 0 : weatherBlend.rain, !!actPose)
     effects(s.inside || build ? null : ui.impact, time, a)
     wet(game, time)
     const spots = s.inside || build ? [] : game.journal.spots()

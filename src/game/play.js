@@ -1278,6 +1278,7 @@ export function createGame(s, storage) {
     if (
       s.inside ||
       ui.panel ||
+      ui.camera ||
       ui.mode !== 'walk' ||
       ui.air ||
       ui.activity ||
