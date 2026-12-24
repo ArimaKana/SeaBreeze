@@ -163,7 +163,8 @@ export async function render(selection) {
   for (const id of ids?.length
     ? ids
     : Object.keys({ houses: oriental, facilities, displays, crafts: handmade }[selection] || objects)) {
-    let mid
+    let mid, offsetX = 0
+    const yaw = { ferrisWheel: 14, springHorse: 56, carousel: 16, slide: 32 }[id] ?? 23
     const model = lib.spawn(root, 'option', (p) => {
       const o = { id }
       if (oriental[id]) gardenModel(p, id)
@@ -175,6 +176,19 @@ export async function render(selection) {
       else if (id === 'recycler') recycler(p, false)
       else if (['plaster', 'screen', 'panel'].includes(id)) partition(p, id)
       else outdoor(p, id)
+      if (facilities[id]) {
+        // Measure the actual silhouette in the orthographic camera's plane.
+        // Tall rides and asymmetric details like the balloon bouquet can
+        // otherwise run off one edge while leaving space on the other.
+        const pitch = Math.atan2(1.65, 3)
+        p.setRotation(pitch, yaw * Math.PI / 180, 0)
+        const { min, max } = p.computeBounds()
+        p.setRotation(0, 0, 0)
+        camera.orthographicSize = Math.max((max.x - min.x) * 176 / 192, max.y - min.y) * 0.55
+        offsetX = (min.x + max.x) / 2
+        mid = (min.y + max.y) / (2 * Math.cos(pitch))
+        return
+      }
       const { min, max } = p.computeBounds()
       camera.orthographicSize =
         Math.max(
@@ -183,8 +197,8 @@ export async function render(selection) {
         ) * 0.539
       mid = (min.y + max.y) / 2
     })
-    model.transform.setPosition(0, -mid, 0)
-    model.transform.setRotation(0, 23, 0)
+    model.transform.setPosition(-offsetX, -mid, 0)
+    model.transform.setRotation(0, yaw, 0)
     engine.update()
     images['object-' + id] = canvas.toDataURL('image/webp', 0.93).split(',')[1]
     lib.release(model)

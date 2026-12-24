@@ -283,6 +283,8 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
       const riding = mode === 'ride'
       const swinging = mode === 'swing'
       const sliding = mode === 'slide'
+      const climb = smooth(0, 0.5, actPose.climbStep || 0)
+      const step = Math.sin((actPose.climbStep || 0) * Math.PI)
       const air = actPose.airFrac ?? 0.55
       const standHipY = 2 * legLength + ANKLE - 0.006 - hop * 0.045
       root.transform.setPosition(actPose.x, elevation, actPose.z)
@@ -301,28 +303,35 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
         targetHipRoll = 0
         targetSpinePitch = breath * 1.2
       } else if (bouncing) {
-        targetHipY = 2 * legLength + ANKLE - 0.006 - (1 - air) * 0.09
+        // At contact both shins and thighs flex by the same angle about
+        // vertical. Account for the shorter reach without burying the shoes.
+        targetHipY = 2 * legLength * Math.cos(0.32) + ANKLE - air * 0.06
         targetHipPitch = 0
         targetHipRoll = 0
         targetSpinePitch = -4 * air + breath * 0.6
         targetSpineRoll = Math.sin(time * 3) * 2.2
       } else if (sliding) {
         targetHipY = 0.15
-        targetHipPitch = actPose.pitch || -18
+        targetHipPitch = actPose.pitch ?? -18
         targetHipRoll = 0
-        targetSpinePitch = -6 + breath * 0.6
+        targetSpinePitch = -8 - targetHipPitch + breath * 0.6
       } else {
         targetHipY = 0.13
         targetHipPitch = actPose.pitch || 0
         targetHipRoll = actPose.roll || 0
-        const posePitch = photoPose === 'shy' ? 4 : photoPose === 'cheer' ? -4 : riding ? 5 : 0
+        const posePitch = photoPose === 'shy' ? 4 : photoPose === 'cheer' ? -4 : riding ? 4 - targetHipPitch * 0.55 : 0
         const poseRoll = photoPose === 'shy' ? 4.5 : photoPose === 'hips' ? 2.5 * Math.sin(time * 2.1) : 0
         // On the swing, hips stay parallel to the board while spine relaxes gently upright.
-        const swingCounter = swinging ? (actPose.swingTheta || 0) * DEG * 0.42 : 0
+        const swingCounter = swinging ? (actPose.swingTheta || 0) * 15 : 0
         targetSpinePitch = posePitch + swingCounter + breath * 0.8
         targetSpineRoll = poseRoll + Math.sin(time * 1.6) * 1.2
       }
       const standSpinePitch = 4 * hop + breath * 0.57
+      if (swinging || riding) {
+        // Offset the hip along the seat normal as the board tilts.
+        targetHipZ = targetHipY * Math.sin(targetHipPitch / DEG)
+        targetHipY *= Math.cos(targetHipPitch / DEG)
+      }
       hips.transform.setPosition(0, lerp(standHipY, targetHipY, blend), lerp(0, targetHipZ, blend))
       hips.transform.setRotation(lerp(0, targetHipPitch, blend), 0, lerp(0, targetHipRoll, blend))
       spine.transform.setRotation(
@@ -407,18 +416,19 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
           actCalfX = 8
           actFootQ = turned(X, 0.16)
         } else if (bouncing) {
-          const tuckAmt = air * 0.65 + (1 - air) * 0.35
-          actLegQ = along(turned(Z, s * 0.08 * air), turned(X, -tuckAmt * 0.95))
-          actCalfX = tuckAmt * 105
-          actFootQ = turned(X, 0.22 * air)
+          const flex = 0.32 + air * 0.29
+          actLegQ = along(turned(Z, s * 0.08 * air), turned(X, -flex))
+          actCalfX = flex * 2 * DEG
+          actFootQ = turned(X, lerp(-flex, 0.22, air))
         } else if (sliding) {
-          actLegQ = along(turned(Z, s * 0.07), turned(X, -1.36))
+          actLegQ = along(turned(Z, s * 0.07), turned(X, -1.52))
           actCalfX = 18
           actFootQ = turned(X, 0.25)
         } else if (riding) {
-          actLegQ = along(turned(Z, s * 0.34), turned(X, -1.08))
-          actCalfX = 64
-          actFootQ = turned(X, 0.12)
+          // Straddle the saddle or seesaw, keeping the boots outside the beam.
+          actLegQ = along(turned(Y, s * 0.42), turned(Z, s * 0.26), turned(X, -1.02))
+          actCalfX = 62
+          actFootQ = along(turned(X, -0.06), turned(Z, -s * 0.26))
         } else if (swinging) {
           const th = actPose.swingTheta || 0
           actLegQ = along(turned(Z, s * 0.05), turned(X, -1.46 - th * 0.14))
@@ -432,7 +442,7 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
           actFootQ = turned(X, 0.1)
         }
         if (blend < 0.999) {
-          const hopFlex = hop * 0.48
+          const hopFlex = Math.max(0, s * step) * 0.81 + hop * 0.48
           const standLegQ = along(turned(Z, s * 0.03 * hop), turned(X, -hopFlex))
           const standCalfX = hopFlex * 1.9 * DEG
           const standFootQ = turned(X, hop * 0.14)
@@ -490,12 +500,13 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
           swingLX = -24 - air * 14
           swingLZ = s * 6
         } else if (swinging) {
-          swingX = -52
-          swingZ = s * 36
-          swingLX = -48
-          swingLZ = -s * 18
+          const th = actPose.swingTheta || 0
+          swingX = -16 + 42 * th
+          swingZ = s * clamp(49 + 26 * th, 33, 64)
+          swingLX = -51 - 40 * th
+          swingLZ = s * Math.max(0, th - 0.36) * 41
         } else if (riding) {
-          swingX = -56
+          swingX = -46 + targetHipPitch * 0.5
           swingZ = s * 18
           swingLX = -36
           swingLZ = -s * 22
@@ -506,9 +517,9 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
           swingLX = -46
           swingLZ = -s * 16
         }
-        const standArmX = 4 - 22 * hop
+        const standArmX = lerp(4 - 22 * hop, -38 + s * step * 21, climb)
         const standArmZ = s * (19 + 1.9 * breath + 20 * hop)
-        const standArmLX = -13 - 14 * hop
+        const standArmLX = lerp(-13 - 14 * hop, -58, climb)
         const standArmLZ = s * (-5 - 1.5 * breath)
         upper.transform.setRotation(lerp(standArmX, swingX, blend), swingY * blend, lerp(standArmZ, swingZ, blend))
         lower.transform.setRotation(lerp(standArmLX, swingLX, blend), 0, lerp(standArmLZ, swingLZ, blend))

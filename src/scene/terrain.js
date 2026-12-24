@@ -242,7 +242,15 @@ export function cliffFaces(lib, parent, season) {
 
 const tilt = new Quaternion(),
   spin = new Quaternion(),
-  rotation = new Quaternion()
+  rotation = new Quaternion(),
+  offset = new Vector3()
+
+function surfaceTilt(curve, x, z, weight = 1) {
+  const pitch = Math.atan(2 * curve.depth * (z - curve.z))
+  const roll = -Math.atan(2 * curve.side * (x - curve.x) * Math.cos(pitch))
+  quatFromEulerXYZ(pitch * weight, 0, roll * weight, tilt)
+}
+
 // Rotate around the surface normal, independently of the object's yaw.
 export function place(curve, entity, x, z, angle = 0, y = 0, sway = 0) {
   const t = entity.transform
@@ -251,10 +259,25 @@ export function place(curve, entity, x, z, angle = 0, y = 0, sway = 0) {
     t.setRotation(0, angle, sway)
     return
   }
-  const pitch = Math.atan(2 * curve.depth * (z - curve.z))
-  const roll = -Math.atan(2 * curve.side * (x - curve.x) * Math.cos(pitch))
-  quatFromEulerXYZ(pitch, 0, roll, tilt)
+  surfaceTilt(curve, x, z)
   quatFromEulerXYZ(0, (angle * Math.PI) / 180, (sway * Math.PI) / 180, spin)
   Quaternion.multiply(tilt, spin, rotation)
+  t.rotationQuaternion = rotation
+}
+
+// A ride is rigid on the curved island. Rotate the seated character about
+// the same base as the model instead of bending the ground under each seat.
+export function placeRider(curve, entity, base, pose) {
+  if (!curve.depth || !base || !pose) return
+  const weight = pose.rideBlend ?? 1
+  if (!weight) return
+  const t = entity.transform
+  const ground = curve.surface(base.x, base.z)
+  const bend = curve.height(pose.x, pose.z) - curve.height(base.x, base.z)
+  surfaceTilt(curve, base.x, base.z, weight)
+  offset.set(pose.x - base.x, t.position.y - ground - bend * weight, pose.z - base.z)
+  offset.transformByQuat(tilt)
+  t.setPosition(base.x + offset.x, ground + offset.y, base.z + offset.z)
+  Quaternion.multiply(tilt, t.rotationQuaternion, rotation)
   t.rotationQuaternion = rotation
 }

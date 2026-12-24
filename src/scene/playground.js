@@ -1,12 +1,11 @@
 // Procedural 3D models and synchronized animations for all playground facilities.
 // Uses the shared geometry constants in interactions.js so seated/riding players
 // stay in exact lock-step with moving ponies, gondolas, teacups, swings and seesaws.
-import { group, box, ball, cyl, lathe, rod, ring, turn, tau } from './shapes.js'
-import { lerp, smooth } from './geometry.js'
-import { RIDE_SPEC } from '../game/interactions.js'
+import { group, box, ball, cyl, lathe, rod, ring, shape, turn, tau } from './shapes.js'
+import { computeVertexNormals, lerp, DEG } from './geometry.js'
+import { RIDE_SPEC, gondolaPose, rideTilt, slidePoint, trampolineDip } from '../game/interactions.js'
 import { areaKey } from '../game/world.js'
 
-const DEG = 180 / Math.PI
 const cream = '#fff5de',
   white = '#fffdf7',
   oak = '#c8834a',
@@ -30,43 +29,76 @@ const CANDY = [coral, butter, sky, lilac, mint, blush]
 const sides = [-1, 1]
 
 // ── Shared charming sub-shapes ────────────────────────────────────────────────
-function star(p, c, x, y, z, r = 0.08) {
-  for (let i = 0; i < 5; i++) {
-    const a = (i * tau) / 5 + turn
-    ball(p, c, x + Math.cos(a) * r * 0.52, y + Math.sin(a) * r * 0.52, z, r * 0.52, r * 0.22, r * 0.2, 7).rotation.z = a
+// A sampled surface with shared edges. Adjacent stripes meet at the same
+// coordinates without overlapping faces or gaps along a curved profile.
+function panel(p, color, cols, rows, point) {
+  const positions = [], indices = []
+  for (let j = 0; j <= rows; j++) {
+    for (let i = 0; i <= cols; i++) {
+      const a = positions.length / 3
+      positions.push(...point(i / cols, j / rows))
+      if (i === cols || j === rows) continue
+      const b = a + cols + 1
+      indices.push(a, a + 1, b, b, a + 1, b + 1)
+    }
   }
-  ball(p, c, x, y, z, r * 0.36, r * 0.36, r * 0.22, 8)
+  return shape(p, computeVertexNormals({
+    positions: new Float32Array(positions),
+    indices: new Uint16Array(indices),
+  }), color)
 }
 
-function pony(p, bodyCol, maneCol, saddleCol, withPole = false) {
-  if (withPole) cyl(p, brass, 0, 0.72, 0, 0.024, 2.05, 0.024, 10)
-  // Rounded horse body facing +Z, saddle centered at local y = 0.
-  ball(p, bodyCol, 0, -0.08, 0, 0.145, 0.13, 0.26, 14)
-  // Saddle + gold trim
-  box(p, saddleCol, 0, 0.025, -0.02, 0.26, 0.06, 0.24, 0.025)
-  box(p, brass, 0, 0.055, -0.02, 0.22, 0.022, 0.2, 0.01)
+function star(p, c, x, y, z, r = 0.08) {
+  panel(p, c, 10, 4, (u, v) => {
+    const a = u * tau + turn
+    const radius = r * (Math.round(u * 10) % 2 ? 0.54 : 1) * Math.min(1, 3.65 * Math.min(v, 1 - v))
+    return [x + Math.cos(a) * radius, y + Math.sin(a) * radius, z + (v - 0.5) * r * 0.56]
+  })
+}
+
+function pony(p, bodyCol, maneCol, saddleCol) {
+  // The local origin is the top of the seat on both kinds of horse.
+  ball(p, bodyCol, 0, -0.145, 0, 0.145, 0.13, 0.29, 14)
+  box(p, brass, 0, -0.049, -0.02, 0.28, 0.055, 0.27, 0.025)
+  box(p, saddleCol, 0, -0.02, -0.02, 0.27, 0.04, 0.26, 0.019)
   // Arched neck & head
-  rod(p, bodyCol, [0, -0.03, 0.16], [0, 0.21, 0.26], 0.085, 0.065, 10)
-  ball(p, bodyCol, 0, 0.24, 0.32, 0.085, 0.082, 0.135, 12)
-  ball(p, peach, 0, 0.21, 0.43, 0.055, 0.052, 0.065, 10)
+  rod(p, bodyCol, [0, -0.13, 0.18], [0, 0.22, 0.33], 0.1, 0.076, 12)
+  ball(p, bodyCol, 0, 0.24, 0.37, 0.105, 0.105, 0.136, 14)
+  ball(p, peach, 0, 0.202, 0.47, 0.084, 0.067, 0.076, 12)
+  ring(p, saddleCol, 0, 0.221, 0.443, 0.088, 0.012, 14).rotation.x = -0.3
   // Ears, eyes, cheeks
   for (const s of sides) {
-    ball(p, bodyCol, s * 0.052, 0.33, 0.27, 0.028, 0.052, 0.024, 8).rotation.z = -s * 0.25
-    ball(p, ink, s * 0.065, 0.26, 0.36, 0.018, 0.02, 0.014, 7)
-    ball(p, blush, s * 0.072, 0.225, 0.37, 0.022, 0.016, 0.012, 7)
+    ball(p, bodyCol, s * 0.052, 0.337, 0.32, 0.03, 0.057, 0.028, 8).rotation.z = -s * 0.25
+    ball(p, ink, s * 0.095, 0.26, 0.398, 0.018, 0.023, 0.016, 8)
+    ball(p, blush, s * 0.096, 0.222, 0.39, 0.014, 0.015, 0.024, 7)
+    ball(p, oakDark, s * 0.036, 0.215, 0.534, 0.01)
+    ball(p, saddleCol, s * 0.128, -0.118, -0.061, 0.024, 0.08, 0.105, 10)
+    ball(p, brass, s * 0.15, -0.12, -0.06, 0.021)
   }
   // Flowing mane & tail
   for (let i = 0; i < 4; i++) {
-    ball(p, maneCol, 0, 0.29 - i * 0.065, 0.21 - i * 0.03, 0.042, 0.048, 0.055, 8)
+    ball(p, maneCol, 0, 0.307 - i * 0.075, 0.275 - i * 0.033, 0.056, 0.064, 0.062, 10)
   }
-  rod(p, maneCol, [0, -0.04, -0.24], [0, -0.2, -0.34], 0.042, 0.024, 8)
-  ball(p, maneCol, 0, -0.22, -0.35, 0.045, 0.055, 0.045, 8)
+  rod(p, maneCol, [0, -0.1, -0.24], [0, -0.24, -0.36], 0.05, 0.032, 8)
+  ball(p, maneCol, 0, -0.265, -0.37, 0.052, 0.065, 0.052, 8)
   // Galloping legs
   for (const s of sides) {
-    rod(p, bodyCol, [s * 0.085, -0.14, 0.14], [s * 0.09, -0.31, 0.24], 0.036, 0.026, 8)
-    ball(p, oakDark, s * 0.09, -0.32, 0.25, 0.03, 0.026, 0.034, 7)
-    rod(p, bodyCol, [s * 0.085, -0.14, -0.15], [s * 0.09, -0.32, -0.22], 0.036, 0.026, 8)
-    ball(p, oakDark, s * 0.09, -0.33, -0.23, 0.03, 0.026, 0.034, 7)
+    for (const end of sides) {
+      rod(p, bodyCol, [s * 0.082, -0.18, end * 0.14], [s * 0.084, -0.367, end * 0.24], 0.043, 0.03, 8)
+      ball(p, oakDark, s * 0.084, -0.372, end * 0.24, 0.038, 0.029, 0.043, 8)
+    }
+  }
+}
+
+function ridingGear(p) {
+  // Reins and footrests are in rider space, independent of the pony's scale.
+  rod(p, brass, [-0.25, -0.306, 0.113], [0.25, -0.306, 0.113], 0.018)
+  for (const side of sides) {
+    rod(p, oakDark, [side * 0.123, -0.07, 0.04], [side * 0.204, -0.306, 0.113], 0.015)
+    box(p, mintDark, side * 0.245, -0.306, 0.113, 0.151, 0.036, 0.13, 0.017)
+    rod(p, brass, [side * 0.065, 0.232, 0.311], [side * 0.119, 0.344, 0.313], 0.018)
+    rod(p, brass, [side * 0.119, 0.344, 0.313], [side * 0.208, 0.344, 0.348], 0.021)
+    ball(p, coral, side * 0.208, 0.344, 0.348, 0.034)
   }
 }
 
@@ -89,13 +121,14 @@ function plushBear(p) {
 
 function pennantLine(p, y, x0, x1, z = 0, sag = 0.08) {
   const n = 7
+  const point = (t) => [lerp(x0, x1, t), y - Math.sin(t * Math.PI) * sag, z]
   for (let i = 0; i < n; i++) {
-    const t = (i + 0.5) / n
-    const x = x0 + (x1 - x0) * t
-    const dy = -Math.sin(t * Math.PI) * sag
-    cyl(p, CANDY[i % CANDY.length], x, y + dy - 0.06, z, 0.008, 0.13, 0.075, 4)
+    const left = point(i / n), right = point((i + 1) / n)
+    rod(p, cream, left, right, 0.012)
+    const flag = group(p, (left[0] + right[0]) / 2, (left[1] + right[1]) / 2, z)
+    flag.rotation.z = Math.atan2(right[1] - left[1], right[0] - left[0])
+    cyl(flag, CANDY[i % CANDY.length], 0, -0.075, 0, 0.006, 0.15, 0.103, 4).scale.z = 0.15
   }
-  rod(p, cream, [x0, y, z], [x1, y, z], 0.01)
 }
 
 // ── 1. Carousel (旋转木马, 3×3) ───────────────────────────────────────────────
@@ -122,18 +155,29 @@ function carouselBase(p) {
     const a = (i * tau) / 8
     box(p, i % 2 ? coral : mint, Math.sin(a) * 0.23, 1.57, Math.cos(a) * 0.23, 0.06, 2.08, 0.04, 0.012).rotation.y = a
   }
-  // Striped circus canopy roof
-  cyl(p, cream, 0, 2.86, 0, 1.44, 0.22, 1.44, 24)
+  // Bowed fabric panels flow into a continuous scalloped valance.
+  cyl(p, mintDark, 0, 2.85, 0, 1.41, 0.14, 1.42, 48)
   for (let i = 0; i < 16; i++) {
     const a = (i * tau) / 16
     const col = i % 2 ? coral : cream
-    const g = group(p, 0, 2.97, 0).setRotation(0, a, 0)
-    rod(g, col, [0, 0.72, 0], [0, -0.02, 1.44], 0.08, 0.26, 6)
-    // Scalloped drop & glowing bulb around outer rim
-    ball(g, col, 0, -0.17, 1.42, 0.145, 0.12, 0.07, 10)
-    if (i % 2 === 0) ball(g, litBulb, 0, -0.05, 1.47, 0.045, 0.045, 0.045, 8).material = 'lit'
+    const g = group(p, 0, 2.95, 0).setRotation(0, a, 0)
+    panel(g, col, 6, 6, (u, v) => {
+      const angle = (u - 0.5) * tau / 16
+      const r = 1.44 - v * 1.36
+      const y = v * (0.38 + v * 0.34) + Math.sin(u * Math.PI) * (1 - v) * 0.04
+      return [r * Math.sin(angle), y, r * Math.cos(angle)]
+    })
+    panel(g, col, 6, 1, (u, v) => {
+      const angle = (u - 0.5) * tau / 16
+      const y = v ? Math.sin(u * Math.PI) * 0.04 : -0.15 - Math.sin(u * Math.PI) * 0.13
+      return [1.44 * Math.sin(angle), y, 1.44 * Math.cos(angle)]
+    })
+    ball(g, litBulb, 0, -0.12, 1.447, 0.054, 0.054, 0.046, 8).material = 'lit'
+    if (i) ball(g, i % 2 ? coral : mint, 0, -2.74, 1.324, 0.054, 0.05, 0.022, 8)
   }
-  ring(p, brass, 0, 2.98, 0, 1.45, 0.03, 32).rotation.x = turn
+  ring(p, brass, 0, 2.971, 0, 1.436, 0.033, 64).rotation.x = turn
+  ring(p, mint, 0, 2.76, 0, 1.37, 0.055, 48).rotation.x = turn
+  ring(p, brass, 0, 0.315, 0, 0.57, 0.015, 36).rotation.x = turn
   // Crown finial + waving pennant
   cyl(p, brass, 0, 3.72, 0, 0.14, 0.22, 0.04, 16)
   ball(p, butter, 0, 3.86, 0, 0.11, 0.11, 0.11, 12)
@@ -141,165 +185,162 @@ function carouselBase(p) {
   box(p, coral, 0.13, 4.08, 0, 0.24, 0.12, 0.025, 0.012)
 }
 
+function carouselPony(p, palette) {
+  pony(group(p).setScale(1.18), ...palette)
+  ridingGear(p)
+  // A piston slides into the deck throughout the bob. Nothing crosses the rider.
+  const s = RIDE_SPEC.carousel
+  const bottom = s.deckY - s.saddleY - s.bob - 0.02
+  rod(p, brass, [0, bottom, 0], [0, -0.24, 0], 0.047, 0.047, 12)
+  cyl(p, mintDark, 0, -0.325, 0, 0.082, 0.072, 0.11, 12)
+}
+
+function carouselPosts(p) {
+  for (let i = 0; i < 4; i++) {
+    // Canopy supports turn between neighboring horses, clear of heads and hats.
+    const g = group(p).setRotation(0, (i + 0.5) * turn, 0)
+    cyl(g, brass, 0, 1.55, 1.12, 0.027, 2.52, 0.027, 10)
+    for (const end of sides) {
+      cyl(g, mint, 0, 1.55 + end * 1.16, 1.12, 0.059, 0.175, 0.059, 10)
+      ball(g, butter, 0, 1.55 + end * 1.07, 1.12, 0.058)
+    }
+  }
+}
+
 function carouselPreview(p) {
   const s = RIDE_SPEC.carousel
+  const phase = 0.23
+  carouselPosts(group(p).setRotation(0, phase, 0))
   for (let i = 0; i < 4; i++) {
-    const theta = 0.35 + (i * tau) / 4
-    const g = group(p, Math.sin(theta) * s.radius, s.saddleY + (i % 2 ? 0.08 : -0.08), Math.cos(theta) * s.radius)
-      .setRotation(0, theta + turn, 0)
-    pony(g, ...PONY_PALETTE[i], true)
+    const theta = phase + i * turn
+    const y = s.saddleY + Math.sin(phase * 2 + i * Math.PI) * s.bob
+    const g = group(p, Math.sin(theta) * s.radius, y, Math.cos(theta) * s.radius).setRotation(0, theta + turn, 0)
+    carouselPony(g, PONY_PALETTE[i])
   }
 }
 
 // ── 2. Ferris Wheel (海风摩天轮, 5×2) ─────────────────────────────────────────
 const GONDOLA_COLORS = [coral, butter, sky, lilac, mint, blush, peach, '#8ed87c']
+const wheelZ = -0.565
 
 function gondola(p, color) {
-  // Pivot is at (0, 0, 0); open-top scenic carnival basket hangs at -carDrop (-0.46)
-  // so riders sit snugly inside with full headroom and panoramic visibility!
-  const drop = RIDE_SPEC.ferrisWheel.carDrop
-  cyl(p, brass, 0, 0, 0, 0.032, 0.54, 0.032, 10).rotation.x = turn
-  for (const s of sides) {
-    rod(p, brass, [0, 0, -0.21], [s * 0.27, -drop + 0.18, -0.21], 0.018, 0.018, 6)
-    rod(p, brass, [0, 0, 0.21], [s * 0.27, -drop + 0.18, 0.21], 0.018, 0.018, 6)
+  const { carDrop, carZ } = RIDE_SPEC.ferrisWheel
+  // A rear bearing leaves the entire passenger compartment open.
+  rod(p, brass, [0, 0, wheelZ - carZ], [0, 0, -0.365], 0.056, 0.056, 12)
+  for (const side of sides) {
+    rod(p, brass, [0, 0, -0.38], [side * 0.32, -carDrop + 0.16, -0.38], 0.036, 0.032)
   }
-  // Open-top scenic basket: hull, cushioned bench, high back with brass trim, side walls & front rail
-  box(p, color, 0, -drop - 0.045, 0, 0.62, 0.18, 0.46, 0.045)
-  box(p, cream, 0, -drop + 0.055, -0.02, 0.52, 0.055, 0.32, 0.022)
-  box(p, color, 0, -drop + 0.12, -0.21, 0.6, 0.26, 0.06, 0.024)
-  box(p, brass, 0, -drop + 0.245, -0.21, 0.56, 0.026, 0.045, 0.01)
-  for (const s of sides) box(p, cream, s * 0.28, -drop + 0.105, 0, 0.055, 0.21, 0.42, 0.02)
-  box(p, brass, 0, -drop + 0.125, 0.21, 0.58, 0.034, 0.034, 0.014)
+  const seat = group(p, 0, -carDrop, 0)
+  box(seat, color, 0, -0.275, 0.044, 0.9, 0.11, 0.84, 0.052)
+  box(seat, cream, 0, -0.11, -0.118, 0.75, 0.22, 0.39, 0.05)
+  box(seat, color, 0, 0.035, -0.34, 0.9, 0.54, 0.09, 0.04)
+  for (const side of sides) {
+    box(seat, color, side * 0.41, -0.065, 0.04, 0.085, 0.41, 0.84, 0.04)
+    box(seat, cream, side * 0.41, 0.145, 0.04, 0.094, 0.067, 0.84, 0.032)
+  }
+  box(seat, color, 0, -0.063, 0.424, 0.89, 0.41, 0.084, 0.04)
+  box(seat, cream, 0, 0.145, 0.424, 0.91, 0.07, 0.094, 0.032)
+  box(seat, brass, 0, -0.21, 0.466, 0.82, 0.032, 0.022, 0.01)
+  ball(seat, cream, 0, -0.042, 0.463, 0.143, 0.143, 0.023, 14)
+  star(seat, color === butter ? coral : brass, 0, -0.04, 0.488, 0.118)
 }
 
 function ferrisBase(p) {
-  const hubY = RIDE_SPEC.ferrisWheel.hubY
-  // Grand boarding wooden platform (fits cleanly within 5×2 tiles)
-  box(p, oak, 0, 0.08, 0, 4.64, 0.16, 1.68, 0.045)
-  box(p, honey, 0, 0.17, 0, 4.52, 0.045, 1.56, 0.022)
-  // Wide front boarding step on +Z
-  box(p, oak, 0, 0.075, 0.88, 1.34, 0.15, 0.22, 0.03)
-  box(p, cream, 0, 0.155, 0.87, 1.26, 0.03, 0.18, 0.012)
-  // Decorative entry fence posts, warm corner bulbs, railings & sturdy twin A-frame towers
-  for (const s of sides) {
-    for (const z of [-0.68, 0.68]) {
-      box(p, mint, s * 2.08, 0.48, z, 0.12, 0.58, 0.12, 0.024)
-      const orb = ball(p, z > 0 ? litBulb : butter, s * 2.08, 0.81, z, 0.08)
-      if (z > 0) orb.material = 'lit'
+  const { hubY } = RIDE_SPEC.ferrisWheel
+  box(p, oak, 0, 0.08, 0, 4.64, 0.16, 1.8, 0.045)
+  box(p, honey, 0, 0.17, 0, 4.52, 0.045, 1.74, 0.022)
+  box(p, oak, 0, 0.065, 0.9, 1.34, 0.13, 0.19, 0.03)
+  box(p, cream, 0, 0.135, 0.9, 1.26, 0.03, 0.18, 0.012)
+  // Cantilever the wheel from a braced rear tower. Keep the boarding
+  // platform, handrails and every diagonal out of the moving baskets.
+  const rear = -0.795
+  for (const side of sides) {
+    for (const x of [0.84, 2.08]) {
+      box(p, mint, side * x, 0.46, 0.78, 0.11, 0.56, 0.11, 0.024)
+      ball(p, litBulb, side * x, 0.78, 0.78, 0.085).material = 'lit'
     }
-    // Side & front safety rails leaving the central boarding steps wide open
-    rod(p, cream, [s * 2.08, 0.54, -0.68], [s * 2.08, 0.54, 0.68], 0.032, 0.032, 8)
-    rod(p, cream, [s * 2.08, 0.54, 0.68], [s * 0.84, 0.54, 0.68], 0.032, 0.032, 8)
-    box(p, mint, s * 0.84, 0.44, 0.68, 0.1, 0.48, 0.1, 0.02)
-    ball(p, butter, s * 0.84, 0.72, 0.68, 0.068)
-    // Twin A-frame support legs front & back
-    for (const z of [-0.56, 0.56]) {
-      rod(p, cream, [s * 1.72, 0.17, z], [0, hubY, z * 0.84], 0.105, 0.086, 12)
-      // Two tiers of horizontal mint cross-beams + diagonal X-braces
-      rod(p, mint, [s * 1.32, 1.08, z * 0.96], [-s * 1.32, 1.08, z * 0.96], 0.048, 0.048, 8)
-      rod(p, mint, [s * 0.84, 2.18, z * 0.91], [-s * 0.84, 2.18, z * 0.91], 0.042, 0.042, 8)
-      rod(p, honey, [s * 1.24, 1.08, z * 0.96], [-s * 0.78, 2.18, z * 0.91], 0.028, 0.028, 6)
-    }
-    rod(p, mint, [s * 1.72, 0.22, -0.56], [s * 1.72, 0.22, 0.56], 0.065, 0.065, 8)
+    rod(p, cream, [side * 2.08, 0.56, 0.78], [side * 0.84, 0.56, 0.78], 0.033)
+    box(p, mintDark, side * 1.72, 0.28, -0.65, 0.49, 0.19, 0.52, 0.04)
+    rod(p, cream, [side * 1.72, 0.18, rear], [0, hubY, rear], 0.127, 0.094, 12)
+    rod(p, mint, [side * 1.42, 0.19, rear], [0, hubY - 0.45, rear], 0.061, 0.049, 10)
+    rod(p, honey, [side * 1.26, 1.08, rear], [-side * 0.78, 2.18, rear], 0.032)
   }
-  // Central golden hub, axle & twin star medallions
-  cyl(p, brass, 0, hubY, 0, 0.18, 1.18, 0.18, 20).rotation.x = turn
-  for (const z of [-0.5, 0.5]) {
-    cyl(p, coral, 0, hubY, z, 0.32, 0.11, 0.32, 24).rotation.x = turn
-    ring(p, brass, 0, hubY, z + Math.sign(z) * 0.04, 0.32, 0.032, 28)
-    star(p, butter, 0, hubY, z + Math.sign(z) * 0.075, 0.2)
+  for (const y of [1.08, 2.18]) {
+    const x = 1.72 * (hubY - y) / (hubY - 0.18)
+    rod(p, mint, [-x, y, rear], [x, y, rear], 0.065)
+  }
+  rod(p, brass, [0, hubY, -0.863], [0, hubY, -0.36], 0.19, 0.19, 20)
+  for (const z of [-0.82, -0.345]) {
+    const sign = z < rear ? -1 : 1
+    cyl(p, coral, 0, hubY, z, 0.396, 0.115, 0.396, 28).rotation.x = turn
+    ring(p, brass, 0, hubY, z + sign * 0.048, 0.392, 0.04, 28)
+    star(p, butter, 0, hubY, z + sign * 0.08, 0.317)
   }
 }
 
 function ferrisWheelRing(p) {
-  const R = RIDE_SPEC.ferrisWheel.radius
-  for (const z of [-0.26, 0.26]) {
-    ring(p, cream, 0, 0, z, R, 0.068, 48)
-    ring(p, mint, 0, 0, z, R * 0.87, 0.042, 44)
-    ring(p, brass, 0, 0, z, R * 0.52, 0.026, 36)
-  }
-  const spokes = RIDE_SPEC.ferrisWheel.cars * 2
-  for (let i = 0; i < spokes; i++) {
-    const a = (i * tau) / spokes
-    const x = Math.cos(a) * R,
-      y = Math.sin(a) * R
-    for (const z of [-0.26, 0.26]) {
-      rod(p, brass, [0, 0, z], [x, y, z], 0.026, 0.022, 6)
-    }
+  const { radius: r, cars } = RIDE_SPEC.ferrisWheel
+  ring(p, cream, 0, 0, wheelZ, r, 0.075, 64)
+  ring(p, mint, 0, 0, wheelZ, r * 0.88, 0.054, 64)
+  ring(p, brass, 0, 0, wheelZ, r * 0.52, 0.032, 48)
+  for (let i = 0; i < cars * 2; i++) {
+    const a = i * tau / (cars * 2)
+    const x = Math.cos(a) * r, y = Math.sin(a) * r
+    rod(p, i % 2 ? brass : mint, [0, 0, wheelZ], [x, y, wheelZ], 0.043, 0.024, 8)
     if (i % 2 === 0) {
-      rod(p, brass, [x, y, -0.27], [x, y, 0.27], 0.03, 0.03, 8)
+      cyl(p, brass, x, y, wheelZ, 0.11, 0.17, 0.11, 12).rotation.x = turn
     }
-    // Festive warm bulbs glowing all around both sides of the giant wheel rim
-    for (const z of [-0.3, 0.3]) {
-      ball(p, litBulb, x * 0.935, y * 0.935, z, 0.06, 0.06, 0.06, 8).material = 'lit'
-    }
+    ball(p, litBulb, x * 0.94, y * 0.94, wheelZ + 0.035, 0.077, 0.077, 0.062, 8).material = 'lit'
   }
 }
 
 function ferrisPreview(p) {
   const s = RIDE_SPEC.ferrisWheel
-  ferrisWheelRing(group(p, 0, s.hubY, 0))
+  const phase = 0.15
+  ferrisWheelRing(group(p, 0, s.hubY, 0).setRotation(0, 0, phase))
   for (let i = 0; i < s.cars; i++) {
-    const a = (i * tau) / s.cars + 0.25
-    gondola(group(p, Math.cos(a) * s.radius, s.hubY + Math.sin(a) * s.radius, 0), GONDOLA_COLORS[i % GONDOLA_COLORS.length])
+    const car = gondolaPose(phase, i)
+    gondola(group(p, car.x, car.y, s.carZ).setRotation(0, 0, car.roll / DEG), GONDOLA_COLORS[i])
   }
 }
 
 // ── 3. Teacup Ride (旋转咖啡杯, 3×3) ──────────────────────────────────────────
+const CUP_PALETTE = [
+  [blush, brass],
+  [sky, brass],
+  [butter, coral],
+]
+
 function bigTeacup(p, color, trim) {
-  // Spacious curved porcelain saucer (r = 0.50) well within the 3×3 orbit radius (0.88).
-  lathe(
-    p,
-    white,
-    0,
-    0,
-    0,
-    [
-      [0, 0.005],
-      [0.34, 0.006],
-      [0.47, 0.036],
-      [0.5, 0.052],
-      [0.48, 0.06],
-      [0.33, 0.032],
-      [0, 0.028],
-    ],
-    28,
-  )
-  // Spacious genuine hollow open-top teacup shell (inner cavity r = 0.41 so full skirts sit cleanly inside!).
-  lathe(
-    p,
-    color,
-    0,
-    0,
-    0,
-    [
-      [0, 0.035],
-      [0.29, 0.04],
-      [0.38, 0.14],
-      [0.44, 0.28],
-      [0.46, 0.4],
-      [0.448, 0.42],
-      [0.42, 0.42],
-      [0.408, 0.39],
-      [0.382, 0.24],
-      [0.325, 0.13],
-      [0, 0.13],
-    ],
-    30,
-  )
-  // Decorative gilded lip rim
-  ring(p, trim, 0, 0.415, 0, 0.436, 0.022, 30).rotation.x = turn
-  // Cozy cream inner bench cushion resting on the hollow floor
-  cyl(p, cream, 0, 0.15, 0, 0.33, 0.038, 0.33, 24)
-  // Golden spin wheel positioned neatly ahead of the seated rider (+Z)
-  cyl(p, brass, 0, 0.24, 0.21, 0.022, 0.18, 0.022, 10)
-  ring(p, brass, 0, 0.335, 0.21, 0.082, 0.017, 18).rotation.x = turn
-  // Porcelain cup handle on -Z backrest side (clears central pillar & adjacent cups with huge margin)
-  ring(p, white, 0, 0.25, -0.45, 0.095, 0.028, 18).rotation.y = turn
-  // Painted polka dots around curved outer wall
-  for (let i = 0; i < 6; i++) {
-    const a = (i * tau) / 6
-    ball(p, cream, Math.sin(a) * 0.43, 0.27, Math.cos(a) * 0.43, 0.038, 0.038, 0.018, 8).rotation.y = a
+  const s = RIDE_SPEC.teacupRide
+  const seat = s.seatY - s.deckY
+  lathe(p, white, 0, 0, 0, [
+    [0, 0], [0.34, 0], [0.485, 0.032], [0.5, 0.056], [0.48, 0.068], [0.33, 0.035], [0, 0.035],
+  ], 32)
+  // Low porcelain floor around a raised bench gives the passenger a footwell.
+  lathe(p, color, 0, 0, 0, [
+    [0, 0.03], [0.335, 0.03], [0.395, 0.07], [0.445, 0.18], [0.47, 0.45],
+    [0.46, 0.465], [0.43, 0.465], [0.42, 0.43], [0.409, 0.18], [0.369, 0.072], [0, 0.072],
+  ], 32)
+  ring(p, trim, 0, 0.46, 0, 0.447, 0.023, 32).rotation.x = turn
+  ring(p, cream, 0, 0.178, 0, 0.444, 0.014, 32).rotation.x = turn
+  box(p, cream, 0, (seat + 0.07) / 2, -0.13, 0.553, seat - 0.07, 0.32, 0.061)
+  // A rim bracket supports the wheel from the front, clear of knees and skirts.
+  rod(p, brass, [0, 0.45, 0.44], [0, 0.591, 0.298], 0.02)
+  ring(p, brass, 0, 0.591, 0.298, 0.133, 0.017, 20).rotation.x = turn
+  for (let i = 0; i < 3; i++) {
+    const a = i * tau / 3
+    rod(p, trim, [0, 0.591, 0.298], [Math.sin(a) * 0.13, 0.591, 0.298 + Math.cos(a) * 0.13], 0.011)
+  }
+  // Only the outer half of the handle is present, with both ends in the wall.
+  panel(p, white, 14, 8, (u, v) => {
+    const a = u * Math.PI
+    const r = 0.119 + 0.029 * Math.cos(v * tau)
+    return [0.029 * Math.sin(v * tau), 0.3 + r * Math.cos(a), -0.432 - 0.016 * Math.cos(a) - r * Math.sin(a)]
+  })
+  for (let i = 0; i < 10; i++) {
+    const a = (i + 0.5) * tau / 10
+    ball(p, cream, Math.sin(a) * 0.456, 0.31, Math.cos(a) * 0.456, 0.046, 0.046, 0.014, 8).rotation.y = a
   }
 }
 
@@ -308,12 +349,15 @@ function teacupBase(p) {
   cyl(p, mint, 0, 0.06, 0, 1.46, 0.12, 1.43, 40)
   cyl(p, cream, 0, 0.15, 0, 1.4, 0.06, 1.4, 40)
   ring(p, brass, 0, 0.184, 0, 1.415, 0.026, 40).rotation.x = turn
-  // Slender central pedestal lifting the striped teapot clear above all teacup rims!
+  ring(p, white, 0, 0.18, 0, 0.881, 0.016, 40).rotation.x = turn
+  for (let i = 0; i < 24; i++) {
+    const a = i * tau / 24
+    ball(p, i % 2 ? cream : butter, Math.sin(a) * 1.445, 0.069, Math.cos(a) * 1.445, 0.037, 0.037, 0.026, 8).rotation.y = a
+  }
   cyl(p, mint, 0, 0.215, 0, 0.23, 0.07, 0.19, 22)
-  cyl(p, cream, 0, 0.47, 0, 0.145, 0.48, 0.135, 20)
+  cyl(p, cream, 0, 0.47, 0, 0.155, 0.48, 0.165, 20)
+  cyl(p, brass, 0, 0.735, 0, 0.17, 0.081, 0.2, 22)
   ring(p, brass, 0, 0.255, 0, 0.19, 0.02, 22).rotation.x = turn
-  ring(p, brass, 0, 0.71, 0, 0.17, 0.022, 22).rotation.x = turn
-  // Elevated centerpiece striped teapot (y = 0.72..1.36, zero overlap with cups below y = 0.60)
   ball(p, cream, 0, 0.98, 0, 0.3, 0.26, 0.3, 22)
   ring(p, coral, 0, 0.98, 0, 0.302, 0.028, 26).rotation.x = turn
   ring(p, butter, 0, 1.12, 0, 0.24, 0.022, 26).rotation.x = turn
@@ -326,14 +370,9 @@ function teacupBase(p) {
 
 function teacupPreview(p) {
   const s = RIDE_SPEC.teacupRide
-  const tones = [
-    [blush, brass],
-    [sky, brass],
-    [butter, coral],
-  ]
-  for (let i = 0; i < 3; i++) {
-    const a = (i * tau) / 3 + 0.35
-    bigTeacup(group(p, Math.sin(a) * s.radius, s.deckY, Math.cos(a) * s.radius).setRotation(0, a, 0), ...tones[i])
+  for (let i = 0; i < s.cups; i++) {
+    const a = (i * tau) / s.cups + 0.35
+    bigTeacup(group(p, Math.sin(a) * s.radius, s.deckY, Math.cos(a) * s.radius).setRotation(0, a, 0), ...CUP_PALETTE[i])
   }
 }
 
@@ -342,68 +381,92 @@ function swingFrame(p) {
   const topY = RIDE_SPEC.swing.pivotY
   for (const s of sides) {
     const x = s * 0.82
-    rod(p, oak, [x + s * 0.06, 0, -0.4], [x, topY, 0], 0.052, 0.044, 10)
-    rod(p, oak, [x + s * 0.06, 0, 0.4], [x, topY, 0], 0.052, 0.044, 10)
-    rod(p, honey, [x + s * 0.03, 0.82, -0.24], [x + s * 0.03, 0.82, 0.24], 0.034, 0.034, 8)
-    cyl(p, mint, x, topY, 0, 0.072, 0.12, 0.072, 12).rotation.z = turn
+    rod(p, honey, [x + s * 0.04, 0.82, -0.279], [x + s * 0.04, 0.82, 0.279], 0.034, 0.034, 8)
+    cyl(p, mint, x, topY, 0, 0.09, 0.15, 0.09, 12).rotation.z = turn
+    cyl(p, mint, x, topY + 0.14, 0, 0.037, 0.28, 0.037, 10)
+    ball(p, butter, x, topY + 0.31, 0, 0.067)
+    for (const z of sides) {
+      rod(p, oak, [x + s * 0.06, 0.04, z * 0.4], [x, topY, 0], 0.052, 0.044, 10)
+      rod(p, mint, [x + s * 0.06, 0.01, z * 0.4], [x + s * 0.055, 0.235, z * 0.364], 0.079, 0.069)
+      cyl(p, butter, x + s * 0.06, 0.032, z * 0.4, 0.095, 0.062, 0.091, 12)
+    }
   }
-  rod(p, oak, [-0.94, topY, 0], [0.94, topY, 0], 0.056, 0.056, 12)
-  for (const s of sides) ball(p, butter, s * 0.96, topY, 0, 0.072)
-  pennantLine(p, topY - 0.03, -0.76, 0.76, 0.05, 0.06)
+  rod(p, oak, [-0.94, topY, 0], [0.94, topY, 0], 0.062, 0.062, 12)
+  for (const s of sides) ball(p, butter, s * 0.94, topY, 0, 0.058)
+  pennantLine(p, topY + 0.29, -0.82, 0.82, 0, 0.058)
 }
 
 function swingSeat(p) {
-  // Pivot is at (0, 0, 0); seat hangs at y = -RIDE_SPEC.swing.ropeLen.
-  // Ropes are spaced cleanly outside seated skirts and line up with the rider's hands.
   const L = RIDE_SPEC.swing.ropeLen
   for (const s of sides) {
-    ring(p, brass, s * 0.32, 0, 0, 0.05, 0.015, 14).rotation.y = turn
-    rod(p, cream, [s * 0.32, -0.02, 0], [s * 0.32, -L, 0], 0.016, 0.016, 8)
-    box(p, brass, s * 0.32, -L + 0.05, 0, 0.045, 0.06, 0.045, 0.01)
+    // Flare the ropes above the grips to leave room for braids and hats.
+    ring(p, brass, s * 0.68, 0, 0, 0.077, 0.018, 14).rotation.y = turn
+    const joint = [s * 0.47, -L + 0.616, 0.157]
+    rod(p, cream, [s * 0.68, -0.07, 0], joint, 0.019)
+    ball(p, brass, ...joint, 0.034)
+    rod(p, cream, joint, [s * 0.39, -L, -0.12], 0.015)
+    rod(p, cream, joint, [s * 0.37, -L + 0.53, 0.21], 0.019)
+    rod(p, cream, [s * 0.37, -L + 0.34, 0.21], [s * 0.39, -L, 0.11], 0.019)
+    cyl(p, mint, s * 0.37, -L + 0.43, 0.21, 0.033, 0.21, 0.033, 10)
+    for (const z of [-0.12, 0.11]) ball(p, brass, s * 0.39, -L + 0.037, z, 0.036)
   }
-  box(p, honey, 0, -L - 0.02, 0, 0.78, 0.07, 0.34, 0.025)
-  box(p, coral, 0, -L + 0.025, 0, 0.62, 0.045, 0.28, 0.02)
+  box(p, honey, 0, -L - 0.02, 0, 0.94, 0.07, 0.36, 0.032)
+  box(p, coral, 0, -L + RIDE_SPEC.swing.seatPad - 0.022, 0, 0.69, 0.044, 0.3, 0.02)
 }
 
 // ── 5. Slide (彩虹滑梯, 1×2) ──────────────────────────────────────────────────
 function slideModel(p, preview = false) {
-  // Back play tower centered around z = -0.48
-  const deckY = 1.06
-  for (const x of [-0.36, 0.36]) {
-    for (const z of [-0.74, -0.22]) {
-      cyl(p, oak, x, 0.82, z, 0.048, 1.64, 0.044, 10)
+  const { topY, startZ, endY, endZ, rungs } = RIDE_SPEC.slide
+  // Open tower with low rails. Tall posts or a roof would cross the rider's
+  // head as they climb from the rear ladder and sit down on the platform.
+  box(p, honey, 0, topY - 0.045, -0.56, 0.88, 0.09, 0.48, 0.022)
+  for (const s of sides) {
+    const x = s * 0.413
+    for (const z of [-0.76, startZ]) {
+      cyl(p, oak, x, 0.74, z, 0.052, 1.48, 0.048, 12)
+      cyl(p, mint, x, 0.087, z, 0.075, 0.174, 0.069, 12)
+      ball(p, butter, x, 1.503, z, 0.064)
     }
-    // Side safety rails on deck
-    box(p, mint, x, deckY + 0.26, -0.48, 0.05, 0.26, 0.54, 0.015)
+    box(p, mint, x, topY + 0.15, -0.54, 0.055, 0.24, 0.45, 0.022)
+    box(p, cream, x, topY + 0.29, -0.54, 0.074, 0.054, 0.46, 0.024)
+    rod(p, oak, [s * 0.272, 0.006, -0.94], [s * 0.272, topY - 0.04, -0.764], 0.035)
+    cyl(p, mint, s * 0.34, 0.096, endZ - 0.088, 0.058, 0.192, 0.05, 10)
   }
-  // Top deck floor
-  box(p, honey, 0, deckY, -0.48, 0.78, 0.08, 0.58, 0.025)
-  // Striped mini roof awning
-  for (let i = 0; i < 5; i++) {
-    const x = -0.32 + i * 0.16
-    box(p, i % 2 ? cream : coral, x, 1.66, -0.48, 0.165, 0.07, 0.74, 0.02)
+  for (let i = 0; i < rungs; i++) {
+    const t = (i + 0.54) / rungs
+    box(p, i % 2 ? honey : butter, 0, t * (topY - 0.04), lerp(-0.94, -0.764, t), 0.56, 0.054, 0.094, 0.02)
   }
-  // Rear ladder steps leading up to deck
-  for (const s of sides) rod(p, oak, [s * 0.24, 0, -0.92], [s * 0.24, deckY, -0.74], 0.032, 0.03, 8)
-  for (let i = 0; i < 4; i++) {
-    const t = (i + 0.5) / 4
-    box(p, butter, 0, t * deckY, -0.92 + t * 0.18, 0.48, 0.055, 0.09, 0.018)
+  // Rainbow surface and a single continuous underside with rolled edge rails.
+  for (let i = 0; i < CANDY.length; i++) {
+    panel(p, CANDY[i], 5, 1, (u, v) => {
+      const { y, z } = slidePoint((i + u) / CANDY.length)
+      return [(v - 0.5) * 0.736, y, z]
+    })
   }
-  // Smooth rainbow slide chute from (0, 1.04, -0.20) down to (0, 0.20, +0.86)
-  const steps = 12
-  for (let i = 0; i < steps; i++) {
-    const t = i / (steps - 1)
-    const z = -0.2 + t * 1.06
-    const y = 1.02 - 0.84 * t + Math.sin(t * Math.PI) * 0.06
-    const col = CANDY[Math.min(5, Math.floor(t * 5.99))]
-    box(p, col, 0, y, z, 0.56, 0.06, 0.2, 0.02).rotation.x = 0.64 - t * 0.28
-    for (const s of sides) {
-      box(p, cream, s * 0.3, y + 0.09, z, 0.06, 0.16, 0.2, 0.02).rotation.x = 0.64 - t * 0.28
+  panel(p, mintDark, 30, 1, (u, v) => {
+    const { y, z } = slidePoint(u)
+    return [(0.5 - v) * 0.736, y - 0.072, z]
+  })
+  for (const side of sides) {
+    panel(p, cream, 30, 10, (u, v) => {
+      const { y, z } = slidePoint(u)
+      const a = v * tau
+      return [side * 0.376 + Math.cos(a) * 0.053, y + 0.034 + Math.sin(a) * 0.119, z]
+    })
+    for (const { y, z } of [slidePoint(0), slidePoint(1)]) {
+      ball(p, cream, side * 0.376, y + 0.034, z, 0.053, 0.119, 0.052, 12)
     }
   }
-  // Front support legs under bottom of chute
-  for (const s of sides) rod(p, mint, [s * 0.26, 0, 0.76], [s * 0.26, 0.26, 0.76], 0.036, 0.036, 8)
-  if (preview) star(p, butter, 0, 1.84, -0.48, 0.14)
+  box(p, blush, 0, endY - 0.036, endZ, 0.744, 0.072, 0.074, 0.035)
+  box(p, mint, 0, topY - 0.19, -0.357, 0.82, 0.284, 0.074, 0.032)
+  if (preview) slideStars(group(p, 0, topY + 0.15, -0.54))
+}
+
+function slideStars(p) {
+  for (const side of sides) {
+    const badge = group(p, side * 0.452, 0, 0).setRotation(0, side * turn, 0)
+    star(badge, butter, 0, 0, 0, 0.124)
+  }
 }
 
 // ── 6. Seesaw (跷跷板, 2×1) ───────────────────────────────────────────────────
@@ -414,26 +477,30 @@ function seesawBase(p) {
     rod(p, mint, [s * 0.14, 0.06, -0.18], [0, py, -0.18], 0.042, 0.036, 8)
     rod(p, mint, [s * 0.14, 0.06, 0.18], [0, py, 0.18], 0.042, 0.036, 8)
     // Rubber landing cushions under each end
-    cyl(p, coral, s * 0.72, 0.045, 0, 0.12, 0.09, 0.1, 14)
+    cyl(p, coral, s * 0.775, 0.05, 0, 0.12, 0.1, 0.104, 14)
   }
-  cyl(p, brass, 0, py, 0, 0.045, 0.46, 0.045, 12).rotation.x = turn
+  cyl(p, brass, 0, py, 0, 0.051, 0.46, 0.051, 12).rotation.x = turn
+  for (const s of sides) {
+    cyl(p, mintDark, 0, py, s * 0.219, 0.097, 0.048, 0.097, 16).rotation.x = turn
+    star(p, butter, 0, py, s * 0.247, 0.079)
+  }
 }
 
 function seesawPlank(p) {
   const sx = RIDE_SPEC.seesaw.seatX
-  box(p, cream, 0, 0, 0, 1.74, 0.075, 0.34, 0.025)
-  for (let i = -3; i <= 3; i++) {
-    box(p, CANDY[(i + 6) % 6], i * 0.22, 0.038, 0, 0.19, 0.015, 0.31, 0.006)
+  box(p, cream, 0, 0, 0, 1.74, 0.075, 0.245, 0.025)
+  for (let i = -2; i <= 2; i++) {
+    box(p, CANDY[i + 2], i * 0.19, 0.038, 0, 0.17, 0.015, 0.212, 0.006)
   }
-  // Left seat (player) & right seat (plush bear partner!)
-  box(p, coral, -sx, 0.06, 0, 0.32, 0.055, 0.32, 0.024)
-  box(p, mint, sx, 0.06, 0, 0.32, 0.055, 0.32, 0.024)
-  // Curved grab handles
   for (const s of sides) {
-    const hx = s * (sx - 0.24)
-    rod(p, butter, [hx, 0.04, -0.1], [hx, 0.26, -0.1], 0.018, 0.018, 7)
-    rod(p, butter, [hx, 0.04, 0.1], [hx, 0.26, 0.1], 0.018, 0.018, 7)
-    rod(p, butter, [hx, 0.26, -0.11], [hx, 0.26, 0.11], 0.02, 0.02, 7)
+    box(p, s < 0 ? coral : mint, s * sx, RIDE_SPEC.seesaw.seatPad - 0.028, 0, 0.346, 0.056, 0.373, 0.027)
+    const hx = s * (sx - (s < 0 ? 0.345 : 0.24))
+    const grip = s < 0 ? 0.35 : 0.27
+    for (const z of sides) {
+      rod(p, brass, [hx, 0.04, z * 0.08], [hx, grip, z * 0.08], 0.021)
+      ball(p, coral, hx, grip, z * 0.183, 0.032)
+    }
+    rod(p, butter, [hx, grip, -0.18], [hx, grip, 0.18], 0.029)
   }
   // Cute teddy sitting on the right seat facing the player (-X)!
   plushBear(group(p, sx, 0.085, 0).setRotation(0, -turn, 0))
@@ -446,15 +513,18 @@ function trampolineFrame(p) {
     const a = (i * tau) / 6 + 0.26
     const x = Math.sin(a),
       z = Math.cos(a)
-    rod(p, mintDark, [x * 0.82, y, z * 0.82], [x * 0.88, 0, z * 0.88], 0.038, 0.034, 8)
-    ball(p, butter, x * 0.88, 0.025, z * 0.88, 0.044)
+    rod(p, mintDark, [x * 0.82, y, z * 0.82], [x * 0.88, 0.044, z * 0.88], 0.038, 0.034, 8)
+    ball(p, butter, x * 0.88, 0.044, z * 0.88, 0.044)
   }
-  // Colorful padded ring around perimeter
-  ring(p, coral, 0, y, 0, 0.81, 0.095, 32).rotation.x = turn
+  // Connected cushion segments overlap the mat even at maximum compression.
   for (let i = 0; i < 12; i++) {
-    const a = (i * tau) / 12
-    box(p, CANDY[i % 6], Math.sin(a) * 0.81, y + 0.02, Math.cos(a) * 0.81, 0.26, 0.12, 0.2, 0.04).rotation.y = a
+    panel(p, CANDY[i % 6], 5, 12, (u, v) => {
+      const a = (i + u) * tau / 12
+      const r = 0.805 + 0.119 * Math.cos(v * tau)
+      return [Math.sin(a) * r, y + 0.1 * Math.sin(v * tau), Math.cos(a) * r]
+    })
   }
+  ring(p, cream, 0, y - 0.062, 0, 0.896, 0.019, 48).rotation.x = turn
   // Three festive corner flag poles on the back rim
   for (const a of [-0.65, 0, 0.65]) {
     const x = Math.sin(a) * 0.86,
@@ -465,32 +535,33 @@ function trampolineFrame(p) {
 }
 
 function trampolineMat(p) {
-  cyl(p, sky, 0, 0, 0, 0.72, 0.035, 0.72, 32)
-  ring(p, cream, 0, 0.02, 0, 0.56, 0.014, 28).rotation.x = turn
-  const st = group(p, 0, 0.024, 0).setRotation(-turn, 0, 0)
-  star(st, butter, 0, 0, 0, 0.22)
+  cyl(p, sky, 0, -0.018, 0, 0.745, 0.036, 0.745, 48)
+  ring(p, cream, 0, 0.004, 0, 0.56, 0.014, 36).rotation.x = turn
+  const st = group(p, 0, 0.004, 0).setRotation(-turn, 0, 0).setScale(1, 1, 0.075)
+  star(st, butter, 0, 0, 0, 0.316)
 }
 
 // ── 8. Spring Horse (摇摇木马, 1×1) ───────────────────────────────────────────
 function springHorseBase(p) {
   cyl(p, oak, 0, 0.035, 0, 0.34, 0.07, 0.32, 20)
   cyl(p, mint, 0, 0.075, 0, 0.22, 0.03, 0.2, 18)
-  // Coiled coral-gold spring
-  for (let i = 0; i < 4; i++) {
-    ring(p, i % 2 ? coral : butter, 0, 0.12 + i * 0.055, 0, 0.105, 0.024, 18).setRotation(turn + 0.14, 0, 0)
-  }
+  const pivot = RIDE_SPEC.springHorse.pivotY
+  panel(p, coral, 64, 8, (u, v) => {
+    const a = u * tau * 3.5
+    const r = 0.111 + Math.cos(v * tau) * 0.026
+    return [Math.sin(a) * r, lerp(0.086, pivot - 0.02, u) + Math.sin(v * tau) * 0.026, Math.cos(a) * r]
+  })
+  cyl(p, butter, 0, pivot - 0.019, 0, 0.15, 0.052, 0.143, 18)
+  ball(p, brass, 0, pivot, 0, 0.092)
 }
 
 function springHorseBody(p) {
-  // Pivot is at (0, 0, 0) = world y 0.32; saddle rests at local y = 0.32 (world 0.64).
-  const g = group(p, 0, 0.32, 0)
-  pony(g, cream, honey, coral, false)
-  // Side handlebars & footrests
-  rod(g, brass, [-0.16, 0.2, 0.23], [0.16, 0.2, 0.23], 0.018, 0.018, 8)
-  for (const s of sides) {
-    ball(g, coral, s * 0.17, 0.2, 0.23, 0.026)
-    rod(g, oak, [s * 0.1, -0.22, 0.02], [s * 0.2, -0.22, 0.02], 0.018, 0.018, 6)
-  }
+  const { saddleY, pivotY } = RIDE_SPEC.springHorse
+  const lift = saddleY - pivotY
+  cyl(p, mintDark, 0, lift / 2 - 0.09, 0, 0.061, lift - 0.18, 0.077, 12)
+  const g = group(p, 0, lift, 0)
+  pony(group(g).setScale(1, 1, 0.91), cream, honey, coral)
+  ridingGear(g)
 }
 
 // ── 9. Starfish Sandbox (海星沙坑, 2×2, 3 buildable sandcastle stages) ────────
@@ -498,7 +569,9 @@ function sandboxModel(p, stage = 0) {
   // Timber square sandbox frame with colorful corner seats
   for (const s of sides) {
     box(p, oak, 0, 0.11, s * 0.87, 1.88, 0.22, 0.14, 0.03)
-    box(p, oak, s * 0.87, 0.11, 0, 0.14, 0.22, 1.88, 0.03)
+    box(p, oak, s * 0.87, 0.11, 0, 0.14, 0.22, 1.615, 0.022)
+    box(p, honey, 0, 0.212, s * 0.87, 1.42, 0.038, 0.139, 0.017)
+    box(p, honey, s * 0.87, 0.212, 0, 0.139, 0.038, 1.42, 0.017)
   }
   const corners = [
     [-0.78, -0.78, coral],
@@ -516,12 +589,20 @@ function sandboxModel(p, stage = 0) {
   ])
     ball(p, sandShade, x, 0.14, z, r, 0.04, r * 0.9, 10)
   // Sand bucket & shovel in front-left corner
-  cyl(p, coral, -0.52, 0.25, 0.48, 0.1, 0.18, 0.13, 14)
+  lathe(p, coral, -0.52, 0, 0.48, [
+    [0, 0.146], [0.096, 0.146], [0.13, 0.34], [0.113, 0.34], [0.083, 0.168], [0, 0.168],
+  ], 16)
+  ball(p, sand, -0.52, 0.273, 0.48, 0.107, 0.044, 0.107, 14)
+  ring(p, brass, -0.52, 0.319, 0.48, 0.134, 0.01, 18).rotation.x = 0.38
   ring(p, cream, -0.52, 0.34, 0.48, 0.125, 0.014, 16).rotation.x = turn
   rod(p, butter, [-0.34, 0.18, 0.56], [-0.22, 0.38, 0.5], 0.016, 0.016, 6)
   ball(p, sky, -0.36, 0.17, 0.58, 0.055, 0.022, 0.07, 8)
-  // Cute starfish on corner
-  star(group(p, 0.54, 0.17, 0.52).setRotation(-turn, 0.4, 0), coral, 0, 0, 0, 0.11)
+  ring(p, sky, -0.21, 0.395, 0.495, 0.04, 0.012, 12).rotation.z = -0.48
+  star(group(p, 0.5, 0.174, 0.523).setRotation(-turn, 0, 0.4), coral, 0, 0, 0, 0.118)
+  for (const [x, z] of [[0.32, 0.59], [-0.56, -0.33], [0.63, -0.09]]) {
+    ball(p, cream, x, 0.153, z, 0.065, 0.037, 0.052, 9)
+    ball(p, peach, x + 0.085, 0.155, z + 0.06, 0.043, 0.028, 0.033, 9)
+  }
 
   // Sandcastle grows through 3 stages!
   if (stage === 0) {
@@ -531,7 +612,7 @@ function sandboxModel(p, stage = 0) {
   } else if (stage === 1) {
     box(p, sand, 0, 0.28, -0.06, 0.72, 0.28, 0.54, 0.03)
     for (const s of sides) {
-      cyl(p, sandShade, s * 0.34, 0.4, -0.06, 0.16, 0.48, 0.14, 14)
+      cyl(p, sandShade, s * 0.34, 0.39, -0.06, 0.16, 0.49, 0.14, 14)
       cyl(p, coral, s * 0.34, 0.68, -0.06, 0.17, 0.18, 0.02, 14)
     }
     box(p, oakDark, 0, 0.24, 0.22, 0.14, 0.18, 0.03, 0.02)
@@ -539,7 +620,9 @@ function sandboxModel(p, stage = 0) {
     box(p, sand, 0, 0.3, -0.06, 0.84, 0.32, 0.66, 0.03)
     for (const x of [-0.38, 0.38])
       for (const z of [-0.32, 0.2]) {
-        cyl(p, sandShade, x, 0.42, z, 0.14, 0.52, 0.12, 12)
+        cyl(p, sandShade, x, 0.41, z, 0.14, 0.538, 0.12, 12)
+        ring(p, sand, x, 0.604, z, 0.124, 0.018, 14).rotation.x = turn
+        ball(p, oakDark, x, 0.512, z + Math.sign(z) * 0.123, 0.036, 0.061, 0.015, 8)
         cyl(p, x < 0 ? sky : mint, x, 0.72, z, 0.15, 0.16, 0.02, 12)
       }
     cyl(p, sand, 0, 0.58, -0.06, 0.2, 0.56, 0.17, 16)
@@ -547,14 +630,19 @@ function sandboxModel(p, stage = 0) {
     rod(p, cream, [0, 1.04, -0.06], [0, 1.26, -0.06], 0.012, 0.012, 6)
     box(p, butter, 0.09, 1.2, -0.06, 0.18, 0.09, 0.018, 0.008)
     box(p, oakDark, 0, 0.25, 0.28, 0.16, 0.2, 0.03, 0.02)
-    star(p, coral, 0, 0.5, 0.28, 0.075)
+    ball(p, oakDark, 0, 0.336, 0.279, 0.079, 0.07, 0.017, 10)
+    for (const s of sides) {
+      box(p, sand, s * 0.17, 0.49, 0.218, 0.087, 0.09, 0.106, 0.015)
+      ball(p, oakDark, s * 0.064, 0.657, 0.109, 0.03, 0.054, 0.018, 9)
+    }
+    star(p, coral, 0, 0.434, 0.284, 0.056)
   }
 }
 
 // ── 10. Balloon Cart (气球小车, 2×1) ──────────────────────────────────────────
 function balloonOrb(p, color, r = 0.14) {
   ball(p, color, 0, 0, 0, r, r * 1.14, r, 14)
-  ball(p, white, -r * 0.32, r * 0.35, r * 0.62, r * 0.24, r * 0.28, r * 0.14, 7)
+  ball(p, white, -r * 0.33, r * 0.42, r * 0.844, r * 0.158, r * 0.236, r * 0.072, 8).setRotation(-0.39, -0.36, 0)
   cyl(p, color, 0, -r * 1.16, 0, 0.026, 0.04, 0.012, 8)
 }
 
@@ -564,53 +652,77 @@ function balloonCartBase(p) {
   box(p, mint, 0, 0.44, 0.335, 1.22, 0.4, 0.03, 0.02)
   star(p, butter, 0, 0.44, 0.36, 0.12)
   box(p, honey, 0, 0.74, 0, 1.5, 0.07, 0.76, 0.025)
-  // Two big spoked carnival wheels
   for (const s of sides) {
-    const x = s * 0.56
-    for (const z of [-0.36, 0.36]) {
-      ring(p, oak, x, 0.22, z, 0.2, 0.036, 20)
-      ball(p, brass, x, 0.22, z, 0.05)
+    const x = s * 0.536
+    rod(p, brass, [x, 0.236, -0.41], [x, 0.236, 0.41], 0.032)
+    for (const z of [-0.41, 0.41]) {
+      ring(p, oak, x, 0.236, z, 0.2, 0.036, 20)
+      ball(p, brass, x, 0.236, z, 0.052)
       for (let i = 0; i < 4; i++) {
         const a = (i * tau) / 8
-        box(p, honey, x, 0.22, z, 0.38, 0.022, 0.022).rotation.z = a
+        box(p, honey, x, 0.236, z, 0.38, 0.022, 0.022).rotation.z = a
       }
     }
-    // Awning posts
-    cyl(p, brass, s * 0.64, 1.14, -0.24, 0.024, 0.82, 0.024, 8)
+    for (const z of [-0.26, 0.26]) {
+      cyl(p, brass, s * 0.64, 1.15, z, 0.022, 0.81, 0.022, 10)
+      cyl(p, mint, s * 0.64, 0.847, z, 0.041, 0.155, 0.039, 10)
+    }
+    ball(p, cream, s * 0.222, 0.44, 0.352, 0.038, 0.038, 0.016)
   }
   // Push handle on left side
   for (const z of [-0.22, 0.22]) rod(p, oak, [-0.68, 0.66, z], [-0.9, 0.84, z], 0.024, 0.024, 7)
   rod(p, coral, [-0.9, 0.84, -0.24], [-0.9, 0.84, 0.24], 0.026, 0.026, 8)
-  // Striped candy awning
-  const awning = group(p, 0, 1.56, 0).setRotation(0.18, 0, 0)
-  for (let i = -3; i <= 3; i++) {
+  // Barrel-vaulted canvas, with a scalloped fringe front and back.
+  for (let i = 0; i < 7; i++) {
     const col = i % 2 ? cream : coral
-    box(awning, col, i * 0.21, 0, 0, 0.215, 0.06, 0.86, 0.02)
-    ball(awning, col, i * 0.21, -0.05, 0.41, 0.105, 0.09, 0.05, 8)
+    panel(p, col, 10, 1, (u, v) => {
+      const z = (u - 0.5) * 0.864
+      return [(i + v - 3.5) * 0.212, 1.636 - z * z * 0.885, z]
+    })
+    for (const s of sides) {
+      ball(p, col, (i - 3) * 0.212, 1.44, s * 0.422, 0.112, 0.102, 0.053, 12)
+    }
   }
-  // Candy jar & ribbon spools on counter
-  cyl(p, '#d8f4f8', -0.32, 0.9, 0.06, 0.12, 0.24, 0.12, 16)
-  for (let i = 0; i < 5; i++)
-    ball(p, CANDY[i], -0.32 + Math.sin(i * 2) * 0.05, 0.84 + (i % 3) * 0.05, 0.06 + Math.cos(i * 2) * 0.05, 0.042)
-  cyl(p, coral, -0.32, 1.03, 0.06, 0.11, 0.04, 0.09, 14)
+  for (const s of sides) {
+    panel(p, cream, 10, 1, (u, v) => {
+      const z = (u - 0.5) * 0.864
+      return [s * 0.742, lerp(1.45, 1.636 - z * z * 0.885, v), z]
+    })
+    rod(p, brass, [-0.75, 1.47, s * 0.424], [0.75, 1.47, s * 0.424], 0.019)
+  }
+  box(p, mint, 0, 1.463, 0, 1.49, 0.042, 0.85, 0.019)
+  cyl(p, brass, 0.47, 1.66, 0, 0.037, 0.122, 0.03, 10)
+  ball(p, butter, ...bouquetTie, 0.057)
+  // Open candy bowl and two ribbon spools.
+  lathe(p, sky, -0.325, 0.773, 0.06, [
+    [0, 0], [0.08, 0], [0.143, 0.075], [0.157, 0.14], [0.14, 0.14], [0.127, 0.082], [0, 0.051],
+  ], 16)
+  for (let i = 0; i < 5; i++) {
+    const a = i * tau / 5
+    ball(p, CANDY[i], -0.325 + Math.sin(a) * 0.085, 0.922, 0.06 + Math.cos(a) * 0.085, 0.053)
+  }
+  ball(p, blush, -0.325, 0.98, 0.06, 0.062)
+  for (const s of sides) {
+    cyl(p, s < 0 ? blush : mint, s * 0.083 + 0.075, 0.862, 0.052, 0.056, 0.156, 0.056, 10)
+    for (const y of [0.786, 0.942]) cyl(p, cream, s * 0.083 + 0.075, y, 0.052, 0.071, 0.023, 0.071, 10)
+  }
   // Helium tank on right corner
-  cyl(p, sky, 0.45, 0.96, 0.04, 0.095, 0.36, 0.095, 16)
+  cyl(p, sky, 0.45, 0.956, 0.04, 0.095, 0.365, 0.095, 16)
   cyl(p, brass, 0.45, 1.17, 0.04, 0.032, 0.08, 0.032, 10)
 }
 
-const BOUQUET_OFFSETS = [
-  [0.54, 1.98, 0.16, coral, 0.15],
-  [0.78, 2.1, -0.02, butter, 0.16],
-  [0.94, 1.92, 0.14, sky, 0.145],
-  [0.68, 2.26, 0.16, blush, 0.155],
-  [0.86, 2.2, -0.08, mint, 0.15],
-  [0.5, 2.16, -0.08, lilac, 0.14],
-]
+const bouquetTie = [0.47, 1.723, 0]
 
-function balloonPreview(p) {
-  for (const [x, y, z, c, r] of BOUQUET_OFFSETS) {
-    rod(p, cream, [0.64, 1.54, 0.02], [x, y - r, z], 0.007, 0.007, 5)
-    balloonOrb(group(p, x, y, z), c, r)
+function balloonBouquet(p) {
+  // Two staggered tiers share a single fixed knot. Strings turn with the
+  // balloons as a unit, so they never slide off the cart as the breeze blows.
+  for (let i = 0; i < 6; i++) {
+    const a = i * tau / 6
+    const x = Math.sin(a) * 0.29, z = Math.cos(a) * 0.29
+    const y = i % 2 ? 0.75 : 0.459
+    const r = i % 2 ? 0.169 : 0.158
+    rod(p, cream, [0, 0, 0], [x, y - r * 1.16, z], 0.008, 0.008, 6)
+    balloonOrb(group(p, x, y, z), CANDY[i], r)
   }
 }
 
@@ -643,7 +755,7 @@ export function playgroundModel(p, id, o = null, preview = false) {
     sandboxModel(p, o?.stage || 0)
   } else if (id === 'balloonCart') {
     balloonCartBase(p)
-    if (preview) balloonPreview(p)
+    if (preview) balloonBouquet(group(p, ...bouquetTie))
   }
 }
 
@@ -665,8 +777,9 @@ export function playgroundAnim(lib, entity, id, o, s, game) {
 
   if (id === 'carousel') {
     const spec = RIDE_SPEC.carousel
+    const posts = lib.spawn(entity, 'carousel-posts', carouselPosts)
     const ponies = PONY_PALETTE.map((pal, i) =>
-      lib.spawn(entity, 'carousel-pony-' + i, (p) => pony(p, ...pal, true)),
+      lib.spawn(entity, 'carousel-pony-' + i, (p) => carouselPony(p, pal)),
     )
     let phase = (rKey && game?.rides?.get(rKey)) || 0
     return (time, dt) => {
@@ -676,6 +789,7 @@ export function playgroundAnim(lib, entity, id, o, s, game) {
         phase += dt * spec.idleSpeed
         if (rKey && game?.rides) game.rides.set(rKey, phase)
       }
+      posts.transform.setRotation(0, phase * DEG, 0)
       for (let i = 0; i < 4; i++) {
         const theta = phase + (i * tau) / 4
         const y = spec.saddleY + Math.sin(phase * 2 + i * Math.PI) * spec.bob
@@ -702,21 +816,16 @@ export function playgroundAnim(lib, entity, id, o, s, game) {
       }
       wheel.transform.setRotation(0, 0, phase * DEG)
       for (let i = 0; i < spec.cars; i++) {
-        const a = phase + (i * tau) / spec.cars
-        cars[i].transform.setPosition(Math.cos(a) * spec.radius, spec.hubY + Math.sin(a) * spec.radius, 0)
-        cars[i].transform.setRotation(0, 0, Math.sin(phase * 2 + i) * 2.5)
+        const car = gondolaPose(phase, i)
+        cars[i].transform.setPosition(car.x, car.y, spec.carZ)
+        cars[i].transform.setRotation(0, 0, car.roll)
       }
     }
   }
 
   if (id === 'teacupRide') {
     const spec = RIDE_SPEC.teacupRide
-    const tones = [
-      [blush, brass],
-      [sky, brass],
-      [butter, coral],
-    ]
-    const cups = tones.map((t, i) => lib.spawn(entity, 'teacup-car-' + i, (p) => bigTeacup(p, ...t)))
+    const cups = CUP_PALETTE.map((t, i) => lib.spawn(entity, 'teacup-car-' + i, (p) => bigTeacup(p, ...t)))
     let phase = (rKey && game?.rides?.get(rKey)) || 0
     return (time, dt) => {
       const act = activeRider()
@@ -734,35 +843,36 @@ export function playgroundAnim(lib, entity, id, o, s, game) {
     }
   }
 
-  if (id === 'swing') {
-    const spec = RIDE_SPEC.swing
-    const seat = lib.spawn(entity, 'swing-pendulum', swingSeat)
-    seat.transform.setPosition(0, spec.pivotY, 0)
+  if (id === 'swing' || id === 'springHorse') {
+    const swing = id === 'swing'
+    const spec = RIDE_SPEC[id]
+    const moving = swing
+      ? lib.spawn(entity, 'swing-pendulum', swingSeat)
+      : lib.spawn(entity, 'spring-horse-body', springHorseBody)
+    moving.transform.setPosition(0, spec.pivotY, 0)
     let phase = (rKey && game?.rides?.get(rKey)) || 0
-    let amp = spec.idleAmp
+    let tilt = Math.sin(phase) * spec.idleAmp
     return (time, dt) => {
       const act = activeRider()
       if (act) {
-        const rideAge = act.mount ? 0 : Math.max(0, (act.age || 0) - (act.mountDuration || 0))
         phase = act.phase
-        amp = lerp(spec.idleAmp, spec.rideAmp, smooth(0, 0.45, rideAge)) + (act.boost || 0) * spec.boostAmp
+        tilt = rideTilt(id, act)
       } else {
         phase += dt * spec.idleSpeed
-        amp += (spec.idleAmp - amp) * Math.min(1, dt * 3)
+        tilt = lerp(tilt, Math.sin(phase) * spec.idleAmp, Math.min(1, dt * 5))
         if (rKey && game?.rides) game.rides.set(rKey, phase)
       }
-      const theta = Math.sin(phase) * amp
-      seat.transform.setRotation(-theta * DEG, 0, 0)
+      moving.transform.setRotation((swing ? -tilt : tilt) * DEG, 0, 0)
     }
   }
 
   if (id === 'slide') {
-    const topper = lib.spawn(entity, 'slide-star', (p) => star(p, butter, 0, 0, 0, 0.14), false)
-    topper.transform.setPosition(0, 1.84, -0.48)
+    const topper = lib.spawn(entity, 'slide-star', slideStars, false)
+    topper.transform.setPosition(0, RIDE_SPEC.slide.topY + 0.15, -0.54)
     let ang = 0
     return (time, dt) => {
       ang += dt * (activeRider() ? 320 : 48)
-      topper.transform.setRotation(0, ang, 0)
+      topper.transform.setRotation(ang, 0, 0)
     }
   }
 
@@ -772,15 +882,8 @@ export function playgroundAnim(lib, entity, id, o, s, game) {
     plank.transform.setPosition(0, spec.pivotY, 0)
     let tilt = spec.idleTilt
     return (time, dt) => {
-      let target = spec.idleTilt
       const act = activeRider()
-      if (act) {
-        const rideAge = act.mount ? 0 : Math.max(0, (act.age || 0) - (act.mountDuration || 0))
-        const ramp = smooth(0, 0.35, rideAge)
-        tilt = lerp(spec.idleTilt, Math.sin(act.phase) * (spec.rideAmp + (act.boost || 0) * spec.boostAmp), ramp)
-      } else {
-        tilt += (target - tilt) * Math.min(1, dt * 5)
-      }
+      tilt = act ? rideTilt(id, act) : lerp(tilt, spec.idleTilt, Math.min(1, dt * 5))
       plank.transform.setRotation(0, 0, tilt * DEG)
     }
   }
@@ -790,57 +893,22 @@ export function playgroundAnim(lib, entity, id, o, s, game) {
     const mat = lib.spawn(entity, 'trampoline-mat', trampolineMat)
     mat.transform.setPosition(0, spec.matY, 0)
     return () => {
-      let dip = 0
       const act = activeRider()
-      if (act) {
-        const raw = Math.abs(Math.sin(act.phase))
-        dip = raw < 0.2 ? (1 - raw / 0.2) * 0.065 : 0
-      }
+      const dip = act ? trampolineDip(act.phase) : 0
       mat.transform.setPosition(0, spec.matY - dip, 0)
     }
   }
 
-  if (id === 'springHorse') {
-    const spec = RIDE_SPEC.springHorse
-    const body = lib.spawn(entity, 'spring-horse-body', springHorseBody)
-    body.transform.setPosition(0, spec.pivotY, 0)
-    let phase = (rKey && game?.rides?.get(rKey)) || 0
-    let amp = spec.idleAmp
-    return (time, dt) => {
-      const act = activeRider()
-      if (act) {
-        const rideAge = act.mount ? 0 : Math.max(0, (act.age || 0) - (act.mountDuration || 0))
-        phase = act.phase
-        amp = lerp(spec.idleAmp, spec.rideAmp, smooth(0, 0.38, rideAge)) + (act.boost || 0) * spec.boostAmp
-      } else {
-        phase += dt * spec.idleSpeed
-        amp += (spec.idleAmp - amp) * Math.min(1, dt * 3)
-        if (rKey && game?.rides) game.rides.set(rKey, phase)
-      }
-      body.transform.setRotation(Math.sin(phase) * amp * DEG, 0, 0)
-    }
-  }
-
   if (id === 'balloonCart') {
-    const bouquet = BOUQUET_OFFSETS.map(([x, y, z, c, r], i) => {
-      const e = lib.spawn(entity, 'balloon-orb-' + i, (p) => {
-        balloonOrb(p, c, r)
-        rod(p, cream, [0, -r * 1.15, 0], [0.64 - x, 1.54 - y, 0.02 - z], 0.006, 0.006, 5)
-      })
-      return { e, x, y, z, i }
-    })
+    const bouquet = lib.spawn(entity, 'balloon-bouquet', balloonBouquet)
+    bouquet.transform.setPosition(...bouquetTie)
     const flyers = CANDY.slice(0, 5).map((c, i) => {
       const e = lib.spawn(entity, 'balloon-fly-' + i, (p) => balloonOrb(p, c, 0.13), false)
       e.isActive = false
       return e
     })
     return (time) => {
-      for (const b of bouquet) {
-        const bob = Math.sin(time * 2.2 + b.i * 1.3) * 0.06
-        const swayX = Math.cos(time * 1.7 + b.i) * 0.035
-        b.e.transform.setPosition(b.x + swayX, b.y + bob, b.z)
-        b.e.transform.setRotation(0, 0, Math.sin(time * 1.9 + b.i) * 6)
-      }
+      bouquet.transform.setRotation(Math.sin(time * 1.6) * 3.1, Math.sin(time * 0.8) * 9, Math.cos(time * 1.7) * 4)
       const launchAt = o?.launchAt || 0
       const age = launchAt ? (Date.now() - launchAt) / 1000 : 99
       flyers.forEach((f, i) => {
@@ -848,7 +916,7 @@ export function playgroundAnim(lib, entity, id, o, s, game) {
         f.isActive = t > 0 && t < 1
         if (!f.isActive) return
         const ang = i * 1.3 + t * 3
-        f.transform.setPosition(Math.sin(ang) * (0.2 + t * 0.45), 1.55 + t * 2.9, Math.cos(ang) * (0.15 + t * 0.35))
+        f.transform.setPosition(-0.42 + Math.sin(ang) * (0.11 + t * 0.44), 1.736 + t * 2.9, Math.cos(ang) * (0.15 + t * 0.35))
         const sc = Math.sin(Math.min(1, t * 5) * (Math.PI / 2)) * (t > 0.78 ? (1 - t) / 0.22 : 1)
         f.transform.setScale(sc, sc, sc)
       })

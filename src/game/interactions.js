@@ -17,8 +17,8 @@ const smooth = (a, b, x) => {
 export const RIDE_SPEC = {
   carousel: {
     deckY: 0.3,
-    radius: 0.86,
-    saddleY: 0.74,
+    radius: 0.94,
+    saddleY: 0.94,
     bob: 0.11,
     idleSpeed: 0.55,
     rideSpeed: 1.05,
@@ -28,6 +28,7 @@ export const RIDE_SPEC = {
     hubY: 4.02,
     radius: 2.95,
     carDrop: 0.46,
+    carZ: 0.17,
     cars: 8,
     idleSpeed: 0.24,
     rideSpeed: 0.44,
@@ -36,8 +37,8 @@ export const RIDE_SPEC = {
   teacupRide: {
     deckY: 0.18,
     radius: 0.88,
-    seatY: 0.32,
-    seatBack: 0.06,
+    seatY: 0.48,
+    seatBack: 0.035,
     cups: 3,
     idleSpeed: 0.55,
     rideSpeed: 1.1,
@@ -45,8 +46,9 @@ export const RIDE_SPEC = {
     selfSpin: -2.1,
   },
   swing: {
-    pivotY: 2.36,
-    ropeLen: 1.74,
+    pivotY: 2.58,
+    ropeLen: 1.96,
+    seatPad: 0.048,
     idleAmp: 0.08,
     rideAmp: 0.62,
     boostAmp: 0.26,
@@ -57,12 +59,15 @@ export const RIDE_SPEC = {
   slide: {
     duration: 2.15,
     topY: 1.12,
-    endY: 0.24,
+    endY: 0.22,
+    startZ: -0.32,
+    endZ: 0.91,
+    rungs: 5,
   },
   seesaw: {
-    pivotY: 0.38,
+    pivotY: 0.47,
     seatX: 0.64,
-    seatPad: 0.08,
+    seatPad: 0.088,
     idleTilt: -0.22,
     rideAmp: 0.28,
     boostAmp: 0.11,
@@ -78,7 +83,7 @@ export const RIDE_SPEC = {
   },
   springHorse: {
     pivotY: 0.32,
-    saddleY: 0.64,
+    saddleY: 0.76,
     idleAmp: 0.06,
     rideAmp: 0.26,
     boostAmp: 0.12,
@@ -95,6 +100,39 @@ export const RIDE_SPEC = {
     rideSpeed: 2.1,
     boostSpeed: 0.6,
   },
+}
+
+// The wheel carries each car by a pin behind its backrest. Both the basket
+// and the seat offset rotate about that pin, even at the bottom of the wheel.
+export function gondolaPose(phase, i) {
+  const s = RIDE_SPEC.ferrisWheel
+  const a = phase + (i * TAU) / s.cars
+  return {
+    x: Math.cos(a) * s.radius,
+    y: s.hubY + Math.sin(a) * s.radius,
+    roll: Math.sin(phase * 2 + i) * 2.5,
+  }
+}
+
+// Flat tangents at the platform and run-out. The chute mesh samples the
+// same surface as the rider so the rainbow bands never form steps.
+export function slidePoint(t) {
+  const s = RIDE_SPEC.slide
+  return { y: lerp(s.topY, s.endY, smooth(0, 1, t)), z: lerp(s.startZ, s.endZ, t) }
+}
+
+export function trampolineDip(phase) {
+  return (1 - smooth(0, 0.18, Math.abs(Math.sin(phase)))) * 0.06
+}
+
+export function rideTilt(id, act) {
+  const s = RIDE_SPEC[id]
+  const age = act.mount ? 0 : Math.max(0, (act.age || 0) - (act.mountDuration || 0))
+  const wave = Math.sin(act.phase || 0)
+  const boost = (act.boost || 0) * s.boostAmp
+  if (id === 'seesaw') return lerp(s.idleTilt, wave * (s.rideAmp + boost), smooth(0, 0.35, age))
+  const ramp = smooth(0, id === 'swing' ? 0.45 : 0.38, age)
+  return wave * (lerp(s.idleAmp, s.rideAmp, ramp) + boost)
 }
 
 // ── Floor mats (walkable on click; press E while standing on them to sit) ─────
@@ -633,11 +671,9 @@ function rawActivityPose(act, o) {
 
   if (id === 'ferrisWheel') {
     const s = RIDE_SPEC.ferrisWheel
-    const i = act.seatIndex || 0
-    const a = phase + (i * TAU) / s.cars
-    const lx = Math.cos(a) * s.radius
-    const ly = s.hubY + Math.sin(a) * s.radius - s.carDrop
-    const w = localToWorld(o, lx, 0)
+    const car = gondolaPose(phase, act.seatIndex || 0)
+    const ly = car.y - Math.cos(car.roll / DEG) * s.carDrop
+    const w = localToWorld(o, car.x + Math.sin(car.roll / DEG) * s.carDrop, s.carZ)
     return {
       x: w.x,
       y: ly,
@@ -645,7 +681,7 @@ function rawActivityPose(act, o) {
       angle: w.yaw,
       pose: 'sit',
       pitch: 0,
-      roll: Math.sin(phase * 2 + i) * 2.5,
+      roll: car.roll,
       camLift: Math.max(0, ly - 0.5) * 0.72,
     }
   }
@@ -674,10 +710,9 @@ function rawActivityPose(act, o) {
 
   if (id === 'swing') {
     const s = RIDE_SPEC.swing
-    const ramp = smooth(0, 0.45, rideAge)
-    const theta = Math.sin(phase) * (lerp(s.idleAmp, s.rideAmp, ramp) + boost * s.boostAmp)
+    const theta = rideTilt(id, act)
     // Seat cushion top sits snugly under the seated hips along the rope normal.
-    const riderLen = s.ropeLen - 0.028
+    const riderLen = s.ropeLen - s.seatPad
     const lz = Math.sin(theta) * riderLen
     const ly = s.pivotY - Math.cos(theta) * riderLen
     const w = localToWorld(o, 0, lz)
@@ -688,7 +723,7 @@ function rawActivityPose(act, o) {
       angle: w.yaw,
       pose: 'swing',
       // Hips tilt in lock-step with the swing board so the plank never cuts into the skirt.
-      pitch: -theta * DEG * 0.92,
+      pitch: -theta * DEG,
       roll: 0,
       swingTheta: theta,
       camLift: 0.2,
@@ -696,54 +731,55 @@ function rawActivityPose(act, o) {
   }
 
   if (id === 'slide') {
+    const s = RIDE_SPEC.slide
     const t = act.age || 0
-    let lx = 0,
-      ly = 0,
-      lz = 0,
-      pose = 'sit',
-      pitch = 0
-    if (t < 0.55) {
-      const u = smooth(0, 0.55, t)
-      lz = lerp(-0.85, -0.44, u)
-      ly = lerp(0.15, RIDE_SPEC.slide.topY, u) + Math.sin(u * Math.PI * 3) * 0.05
-      pose = 'bounce'
-    } else if (t < 0.85) {
-      const u = smooth(0.55, 0.85, t)
-      lz = lerp(-0.44, -0.22, u)
-      ly = RIDE_SPEC.slide.topY
-      pose = 'sit'
-    } else if (t < 1.7) {
+    let ly, lz, climbStep, pitch = -18, poseBlend = 1
+    if (t < 0.85) {
+      // Climb behind the ladder, then swing the legs onto the platform.
+      const climb = smooth(0, 0.52, t)
+      const sit = smooth(0.52, 0.85, t)
+      lz = lerp(-1.08 + climb * 0.094, s.startZ, sit)
+      ly = lerp(0.144, s.topY, climb) + Math.sin(sit * Math.PI) * 0.16
+      climbStep = climb * s.rungs
+      poseBlend = sit
+    } else if (t <= 1.7) {
       const u = smooth(0.85, 1.7, t)
-      lz = lerp(-0.22, 0.84, u)
-      ly = lerp(1.06, RIDE_SPEC.slide.endY, u) + Math.sin(u * Math.PI) * 0.06
-      pose = 'slide'
-      pitch = -18
+      const point = slidePoint(u)
+      lz = point.z
+      ly = point.y
+      // Follow the slope under the legs and level out before the landing.
+      const ahead = slidePoint(Math.min(1, u + 0.4))
+      pitch += Math.atan2(ly - ahead.y, 0.5) * DEG * 0.74 * smooth(0, 0.15, u)
     } else {
-      const u = smooth(1.7, RIDE_SPEC.slide.duration, t)
-      lz = lerp(0.84, 1.32, u)
-      ly = RIDE_SPEC.slide.endY * (1 - u) + Math.sin(u * Math.PI) * 0.28
-      pose = 'bounce'
+      const u = smooth(1.7, s.duration, t)
+      lz = lerp(s.endZ, 1.35, u)
+      ly = s.endY * (1 - u) + Math.sin(u * Math.PI) * 0.19
+      poseBlend = 1 - u
     }
-    const w = localToWorld(o, lx, lz)
+    const w = localToWorld(o, 0, lz)
     return {
       x: w.x,
       y: ly,
       z: w.z,
       angle: w.yaw,
-      pose,
+      pose: 'slide',
+      poseBlend,
+      // Stand upright on the ladder while remaining attached to the slide.
+      // Release the ground tilt only as the feet reach the landing.
+      rideBlend: t < 1.7 ? 1 : poseBlend,
+      climbStep,
       pitch,
       roll: 0,
-      done: !act.mount && t >= RIDE_SPEC.slide.duration,
+      done: !act.mount && t >= s.duration,
       camLift: ly * 0.3,
     }
   }
 
   if (id === 'seesaw') {
     const s = RIDE_SPEC.seesaw
-    const ramp = smooth(0, 0.35, rideAge)
-    const tilt = lerp(s.idleTilt, Math.sin(phase) * (s.rideAmp + boost * s.boostAmp), ramp)
-    const lx = -s.seatX * Math.cos(tilt)
-    const ly = s.pivotY - s.seatX * Math.sin(tilt) + s.seatPad
+    const tilt = rideTilt(id, act)
+    const lx = -s.seatX * Math.cos(tilt) - s.seatPad * Math.sin(tilt)
+    const ly = s.pivotY - s.seatX * Math.sin(tilt) + s.seatPad * Math.cos(tilt)
     const w = localToWorld(o, lx, 0)
     return {
       x: w.x,
@@ -751,7 +787,7 @@ function rawActivityPose(act, o) {
       z: w.z,
       angle: w.yaw + Math.PI / 2,
       pose: 'ride',
-      pitch: Math.sin(phase) * 9 * ramp,
+      pitch: -tilt * DEG,
       roll: 0,
       camLift: 0.15,
     }
@@ -761,7 +797,7 @@ function rawActivityPose(act, o) {
     const s = RIDE_SPEC.trampoline
     const raw = Math.abs(Math.sin(phase))
     const apex = s.bounceH + boost * s.boostH
-    const ly = s.matY + raw * apex - (1 - smooth(0, 0.18, raw)) * 0.06
+    const ly = s.matY + raw * apex - trampolineDip(phase)
     const w = localToWorld(o, 0, 0)
     return {
       x: w.x,
@@ -778,8 +814,7 @@ function rawActivityPose(act, o) {
 
   if (id === 'springHorse') {
     const s = RIDE_SPEC.springHorse
-    const ramp = smooth(0, 0.38, rideAge)
-    const rock = Math.sin(phase) * (lerp(s.idleAmp, s.rideAmp, ramp) + boost * s.boostAmp)
+    const rock = rideTilt(id, act)
     const lz = Math.sin(rock) * (s.saddleY - s.pivotY)
     const ly = s.pivotY + Math.cos(rock) * (s.saddleY - s.pivotY)
     const w = localToWorld(o, 0, lz)
@@ -835,7 +870,7 @@ export function activityPose(act, o) {
   if (!target) return null
   const m = act.mount
   if (!m || !(m.duration > 0)) {
-    return { ...target, poseBlend: 1, hop: 0, mounting: false }
+    return { poseBlend: 1, ...target, hop: 0, mounting: false }
   }
   const rawU = clamp((m.elapsed || 0) / m.duration, 0, 1)
   const u = rawU * rawU * (3 - 2 * rawU)
@@ -851,7 +886,8 @@ export function activityPose(act, o) {
     roll: (target.roll || 0) * u,
     swingTheta: (target.swingTheta || 0) * u,
     camLift: (target.camLift || 0) * u,
-    poseBlend: u,
+    poseBlend: (target.poseBlend ?? 1) * u,
+    rideBlend: (target.rideBlend ?? 1) * u,
     hop,
     mounting: rawU < 1,
   }
@@ -897,6 +933,7 @@ export function transitionPose(tr, toPos = null) {
     airFrac: tr.fromAirFrac ?? 0.5,
     camLift: (tr.fromCamLift || 0) * inv,
     poseBlend: (tr.fromPoseBlend ?? 1) * inv,
+    rideBlend: (tr.fromRideBlend ?? 1) * inv,
     hop,
     dismounting: true,
     done: rawU >= 1,

@@ -1070,6 +1070,7 @@ export function dismountVisitor(v, s, immediate = false) {
     v.angle = exitAngle
     v.transition = {
       kind: 'dismount',
+      rideCenter: isFacility(o) ? center(o) : null,
       pose: curPose.pose || 'sit',
       fromX: curPose.x,
       fromY: fromElev,
@@ -1080,6 +1081,7 @@ export function dismountVisitor(v, s, immediate = false) {
       fromSwingTheta: curPose.swingTheta || 0,
       fromAirFrac: curPose.airFrac ?? 0.5,
       fromPoseBlend: curPose.poseBlend ?? 1,
+      fromRideBlend: curPose.rideBlend,
       fromCamLift: 0,
       toX: safe.x,
       toZ: safe.z,

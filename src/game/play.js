@@ -1140,6 +1140,7 @@ export function createGame(s, storage) {
       const isSlideLanding = act.id === 'slide' && curPose.done
       ui.transition = {
         kind: 'dismount',
+        rideCenter: isFacility(actObj) ? center(actObj) : null,
         pose: curPose.pose || 'sit',
         fromX: curPose.x,
         fromY: fromElev,
@@ -1149,7 +1150,8 @@ export function createGame(s, storage) {
         fromRoll: curPose.roll || 0,
         fromSwingTheta: curPose.swingTheta || 0,
         fromAirFrac: curPose.airFrac ?? 0.5,
-        fromPoseBlend: isSlideLanding ? 0.35 : (curPose.poseBlend ?? 1),
+        fromPoseBlend: curPose.poseBlend ?? 1,
+        fromRideBlend: curPose.rideBlend,
         fromCamLift: curPose.camLift || 0,
         toX: dest.x,
         toZ: dest.z,

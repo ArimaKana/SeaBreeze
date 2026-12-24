@@ -6,7 +6,7 @@ import {
   MSAASamples,
 } from '@galacean/engine-core'
 import { Vector2, Vector3, Ray, Color } from '@galacean/engine-math'
-import { rollingSurface, place, cliffFaces } from './terrain.js'
+import { rollingSurface, place, placeRider, cliffFaces } from './terrain.js'
 import { meadow } from './grass.js'
 import { nightSky } from './sky.js'
 import { weatherEffects } from './weather.js'
@@ -705,7 +705,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
               ? Math.max(Math.min(11.8, a.h * 0.878 + 2.66), Math.min(a.w + 1.83, 16) / aspect)
               : Math.max(8.45, 13.49 / aspect) +
                 nearHome * 0.435 +
-                (activeAct?.act?.id === 'ferrisWheel' ? 2.4 : 0)) / s.zoom
+                (activeAct?.actObj?.id === 'ferrisWheel' ? 2.4 : 0)) / s.zoom
       // Allow a close-up without tightening the curvature or clipping the backdrop.
       if (shot) span = Math.max(shot.span, 7)
       const framing = shot?.span ?? span
@@ -910,6 +910,10 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
         : curve.surface(p.x, avatar.z) + step
     player.root.isActive = !(wasPhoto && ui.camera?.lens === 'rear')
     player(renderAvatar, time, dt, renderUi, itemAt(a, round(renderAvatar.x), round(renderAvatar.z)), playerElev, playerGround, actPose)
+    if (actPose) {
+      const base = isFacility(activeAct.actObj) ? center(activeAct.actObj) : ui.transition?.rideCenter
+      placeRider(curve, player.root, base, actPose)
+    }
     markTool(game, time, !!shot || !!ui.camera)
     steps(s, ui, actPose ? 0 : player.strike, time, player.ahead, s.inside ? 0 : weatherBlend.rain, !!actPose)
     effects(s.inside || build ? null : ui.impact, time, a)
@@ -1103,13 +1107,18 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       entry.ui.cheer = (v.cheer || 0) > 0
       entry.ui.camera = v.state === 'photo' && v.photoReady && v.photoPose ? { pose: v.photoPose } : null
       entry.rig(v, time, dt, entry.ui, itemAt(s.island, round(v.x), round(v.z)), vElev, vGround, vPose)
+      if (vPose) {
+        const base = isFacility(vActObj) ? center(vActObj) : v.transition?.rideCenter
+        placeRider(curve, entry.rig.root, base, vPose)
+      }
       if (showNameTags && v.state !== 'leaving' && v.state !== 'party') {
         const vx = vPose ? vPose.x : v.x
         const vz = vPose ? vPose.z : v.z
         const dPlayer = Math.hypot(vx - p.x, vz - p.z)
         if (dPlayer <= VISITOR_NAMETAG_RANGE) {
           const headOffset = vPose && vPose.pose !== 'bounce' ? 1.24 : 1.66
-          camera.worldToViewportPoint(v3.set(vx, vElev + headOffset, vz), v3)
+          const pos = entry.rig.root.transform.position
+          camera.worldToViewportPoint(v3.set(pos.x, pos.y + headOffset, pos.z), v3)
           if (v3.z > 0.2 && v3.x >= -0.04 && v3.x <= 1.04 && v3.y >= -0.04 && v3.y <= 1.04) {
             nextVisitorTags.push({
               id: v.id,
