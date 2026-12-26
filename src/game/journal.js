@@ -28,6 +28,7 @@ import { VISITOR_MAX_AFFINITY } from './visitors.js'
 export const FRIEND = 3
 export const BEST = 5
 export const DAILY_SHELLS = 3
+const MIN_FINDS = 2
 // The species list now lives with the rest of the catalog; keep it reachable here.
 export { species }
 const goods = {
@@ -138,7 +139,10 @@ function clearTile(s, { x, z }) {
   )
 }
 function openSoil(s, p) {
-  return ['grass', 'dirt', 'sand', 'soil'].includes(ground(s.island, p.x, p.z)) && clearTile(s, p)
+  return !p.dug && ['grass', 'dirt', 'sand', 'soil'].includes(ground(s.island, p.x, p.z)) && clearTile(s, p)
+}
+function beachSand(s, p) {
+  return s.island.h - 1 - p.z < beachWidth(p.x) && ground(s.island, p.x, p.z) === 'sand'
 }
 function scatter(s, stamp) {
   const r = rand(stamp),
@@ -153,7 +157,7 @@ function scatter(s, stamp) {
   ]) {
     for (let i = 0; i < 240; i++) {
       const p = { x: Math.round(cx + (r() * 2 - 1) * range), z: Math.round(cz + (r() * 2 - 1) * range) }
-      if (openSoil(s, p) && spots.every((q) => dist(p, q) > 3)) {
+      if (openSoil(s, p) && !beachSand(s, p) && spots.every((q) => dist(p, q) > 3)) {
         spots.push({ ...p, prize: prizes[spots.length % prizes.length] })
         break
       }
@@ -163,28 +167,29 @@ function scatter(s, stamp) {
 }
 
 function openShell(s, p) {
-  return !p.picked && ground(s.island, p.x, p.z) === 'sand' && clearTile(s, p)
+  return !p.picked && beachSand(s, p) && clearTile(s, p)
 }
 
-// Only the southern bay is a beach. Painting sand inland doesn't create shells.
-function scatterShells(s, stamp, spots) {
-  const random = rand(Math.imul(stamp, 2654435761))
-  const shells = []
-  const shore = s.island.h - 1
-  let tiles = []
-  for (let x = 0; x < s.island.w; x++) {
-    const edge = shore - beachWidth(x)
-    for (let z = shore; z > edge; z--) {
-      const p = { x, z }
-      if (openShell(s, p) && spots.every((q) => dist(p, q) > 3)) tiles.push(p)
-    }
+function findTile(s, shell, occupied, random) {
+  const { w, h } = s.island
+  const tiles = []
+  for (let x = 0; x < w; x++) {
+    // Only the southern bay is a beach. Painting sand inland doesn't create shells.
+    const depth = shell ? beachWidth(x) : h
+    for (let i = 0; i < depth; i++) tiles.push({ x, z: h - 1 - i })
   }
-  while (tiles.length && shells.length < DAILY_SHELLS) {
-    const shell = pick(tiles, random)
-    shells.push(shell)
-    tiles = tiles.filter((p) => dist(p, shell) > 5)
+  // Sample without replacement. On crowded islands allow closer, distinct tiles.
+  let nearby
+  while (tiles.length) {
+    const i = Math.floor(random() * tiles.length)
+    const p = tiles[i]
+    tiles[i] = tiles[tiles.length - 1]
+    tiles.pop()
+    if (!(shell ? openShell(s, p) : openSoil(s, p))) continue
+    if (occupied.every((q) => dist(p, q) > (shell && !q.prize ? 5 : 3))) return p
+    if (!nearby && occupied.every((q) => p.x !== q.x || p.z !== q.z)) nearby = p
   }
-  return shells
+  return nearby
 }
 
 // Called after the bite. Quicker responses reveal larger and rarer catches.
@@ -229,6 +234,33 @@ export function createJournal(s, commit) {
   if (!t.tastes || typeof t.tastes !== 'object') t.tastes = {}
   if (!Array.isArray(t.memories)) t.memories = []
   if (!t.heartDay || typeof t.heartDay !== 'object') t.heartDay = {}
+  function replenish(taken, newBeach = false) {
+    const random = taken ? Math.random : rand(Math.imul(j.day, 2654435761))
+    // Old, depleted saves can reuse their empty tiles. Reserve the current pickup for this pass only.
+    const occupied = [...j.shells, ...j.spots].filter((p) => p === taken || (!p.picked && !p.dug))
+    function fill(prize, minimum = MIN_FINDS) {
+      const shell = prize === '珍珠'
+      const list = shell ? j.shells : j.spots
+      const same = shell ? list : list.filter((p) => p.prize === prize)
+      const unavailable = same.filter((p) => !(shell ? openShell(s, p) : openSoil(s, p)))
+      const count = same.length - unavailable.length
+      // Replace every pickup, even when the day's initial scatter exceeded the minimum.
+      const need = Math.max(minimum - count, same.includes(taken) ? 1 : 0)
+      for (let i = 0; i < need; i++) {
+        const tile = findTile(s, shell, occupied, random)
+        if (!tile) break
+        if (!shell) tile.prize = prize
+        const slot = list.indexOf(unavailable.pop())
+        if (slot < 0) list.push(tile)
+        else list[slot] = tile
+        occupied.push(tile)
+      }
+    }
+    fill('珍珠')
+    fill('星砂')
+    fill('琥珀')
+    if (newBeach) fill('珍珠', DAILY_SHELLS)
+  }
   function renew(date = new Date()) {
     const day = dayStamp(date)
     if (j.day === day) return false
@@ -236,13 +268,17 @@ export function createJournal(s, commit) {
     j.today = {}
     j.paid = []
     j.spots = scatter(s, day)
-    j.shells = scatterShells(s, day, j.spots)
+    j.shells = []
+    replenish(null, true)
     return true
   }
   if (!renew()) {
     // Upgrade today's finds in place without resetting claimed tasks or dug spots.
+    if (!Array.isArray(j.spots)) j.spots = []
     for (const p of j.spots) if (!p.dug && p.prize === '珍珠') p.prize = '琥珀'
-    if (!Array.isArray(j.shells)) j.shells = scatterShells(s, j.day, j.spots)
+    const newBeach = !Array.isArray(j.shells)
+    if (newBeach) j.shells = []
+    replenish(null, newBeach)
   }
   function record(id, n = 1) {
     j.today[id] = (j.today[id] || 0) + n
@@ -616,12 +652,13 @@ export function createJournal(s, commit) {
     Object.fromEntries(j.known.filter((id) => Object.hasOwn(handmade, id)).map((id) => [id, handmade[id]]))
   const unlockedFacilities = () =>
     Object.fromEntries(Object.keys(facilities).filter((id) => j.known.includes(id)).map((id) => [id, facilities[id]]))
-  const spots = () => j.spots.filter((p) => !p.dug && openSoil(s, p))
-  const spotAt = (x, z) => j.spots.find((p) => p.x === x && p.z === z && !p.dug && openSoil(s, p))
+  const spots = () => j.spots.filter((p) => openSoil(s, p))
+  const spotAt = (x, z) => j.spots.find((p) => p.x === x && p.z === z && openSoil(s, p))
   const shells = () => j.shells.filter((p) => openShell(s, p))
   const shellAt = (x, z) => j.shells.find((p) => p.x === x && p.z === z && openShell(s, p))
   return {
     renew,
+    replenish,
     record,
     discover,
     befriend,

@@ -344,7 +344,12 @@ try {
     else await page.keyboard.press('e')
     await page.getByText('捡起贝壳，找到一颗珍珠！').waitFor()
     await click('地图')
-    assert.equal(await page.locator('.map.large .shell').count(), 2)
+    const markers = page.locator('.map.large .shell')
+    assert.equal(await markers.count(), 3)
+    const positions = await markers.evaluateAll((nodes) =>
+      nodes.map(({ style }) => [style.left, style.top].map((v) => Math.round((parseFloat(v) * 58) / 100 - 4.5))),
+    )
+    assert(!positions.some(([x, z]) => x === shells[0].x && z === shells[0].z))
     await click('关闭')
     await click('背包')
     await click('采集')

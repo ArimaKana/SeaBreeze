@@ -492,6 +492,7 @@ export function createGame(s, storage) {
     if (floor) {
       ui.groundRevision++
       ui.mapRevision++
+      if (!s.inside && ui.mode !== 'build') journal.replenish()
     }
     if (!s.inside) {
       if (ui.mode === 'build') {
@@ -2292,6 +2293,7 @@ export function createGame(s, storage) {
     const shell = handShell(x, z)
     if (shell) {
       shell.picked = true
+      journal.replenish(shell)
       ui.mapRevision++
       impact('shell', shell)
       reward('珍珠')
@@ -2336,6 +2338,7 @@ export function createGame(s, storage) {
       if (!atHome(s, x, z)) impact(t, p)
       if (treasure) {
         treasure.dug = true
+        journal.replenish(treasure)
         journal.record('dig')
         reward(treasure.prize)
         note('挖到了' + treasure.prize + '！去手账看看吧')
@@ -3439,6 +3442,7 @@ export function createGame(s, storage) {
     ui.toast = ''
     buildStart = null
     if (!s.inside) {
+      journal.replenish()
       stampNewFacilityGrace(facilitiesBeforeBuild)
       const addedFacility = [...knownFacilityKeys].some((k) => !facilitiesBeforeBuild.has(k))
       const res = refreshVisitors(false, false, { wake: addedFacility })

@@ -93,7 +93,7 @@ test('curved picking intersects the near branch from different angles and ignore
   h.follow(24, 26, 8.45, true)
   assert.deepEqual(h.intersect({ origin, direction: { x: 0.1, y: -1, z: -1 } }), { x: 25, z: 28 })
 })
-test('daily excavation has unique spots, persists and can only award once per spot', () => {
+test('excavation replaces each find immediately and keeps the daily reward claim across reloads', () => {
   const g = setup()
   const spots = g.journal.spots()
   assert.equal(new Set(spots.map((p) => p.x + ',' + p.z)).size, 5)
@@ -101,16 +101,16 @@ test('daily excavation has unique spots, persists and can only award once per sp
     g.travel(p)
     g.tool('shovel')
     g.action()
-    g.tick()
     assert.equal(g.s.bag[p.prize], 1)
     assert(!g.journal.spotAt(p.x, p.z))
+    assert.equal(g.journal.spots().length, 5)
+    g.tick()
   }
-  assert.equal(g.journal.spots().length, 3)
   assert(g.journal.claim('dig'))
   assert(!g.journal.claim('dig'))
   assert.equal(g.s.journal.coins, 75)
   const reload = setup(g.restore())
-  assert.equal(reload.journal.spots().length, 3)
+  assert.deepEqual(reload.journal.spots(), g.journal.spots())
   assert(!reload.journal.claim('dig'))
   const next = new Date(Date.now() + 86400000)
   assert(reload.journal.renew(next))
@@ -125,7 +125,7 @@ test('building over treasure cannot overwrite placed objects or give accidental 
   assert(!g.journal.spotAt(p.x, p.z))
   assert.equal(g.journal.spots().length, 4)
 })
-test('pearls come from southern beach shells once per day, including after save and reload', () => {
+test('southern beach shells replenish after pickup and persist at their new locations', () => {
   const g = setup()
   const shells = g.journal.shells()
   assert.equal(shells.length, 3)
@@ -147,12 +147,13 @@ test('pearls come from southern beach shells once per day, including after save 
   assert.equal(g.s.bag.珍珠, 1)
   assert.match(g.ui.toast, /贝壳.*珍珠/)
   assert(!g.journal.shellAt(first.x, first.z))
+  assert.equal(g.journal.shells().length, 3)
   g.tick()
   g.action(first)
   g.save()
   const reload = setup(g.restore())
   assert.equal(reload.s.bag.珍珠, 1)
-  assert.equal(reload.journal.shells().length, 2)
+  assert.deepEqual(reload.journal.shells(), g.journal.shells())
   assert(!reload.journal.shellAt(first.x, first.z))
   for (const p of shells.slice(1)) {
     reload.travel(p)
@@ -160,14 +161,105 @@ test('pearls come from southern beach shells once per day, including after save 
     reload.tick()
   }
   assert.equal(reload.s.bag.珍珠, 3)
-  assert.equal(reload.journal.shells().length, 0)
+  assert.equal(reload.journal.shells().length, 3)
   assert(!reload.journal.renew())
-  assert.equal(reload.journal.shells().length, 0)
+  assert.equal(reload.journal.shells().length, 3)
   const tomorrow = new Date()
   tomorrow.setDate(tomorrow.getDate() + 1)
   assert(reload.journal.renew(tomorrow))
   assert.equal(reload.journal.shells().length, 3)
   assert.equal(reload.s.bag.珍珠, 3)
+})
+test('repeat gathering moves only the collected find and never grows the saved lists', () => {
+  const g = setup()
+  const a = g.s.island
+  const finds = () => [...g.journal.spots(), ...g.journal.shells()]
+  const position = (p) => key(p.x, p.z)
+  for (const prize of ['珍珠', '星砂', '琥珀']) {
+    const matches = (p) => (p.prize || '珍珠') === prize
+    g.tool(prize === '珍珠' ? 'hand' : 'shovel')
+    for (let n = 1; n <= 6; n++) {
+      const before = finds()
+      const p = before.find(matches)
+      const old = new Set(before.map(position))
+      g.travel(p)
+      g.action(p)
+      const after = finds()
+      assert.equal(g.s.bag[prize], n)
+      assert.equal(new Set(after.map(position)).size, 8)
+      assert.equal(g.s.journal.shells.length, 3)
+      assert.equal(g.s.journal.spots.length, 5)
+      assert(!after.some((q) => position(q) === position(p)))
+      for (const q of before) if (q !== p) assert(after.includes(q))
+      const next = after.find((q) => !old.has(position(q)))
+      assert(next && matches(next))
+      assert(!itemAt(a, next.x, next.z))
+      if (prize === '珍珠') {
+        assert(a.h - 1 - next.z < beachWidth(next.x))
+        assert.equal(ground(a, next.x, next.z), 'sand')
+      }
+      g.tick()
+    }
+  }
+  assert.equal(g.s.journal.today.dig, 12)
+})
+test('depleted saves recover two of each find without resetting rewards or moving live finds', () => {
+  const g = setup()
+  const j = g.s.journal
+  for (const p of j.spots) p.dug = true
+  for (const p of j.shells.slice(1)) p.picked = true
+  g.journal.record('dig', 5)
+  g.s.bag.琥珀 = 2
+  assert(g.journal.claim('dig'))
+  const reload = setup(g.restore())
+  assert.equal(reload.journal.shells().length, 2)
+  assert.deepEqual(reload.journal.shellAt(j.shells[0].x, j.shells[0].z), j.shells[0])
+  for (const prize of ['星砂', '琥珀'])
+    assert.equal(reload.journal.spots().filter((p) => p.prize === prize).length, 2)
+  assert.equal(reload.s.journal.today.dig, 5)
+  assert(!reload.journal.claim('dig'))
+  assert.equal(reload.s.journal.coins, 75)
+  assert.equal(reload.s.bag.琥珀, 2)
+})
+test('finishing construction replenishes covered finds without changing the new paving', () => {
+  const g = setup()
+  const covered = [...g.journal.spots(), ...g.journal.shells()]
+  g.build()
+  g.ui.pick = 'brick'
+  for (const p of covered) assert(g.buildAt(p))
+  g.finish()
+  for (const p of covered) assert.equal(ground(g.s.island, p.x, p.z), 'brick')
+  assert.equal(g.journal.shells().length, 2)
+  for (const prize of ['星砂', '琥珀'])
+    assert.equal(g.journal.spots().filter((p) => p.prize === prize).length, 2)
+  assert.deepEqual(g.s.bag, {})
+})
+test('a crowded island uses the last six free tiles and refills when more beach opens', () => {
+  const s = freshWorld()
+  s.island.ground.fill('brick')
+  s.island.items = {}
+  for (let x = 0; x < 4; x++) paint(s.island, x, 20, 'grass')
+  for (let x = 0; x < 2; x++) paint(s.island, x, 49, 'sand')
+  const g = setup(s)
+  for (const p of g.s.journal.spots) p.dug = true
+  for (const p of g.s.journal.shells) p.picked = true
+  g.save(true)
+  const reload = setup(g.restore())
+  const { journal } = reload
+  assert.equal(journal.shells().length, 2)
+  for (const prize of ['星砂', '琥珀'])
+    assert.equal(journal.spots().filter((p) => p.prize === prize).length, 2)
+  const p = journal.shells()[0]
+  reload.travel(p)
+  reload.action(p)
+  assert(!journal.shellAt(p.x, p.z))
+  assert.equal(journal.shells().length, 1)
+  reload.build()
+  reload.ui.pick = 'sand'
+  assert(reload.buildAt({ x: 2, z: 49 }))
+  reload.finish()
+  assert.equal(journal.shells().length, 2)
+  assert.equal(reload.s.bag.珍珠, 1)
 })
 test('shells hide under buildings and paving, and a distant tap walks over before picking one up', () => {
   const g = setup()

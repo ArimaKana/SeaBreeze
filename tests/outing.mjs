@@ -197,7 +197,11 @@ try {
   const saved = await read()
   assert.equal(saved.journal.coins, 288)
   assert.equal(saved.journal.book.锦鲤.count, 2)
-  assert(saved.journal.spots[0].dug)
+  assert.equal(saved.journal.today.dig, 1)
+  const spots = saved.journal.spots.filter((p) => !p.dug)
+  assert(!spots.some((p) => p.x === star.x && p.z === star.z))
+  assert.equal(spots.filter((p) => p.prize === '星砂').length, 3)
+  assert.equal(spots.filter((p) => p.prize === '琥珀').length, 2)
   assert.deepEqual(saved.journal.known, ['mill', 'bubble'])
   assert.deepEqual(errors, [])
   console.log(

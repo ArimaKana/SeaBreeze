@@ -33,6 +33,7 @@ const kinds = [
 ]
 const tilts = [-5, 3, -2, 4, -3, 2]
 const tasks = computed(() => journal.tasks().sort((a, b) => Number(a.done) - Number(b.done)))
+const finds = (prize) => journal.spots().filter((p) => p.prize === prize).length
 const count = computed(() => Object.keys(j.book).length)
 const current = computed(() => kinds.find(([name]) => name === ui.bookTab)?.[1] || fish)
 const found = (list) => list.filter((name) => j.book[name]).length
@@ -126,9 +127,10 @@ function ship(name, n) {
       <template v-if="ui.journalTab === '目标'">
         <div class="day">
           <div>
-            <b>今日寻宝</b>
-            <p>用铲子挖开金星标记的地面，还剩 {{ journal.spots().length }} 处。</p>
-            <p>去南岸空手捡贝壳，每枚能找到一颗珍珠，还剩 {{ journal.shells().length }} 枚。</p>
+            <b>岛上寻宝</b>
+            <p>用铲子挖金星，能找到星砂 {{ finds('星砂') }} 处、琥珀 {{ finds('琥珀') }} 处。</p>
+            <p>南岸有 {{ journal.shells().length }} 枚粉色贝壳，空手捡起就能得到珍珠。</p>
+            <p>每采集一处，别处就会立刻出现同样的宝物。</p>
           </div>
           <button v-if="!ui.inside" class="pill" @click="game.panel('map')"><MapPinned />看地图</button>
         </div>
