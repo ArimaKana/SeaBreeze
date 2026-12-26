@@ -178,6 +178,23 @@ const pos = (o) => ({ left: ((o.x + 4.5) / 58) * 100 + '%', top: ((o.z + 4.5) / 
 <template>
   <div class="map" :class="{ large }" @click="point">
     <canvas ref="canvas" width="580" height="580" />
+    <template v-if="large">
+      <svg
+        v-for="p in game.journal.shells()"
+        :key="p.x + ',' + p.z"
+        class="shell"
+        viewBox="0 0 24 24"
+        :style="pos(p)"
+        aria-label="珍珠贝壳"
+      >
+        <path
+          d="M9 21 2 12Q0 7 5 7Q5 3 9 4Q12 0 15 4Q19 3 19 7Q24 7 22 12L15 21Z"
+          fill="#ff97a6" stroke="#ae4960" stroke-width="1.8" stroke-linejoin="round"
+        />
+        <path d="M6 9 10 16M12 6V16M18 9 14 16" fill="none" stroke="#ffe4d3" stroke-width="1.6" stroke-linecap="round" />
+        <circle cx="12" cy="16" r="3.5" fill="#fffdf5" />
+      </svg>
+    </template>
     <svg class="house" viewBox="0 0 21 19" :style="pos(game.s.house)">
       <path d="M3 8V18H18V8L10.5 2Z" fill="#fff6c9" stroke="#916544" stroke-width="1.8" />
       <path d="M9 12H13V18H9Z" fill="#a16849" />
@@ -207,6 +224,12 @@ const pos = (o) => ({ left: ((o.x + 4.5) / 58) * 100 + '%', top: ((o.z + 4.5) / 
   width: 100%;
   height: 100%;
   display: block;
+}
+.shell {
+  position: absolute;
+  width: 5.5%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
 }
 .house,
 .pin {

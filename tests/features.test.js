@@ -20,7 +20,7 @@ import {
   isWeatherAllowedInSeason,
   weatherAt,
   weatherForSlot,
-  weatherLabel,
+  isWeatherId,
   forecast,
 } from '../src/game/weather.js'
 import {
@@ -128,10 +128,12 @@ test('weather is strictly automatic by season, never snows in summer/spring/autu
   }
   assert(winterSeen.has('snow'), 'winter schedule includes snow')
   assert.equal(isWeatherAllowedInSeason('snow', '冬'), true)
-  assert.equal(weatherLabel('breeze', '春'), '落樱')
-  assert.equal(weatherLabel('breeze', '夏'), '海风')
-  assert.equal(weatherLabel('breeze', '秋'), '落叶')
-  assert.equal(weatherLabel('breeze', '冬'), '轻雪')
+  assert.equal(isWeatherId('breeze'), false)
+  assert.deepEqual(WEATHER_IDS, ['sunny', 'cloudy', 'rain', 'snow'])
+  for (const season of '春夏秋冬') {
+    assert.equal(isWeatherAllowedInSeason('breeze', season), false)
+    assert.deepEqual(SEASON_WEATHERS[season], ['sunny', 'cloudy', season === '冬' ? 'snow' : 'rain'])
+  }
 
   // Forecast covers next 4 periods cleanly across day boundaries and never predicts snow in summer.
   const list = forecast(g.s, g.s.dayStart, 4)
@@ -147,10 +149,13 @@ test('weather is strictly automatic by season, never snows in summer/spring/autu
   assert.equal(summerNow.season, '夏')
   assert.equal(summerNow.manual, false)
   assert.notEqual(summerNow.id, 'snow', 'summer must never snow even if legacy save had weather: snow')
-  for (const slot of forecast(summerState, g.s.dayStart, 60)) {
+  for (const slot of forecast(summerState, g.s.dayStart, 240)) {
+    assert.notEqual(slot.id, 'breeze')
+    assert.equal(slot.name, WEATHERS[slot.id].name)
     if (slot.season !== '冬') assert.notEqual(slot.id, 'snow')
   }
   assert.equal(parseWorld(JSON.stringify(summerState)).weather, undefined)
+  assert.equal(parseWorld(JSON.stringify({ ...g.s, weather: 'breeze' })).weather, undefined)
   assert.equal(parseWorld(JSON.stringify({ ...g.s, weather: 'rain' })).weather, undefined)
 
   // Advancing into winter updates season and natural weather.

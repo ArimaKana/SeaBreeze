@@ -17,7 +17,6 @@ import {
   Cloud,
   CloudRain,
   CloudSnow,
-  Wind,
   Aperture,
   Users,
 } from 'lucide-vue-next'
@@ -43,7 +42,7 @@ let cleanup,
 const clock = computed(() => formatHour(ui.hour))
 const date = computed(() => formatDate(ui))
 const seasonIcon = { 春: Flower2, 夏: Sun, 秋: Leaf, 冬: Snowflake }
-const weatherIcon = { sunny: Sun, cloudy: Cloud, breeze: Wind, rain: CloudRain, snow: CloudSnow }
+const weatherIcon = { sunny: Sun, cloudy: Cloud, rain: CloudRain, snow: CloudSnow }
 const cameraFilter = computed(() => (ui.camera ? filterCss(ui.camera.filter) : 'none'))
 function keyup(e) {
   game.keys.delete(e.code)
@@ -155,7 +154,6 @@ function press() {
             <MoonStar v-else-if="ui.hour < 5 || ui.hour >= 19.5" class="art moon" />
             <Sunset v-else-if="ui.hour < 7 || ui.hour >= 17" class="art dusk" />
             <Cloud v-else-if="ui.weather === 'cloudy'" class="art weather-cloud" />
-            <Wind v-else-if="ui.weather === 'breeze'" class="art weather-breeze" />
             <Icon v-else id="sun" />
             <div>
               <b>{{ clock }}</b>

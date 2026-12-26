@@ -99,7 +99,7 @@ export const VISITOR_ROSTER = [
     giftHint: '海边珍宝和彩蝶',
     giftPool: [
       { name: '星砂', n: 1 },
-      { name: '珍珠', n: 1 },
+      { name: '琥珀', n: 1 },
       { name: '柑橘', n: 2 },
       { name: '海鲈鱼', n: 1 },
     ],
@@ -309,7 +309,7 @@ export const VISITOR_ROSTER = [
     giftHint: '闪亮星砂和蓝莓',
     giftPool: [
       { name: '星砂', n: 1 },
-      { name: '珍珠', n: 1 },
+      { name: '琥珀', n: 1 },
       { name: '蓝莓', n: 2 },
       { name: '蓝莓花果茶', n: 1 },
     ],
@@ -338,7 +338,7 @@ export const VISITOR_ROSTER = [
     giftLikes: ['海鲈鱼', '小丑鱼', '西瓜', '玉米'],
     giftHint: '新鲜海鱼和夏日蔬果',
     giftPool: [
-      { name: '珍珠', n: 1 },
+      { name: '星砂', n: 1 },
       { name: '石材', n: 3 },
       { name: '小鱼饼干', n: 1 },
       { name: '番茄', n: 2 },

@@ -1,6 +1,7 @@
 import { reactive } from 'vue'
 import { fauna, species, fish, seaFish, isBug, isFish, handmade, facilities, animalKinds, rand, dist } from './catalog.js'
 import { ground, itemAt } from './world.js'
+import { beachWidth } from './town.js'
 import { COMPOST, CROP_IDS, CROPS, binPrice, binQuote, wantedOn } from './farm.js'
 import {
   RECIPES,
@@ -26,6 +27,7 @@ import { VISITOR_MAX_AFFINITY } from './visitors.js'
 
 export const FRIEND = 3
 export const BEST = 5
+export const DAILY_SHELLS = 3
 // The species list now lives with the rest of the catalog; keep it reachable here.
 export { species }
 const goods = {
@@ -127,19 +129,21 @@ const milestones = [
   ['bestFriends', '知己', '和三只小动物成为知己', 3, 200, 'hand'],
   ['recipeAll', '茶谱全收录', '制作过全部 ' + RECIPE_IDS.length + ' 种茶点', RECIPE_IDS.length, 360, 'journal'],
 ]
-function openSoil(s, { x, z }) {
+function clearTile(s, { x, z }) {
   const h = s.house
   return (
-    ['grass', 'dirt', 'sand', 'soil'].includes(ground(s.island, x, z)) &&
     !itemAt(s.island, x, z) &&
     !(Math.abs(h.x - x) <= 2 && Math.abs(h.z - z) <= 1) &&
     !(h.x === x && z === h.z + 2)
   )
 }
+function openSoil(s, p) {
+  return ['grass', 'dirt', 'sand', 'soil'].includes(ground(s.island, p.x, p.z)) && clearTile(s, p)
+}
 function scatter(s, stamp) {
   const r = rand(stamp),
     spots = []
-  const prizes = ['星砂', '珍珠', '琥珀', '星砂', '琥珀']
+  const prizes = ['星砂', '琥珀']
   for (const [cx, cz, range] of [
     [22, 27, 4],
     [10, 10, 9],
@@ -150,12 +154,37 @@ function scatter(s, stamp) {
     for (let i = 0; i < 240; i++) {
       const p = { x: Math.round(cx + (r() * 2 - 1) * range), z: Math.round(cz + (r() * 2 - 1) * range) }
       if (openSoil(s, p) && spots.every((q) => dist(p, q) > 3)) {
-        spots.push({ ...p, prize: prizes[spots.length] })
+        spots.push({ ...p, prize: prizes[spots.length % prizes.length] })
         break
       }
     }
   }
   return spots
+}
+
+function openShell(s, p) {
+  return !p.picked && ground(s.island, p.x, p.z) === 'sand' && clearTile(s, p)
+}
+
+// Only the southern bay is a beach. Painting sand inland doesn't create shells.
+function scatterShells(s, stamp, spots) {
+  const random = rand(Math.imul(stamp, 2654435761))
+  const shells = []
+  const shore = s.island.h - 1
+  let tiles = []
+  for (let x = 0; x < s.island.w; x++) {
+    const edge = shore - beachWidth(x)
+    for (let z = shore; z > edge; z--) {
+      const p = { x, z }
+      if (openShell(s, p) && spots.every((q) => dist(p, q) > 3)) tiles.push(p)
+    }
+  }
+  while (tiles.length && shells.length < DAILY_SHELLS) {
+    const shell = pick(tiles, random)
+    shells.push(shell)
+    tiles = tiles.filter((p) => dist(p, shell) > 5)
+  }
+  return shells
 }
 
 // Called after the bite. Quicker responses reveal larger and rarer catches.
@@ -207,9 +236,14 @@ export function createJournal(s, commit) {
     j.today = {}
     j.paid = []
     j.spots = scatter(s, day)
+    j.shells = scatterShells(s, day, j.spots)
     return true
   }
-  renew()
+  if (!renew()) {
+    // Upgrade today's finds in place without resetting claimed tasks or dug spots.
+    for (const p of j.spots) if (!p.dug && p.prize === '珍珠') p.prize = '琥珀'
+    if (!Array.isArray(j.shells)) j.shells = scatterShells(s, j.day, j.spots)
+  }
   function record(id, n = 1) {
     j.today[id] = (j.today[id] || 0) + n
     j.total[id] = (j.total[id] || 0) + n
@@ -500,7 +534,7 @@ export function createJournal(s, commit) {
     j.gachaDay = day
     const roll = random()
     let gift
-    if (roll < 0.1) gift = { name: pick(['珍珠', '琥珀', '星砂'], random), n: 1 }
+    if (roll < 0.1) gift = { name: pick(['星砂', '琥珀'], random), n: 1 }
     else if (roll < 0.55) gift = { name: '柚币', n: 15 + Math.floor(random() * 31) }
     else gift = { name: pick(gachaPool, random), n: 2 + Math.floor(random() * 2) }
     if (gift.name === '柚币') j.coins += gift.n
@@ -584,6 +618,8 @@ export function createJournal(s, commit) {
     Object.fromEntries(Object.keys(facilities).filter((id) => j.known.includes(id)).map((id) => [id, facilities[id]]))
   const spots = () => j.spots.filter((p) => !p.dug && openSoil(s, p))
   const spotAt = (x, z) => j.spots.find((p) => p.x === x && p.z === z && !p.dug && openSoil(s, p))
+  const shells = () => j.shells.filter((p) => openShell(s, p))
+  const shellAt = (x, z) => j.shells.find((p) => p.x === x && p.z === z && openShell(s, p))
   return {
     renew,
     record,
@@ -621,5 +657,7 @@ export function createJournal(s, commit) {
     unlockedFacilities,
     spots,
     spotAt,
+    shells,
+    shellAt,
   }
 }

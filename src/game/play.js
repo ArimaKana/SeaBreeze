@@ -1,5 +1,5 @@
 import { islandTime, islandHour, formatHour, formatDate } from './clock.js'
-import { weatherAt, weatherLabel, forecast as weatherForecastList } from './weather.js'
+import { weatherAt, forecast as weatherForecastList } from './weather.js'
 import {
   createCameraState,
   setCameraLensState,
@@ -1201,6 +1201,10 @@ export function createGame(s, storage) {
     if (kind.fish) for (const name of Object.keys(s.bag)) if (isFish(name)) have.push(name)
     return have.sort((x, y) => price(x) - price(y))[0] || ''
   }
+  function handShell(x, z) {
+    if (s.inside || ui.tool !== 'hand' || ui.seed || ground(s.island, x, z) !== 'sand') return
+    return journal.shellAt(x, z)
+  }
   function target() {
     const a = areaOf(s),
       player = s.player,
@@ -1237,7 +1241,7 @@ export function createGame(s, storage) {
           continue
         const treasure = t === 'shovel' && !s.inside && journal.spotAt(x, z)
         if ((ui.seed || t !== 'hand') && !ahead(p, angle)) continue
-        const feature = t === 'hand' && canUseFurniture(o)
+        const feature = t === 'hand' && (canUseFurniture(o) || (!o && handShell(x, z)))
         if (s.inside && !feature) continue
         const ok = ui.seed
           ? (!o || o.id === 'hole') && d > 0.52 && canBuild(s, ui.seed, x, z) === ''
@@ -1352,7 +1356,8 @@ export function createGame(s, storage) {
       else label = '对话'
     }
     else if (t === 'hand') {
-      if (handmade[o?.id])
+      if (handShell(p.x, p.z)) label = '捡贝壳'
+      else if (handmade[o?.id])
         label = {
           mill: '转动',
           juice: '汽水',
@@ -2284,7 +2289,14 @@ export function createGame(s, storage) {
     ui.swing = 1
     wait = 0.41
     sound(1)
-    if (ui.seed) {
+    const shell = handShell(x, z)
+    if (shell) {
+      shell.picked = true
+      ui.mapRevision++
+      impact('shell', shell)
+      reward('珍珠')
+      note('捡起贝壳，找到一颗珍珠！')
+    } else if (ui.seed) {
       const problem = canBuild(s, ui.seed, x, z)
       if (problem) {
         note(problem)
@@ -2556,6 +2568,7 @@ export function createGame(s, storage) {
       kind === 'stairs' ||
       kind === 'bug' ||
       (id === 'hand' && canUseFurniture(o)) ||
+      handShell(p.x, p.z) ||
       (!s.inside && id === 'shovel' && journal.spotAt(p.x, p.z)) ||
       ui.seed ||
       (!s.inside &&
@@ -3708,7 +3721,7 @@ export function createGame(s, storage) {
     s.fastForward += 3
     updateClock()
     sound(1)
-    note('岛上时间快进了 3 小时 · ' + weatherLabel(ui.weather, ui.season))
+    note('岛上时间快进了 3 小时 · ' + ui.weatherName)
     save(true)
   }
   function tick(dt, now) {

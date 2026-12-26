@@ -1,10 +1,45 @@
 import { UnlitMaterial } from '@galacean/engine-core'
-import { createCanvasTexture } from './geometry.js'
+import { createCanvasTexture, smooth } from './geometry.js'
 import { place } from './terrain.js'
 import { ground } from '../game/world.js'
 import { round, isPlant } from '../game/catalog.js'
 import { ball, box, tau, turn, picture, canvas2d, surface } from './shapes.js'
-import { smooth } from './geometry.js'
+
+// A camera-facing, unlit heart keeps its silhouette and colour even at dusk.
+export function heartEffect(lib, world) {
+  const c = canvas2d(256)
+  const pink = c.createLinearGradient(0, 30, 0, 226)
+  pink.addColorStop(0, '#ff9dad')
+  pink.addColorStop(0.52, '#ff597f')
+  pink.addColorStop(1, '#e93967')
+  c.beginPath()
+  c.moveTo(128, 61)
+  c.bezierCurveTo(92, 4, 19, 26, 19, 89)
+  c.bezierCurveTo(19, 143, 79, 190, 119, 221)
+  c.quadraticCurveTo(128, 228, 137, 221)
+  c.bezierCurveTo(177, 190, 237, 143, 237, 89)
+  c.bezierCurveTo(237, 26, 164, 4, 128, 61)
+  c.closePath()
+  c.lineJoin = 'round'
+  c.lineWidth = 20
+  c.strokeStyle = '#fff8ec'
+  c.stroke()
+  c.fillStyle = pink
+  c.fill()
+  c.beginPath()
+  c.moveTo(46, 84)
+  c.quadraticCurveTo(49, 59, 73, 55)
+  c.lineWidth = 14
+  c.lineCap = 'round'
+  c.strokeStyle = '#fff6f3'
+  c.stroke()
+
+  const mat = new UnlitMaterial(lib.engine)
+  mat.baseTexture = createCanvasTexture(lib.engine, c.canvas)
+  mat.isTransparent = true
+  const entity = lib.spawn(world, 'heart', (p) => picture(p, mat, 0, 0, 0, 0.46, 0.46), false, false)
+  return { entity, mat }
+}
 
 // Pooled meshes for tool contact. Timing is relative to the same wind-up
 // used by the character, with no timers surviving room changes or pauses.
@@ -14,6 +49,7 @@ export function toolEffects(lib, world, curve, avatar) {
     hammer: ['#f8d678', '#a0b7ba'],
     shovel: ['#9f6145', '#deb572'],
     hand: ['#b2d748', '#78bf50'],
+    shell: ['#fff5de', '#ffbed1'],
     rod: ['#83e1f4', '#effcff'],
     can: ['#72d2ed', '#bbefff'],
     net: ['#fff8bb', '#ffcd43'],

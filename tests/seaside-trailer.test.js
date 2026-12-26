@@ -205,7 +205,7 @@ test('every 0.4.1 trailer take executes authentically under game rules', async (
     }
     if (name === 'weather') {
       assert.equal([...seasons].join(''), '春夏秋冬')
-      assert(weathers.has('breeze') && weathers.has('snow'), 'weather take should showcase seasonal breeze & winter snow')
+      assert(weathers.has('snow') && !weathers.has('breeze'), 'weather take should show winter snow without wind')
     }
     if (name === 'rain') {
       assert(weathers.has('rain'), 'rain take should use authentic rain weather')

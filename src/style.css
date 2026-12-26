@@ -231,9 +231,6 @@ button.round {
 .time-badge .weather-cloud {
   color: #7794a8;
 }
-.time-badge .weather-breeze {
-  color: #de7594;
-}
 .badge-meta {
   display: flex;
   align-items: center;
@@ -272,10 +269,6 @@ button.round {
 .weather-tag[data-weather='cloudy'] {
   color: #516a7a;
   background: #e7eef2;
-}
-.weather-tag[data-weather='breeze'] {
-  color: #9e3d5f;
-  background: #ffe0ec;
 }
 .island-date svg {
   width: 1.1em;
@@ -1035,16 +1028,55 @@ kbd {
 }
 .w-bag {
   width: 36em;
-  min-height: min(24em, 86vh);
+  height: min(32em, 86vh);
 }
 .w-bag .content {
-  position: relative;
+  flex: 1;
+  padding: 0.4em;
+  scrollbar-gutter: stable;
+}
+.bag-bar {
+  flex: none;
+  justify-content: space-between;
+  margin: 0 0.4em 0.65em;
 }
 .bag-tabs {
-  margin-bottom: 1.06em;
+  background: #f6efd9;
+  border-radius: 2em;
+  padding: 0.22em;
+  gap: 0.16em;
 }
 .bag-tabs button {
-  min-width: 5.31em;
+  padding: 0.52em clamp(0.55em, 2.3vw, 1.4em);
+}
+.bag-bar .primary {
+  padding: 0.56em 0.94em;
+  gap: 0.3em;
+}
+.w-bag button:focus-visible {
+  outline: 0.15em solid #ae5823;
+  outline-offset: -0.15em;
+}
+.w-bag .empty {
+  min-height: 100%;
+  align-content: center;
+}
+.w-bag .harvest {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.w-bag .harvest div {
+  border-radius: 0.95em;
+}
+.w-bag .harvest span {
+  overflow-wrap: anywhere;
+}
+.w-bag .harvest b {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: #147c61;
+}
+.w-bag .explain {
+  margin-top: 0;
 }
 .empty {
   display: grid;

@@ -71,6 +71,8 @@ try {
   await click('天气')
   const weatherDialog = page.getByRole('dialog', { name: '小岛天气' })
   await weatherDialog.waitFor()
+  assert.deepEqual(await weatherDialog.locator('.season-pill').allTextContents(), ['晴朗', '多云', '小雨'])
+  assert.equal(await weatherDialog.locator('[data-weather="breeze"]').count(), 0)
   assert.equal(await weatherDialog.getByRole('button', { name: '飘雪', exact: true }).count(), 0)
   assert.equal(await weatherDialog.getByRole('button', { name: '小雨', exact: true }).count(), 0)
   assert.equal(await weatherDialog.getByRole('button', { name: '自动', exact: true }).count(), 0)

@@ -486,6 +486,21 @@ export function movingPart(lib, entity, id, o, s) {
     }
   }
 }
+// Both halves fan out from the hinge. The lower lip rests on the sand.
+export function pearlShell(p) {
+  for (const angle of [-0.38, turn - 0.06]) {
+    const fan = group(p, 0, 0.05, -0.15).setRotation(angle, 0, 0)
+    for (let i = -3; i <= 3; i++) {
+      const rib = group(fan).setRotation(0, 0, i * 0.31)
+      const length = 0.225 - i * i * 0.005
+      ball(rib, '#e86183', 0, length, 0, 0.091, length, 0.05)
+      ball(rib, i % 2 ? '#ff9d9c' : '#ffbba9', 0, length * 0.96, angle < 0 ? 0.034 : -0.034, 0.079, length * 0.92, 0.031)
+    }
+  }
+  ball(p, '#d46788', 0, 0.11, 0.05, 0.172, 0.043, 0.151)
+  ball(p, '#ede8ff', 0, 0.23, 0.05, 0.135, 0.135, 0.135, 18)
+  ball(p, '#ffffff', -0.047, 0.313, 0.142, 0.03).material = 'lit'
+}
 export function digMark(p) {
   for (let i = 0; i < 5; i++) {
     const g = group(p).setRotation(0, (i * tau) / 5 + 0.41, 0)

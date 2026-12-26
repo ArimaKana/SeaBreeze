@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { Sun, Cloud, CloudRain, CloudSnow, Wind, Sparkles } from 'lucide-vue-next'
+import { Sun, Cloud, CloudRain, CloudSnow, Sparkles } from 'lucide-vue-next'
 import { SEASON_WEATHERS, weatherLabel } from '../game/weather.js'
 
 const { game } = defineProps({ game: Object })
@@ -9,7 +9,6 @@ const { ui } = game
 const icons = {
   sunny: Sun,
   cloudy: Cloud,
-  breeze: Wind,
   rain: CloudRain,
   snow: CloudSnow,
 }
@@ -24,7 +23,7 @@ const upcoming = computed(() => {
 const seasonalPool = computed(() =>
   (SEASON_WEATHERS[ui.season] || SEASON_WEATHERS.春).map((id) => ({
     id,
-    name: weatherLabel(id, ui.season),
+    name: weatherLabel(id),
     icon: icons[id] || Sun,
   })),
 )
@@ -101,9 +100,6 @@ const seasonalPool = computed(() =>
 .weather-now[data-weather='cloudy'] {
   background: linear-gradient(135deg, #eef2f5, #f8f5ea);
 }
-.weather-now[data-weather='breeze'] {
-  background: linear-gradient(135deg, #ffeef4, #fff6df);
-}
 .weather-glyph {
   width: 3.4em;
   height: 3.4em;
@@ -123,9 +119,6 @@ const seasonalPool = computed(() =>
 }
 .weather-now[data-weather='cloudy'] .weather-glyph {
   color: #6b889c;
-}
-.weather-now[data-weather='breeze'] .weather-glyph {
-  color: #db6b8a;
 }
 .weather-glyph svg {
   width: 1.9em;
@@ -205,9 +198,6 @@ const seasonalPool = computed(() =>
 .season-pill[data-weather='cloudy'] svg {
   color: #6b889c;
 }
-.season-pill[data-weather='breeze'] svg {
-  color: #db6b8a;
-}
 .season-pill.current {
   background: #dbf3cf;
   color: #216f58;
@@ -254,9 +244,6 @@ const seasonalPool = computed(() =>
 }
 .forecast-card[data-weather='cloudy'] svg {
   color: #6b889c;
-}
-.forecast-card[data-weather='breeze'] svg {
-  color: #db6b8a;
 }
 .forecast-card b {
   font-size: 0.92em;

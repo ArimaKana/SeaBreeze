@@ -1,10 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { freshWorld, loadWorld, areaOf, entry, put, paint, itemAt } from '../src/game/world.js'
+import { freshWorld, loadWorld, areaOf, entry, put, paint, ground, itemAt } from '../src/game/world.js'
 import { islandHour, islandTime, formatHour, formatDate, skyLight, DAY_MS } from '../src/game/clock.js'
 import { createGame } from '../src/game/play.js'
 import { catchFish } from '../src/game/journal.js'
-import { key } from '../src/game/catalog.js'
+import { animalKinds, key } from '../src/game/catalog.js'
+import { beachWidth } from '../src/game/town.js'
+import { VISITOR_ROSTER } from '../src/game/visitors.js'
 import { Horizon } from '../src/scene/curve.js'
 
 function setup(state = freshWorld()) {
@@ -122,6 +124,98 @@ test('building over treasure cannot overwrite placed objects or give accidental 
   put(g.s.island, 'rocks', p.x, p.z)
   assert(!g.journal.spotAt(p.x, p.z))
   assert.equal(g.journal.spots().length, 4)
+})
+test('pearls come from southern beach shells once per day, including after save and reload', () => {
+  const g = setup()
+  const shells = g.journal.shells()
+  assert.equal(shells.length, 3)
+  const a = g.s.island
+  for (const p of shells) {
+    assert(a.h - 1 - p.z < beachWidth(p.x))
+    assert.equal(ground(a, p.x, p.z), 'sand')
+    assert(!itemAt(a, p.x, p.z))
+    assert(!g.journal.spotAt(p.x, p.z))
+  }
+  const first = shells[0]
+  g.travel(first)
+  g.tool('shovel')
+  g.action(first)
+  g.tick()
+  assert(!g.s.bag.珍珠)
+  g.tool('hand')
+  g.action()
+  assert.equal(g.s.bag.珍珠, 1)
+  assert.match(g.ui.toast, /贝壳.*珍珠/)
+  assert(!g.journal.shellAt(first.x, first.z))
+  g.tick()
+  g.action(first)
+  g.save()
+  const reload = setup(g.restore())
+  assert.equal(reload.s.bag.珍珠, 1)
+  assert.equal(reload.journal.shells().length, 2)
+  assert(!reload.journal.shellAt(first.x, first.z))
+  for (const p of shells.slice(1)) {
+    reload.travel(p)
+    reload.click(p)
+    reload.tick()
+  }
+  assert.equal(reload.s.bag.珍珠, 3)
+  assert.equal(reload.journal.shells().length, 0)
+  assert(!reload.journal.renew())
+  assert.equal(reload.journal.shells().length, 0)
+  const tomorrow = new Date()
+  tomorrow.setDate(tomorrow.getDate() + 1)
+  assert(reload.journal.renew(tomorrow))
+  assert.equal(reload.journal.shells().length, 3)
+  assert.equal(reload.s.bag.珍珠, 3)
+})
+test('shells hide under buildings and paving, and a distant tap walks over before picking one up', () => {
+  const g = setup()
+  const a = g.s.island
+  const p = { x: 14, z: 48 }
+  g.s.journal.shells = [p]
+  for (let x = 10; x <= 14; x++) {
+    delete a.items[key(x, p.z)]
+    paint(a, x, p.z, 'sand')
+  }
+  g.travel(p)
+  put(a, 'rocks', p.x, p.z)
+  assert.equal(g.journal.shells().length, 0)
+  g.action(p)
+  delete a.items[key(p.x, p.z)]
+  paint(a, p.x, p.z, 'brick')
+  g.tick()
+  g.action(p)
+  assert(!g.s.bag.珍珠)
+  assert(!g.journal.shellAt(p.x, p.z))
+  paint(a, p.x, p.z, 'sand')
+  assert(g.journal.shellAt(p.x, p.z))
+  g.travel({ x: 10, z: p.z })
+  g.tick()
+  g.click(p)
+  assert(!g.s.bag.珍珠)
+  assert(g.ui.go)
+  g.tick(60)
+  assert.equal(g.s.bag.珍珠, 1)
+  assert(!g.journal.shellAt(p.x, p.z))
+})
+test('same-day legacy saves keep progress and possessions while moving pearl gathering to the beach', () => {
+  const g = setup()
+  g.s.bag.珍珠 = 7
+  g.s.journal.spots[0].dug = true
+  g.s.journal.spots[1].prize = '珍珠'
+  g.journal.record('dig')
+  delete g.s.journal.shells
+  g.save(true)
+  const { s, journal } = setup(g.restore())
+  assert.equal(s.bag.珍珠, 7)
+  assert.equal(s.journal.today.dig, 1)
+  assert.equal(journal.spots().length, 4)
+  assert(journal.spots().every((p) => ['星砂', '琥珀'].includes(p.prize)))
+  assert.equal(journal.shells().length, 3)
+  assert.notEqual(journal.gacha(new Date(), () => 0).name, '珍珠')
+  assert(Object.values(animalKinds).every((a) => a.gift !== '珍珠'))
+  assert(VISITOR_ROSTER.every((v) => v.giftPool.every((gift) => gift.name !== '珍珠')))
 })
 test('perfect fishing has a larger rare window, sea and freshwater have different pools', () => {
   const fixed = () => 0.29

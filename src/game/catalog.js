@@ -1,5 +1,5 @@
 export const tools = [
-  ['hand', '空手', '摇树、采花、收获作物或进屋'],
+  ['hand', '空手', '摇树、采花、收获作物、捡贝壳或进屋'],
   ['rod', '钓竿', '在水边抛竿，看到浮标下沉时收竿'],
   ['net', '捕虫网', '靠近飞舞的蝴蝶后挥网'],
   ['axe', '斧子', '砍三次可伐倒树木'],
@@ -375,12 +375,12 @@ Object.assign(names, displays)
 export const animalKinds = {
   rabbit: { label: '兔子', speed: 1.5, shy: true, food: ['胡萝卜', '苹果'], gift: '胡萝卜', friend: 5, scale: 1, reach: 0.35 },
   bird: { label: '小鸟', speed: 1.25, shy: true, food: ['小麦', '苹果'], gift: '星砂', friend: 4, scale: 1, reach: 0.35 },
-  cat: { label: '猫', speed: 1.15, shy: false, food: [], fish: true, gift: '珍珠', friend: 6, scale: 1.06, reach: 0.35 },
+  cat: { label: '猫', speed: 1.15, shy: false, food: [], fish: true, gift: '星砂', friend: 6, scale: 1.06, reach: 0.35 },
   dog: { label: '狗', speed: 1.6, shy: false, food: ['苹果', '蜜桃', '柑橘'], gift: '木材', friend: 8, scale: 1.18, reach: 0.35 },
   redpanda: { label: '小熊猫', speed: 1.0, shy: false, food: ['苹果', '蜜桃'], gift: '琥珀', friend: 6, scale: 1.08, reach: 0.35 },
   deer: { label: '小鹿', speed: 1.45, shy: true, food: ['苹果', '胡萝卜'], gift: '琥珀', friend: 6, scale: 1.5, reach: 0.45 },
   sheep: { label: '小羊', speed: 1.1, shy: false, food: ['小麦', '苹果'], gift: '星砂', friend: 6, scale: 1.42, reach: 0.42 },
-  alpaca: { label: '羊驼', speed: 1.15, shy: false, food: ['小麦', '蜜桃'], gift: '珍珠', friend: 7, scale: 1.42, reach: 0.45 },
+  alpaca: { label: '羊驼', speed: 1.15, shy: false, food: ['小麦', '蜜桃'], gift: '琥珀', friend: 7, scale: 1.42, reach: 0.45 },
   peacock: { label: '孔雀', speed: 0.95, shy: true, food: ['小麦', '柑橘'], gift: '琥珀', friend: 6, scale: 1.22, reach: 0.46, show: 0.68 },
   squirrel: { label: '松鼠', speed: 1.55, shy: true, food: ['苹果', '胡萝卜'], gift: '木材', friend: 5, scale: 1, reach: 0.35 },
 }

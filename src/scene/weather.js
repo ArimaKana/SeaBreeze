@@ -262,10 +262,9 @@ export function collectPuddleSpots(area, house = null, maxSpots = 92) {
   return chosen
 }
 
-// High-res 2x2 sprite atlas for airborne weather particles.
-// [0,0] tapered glassy rain streak, [1,0] snowflake, [0,1] petal/leaf, [1,1] breeze mote.
+// Rain streak and snowflake share a single row of the particle atlas.
 function particleAtlas(engine) {
-  const ctx = canvas2d(256, 256)
+  const ctx = canvas2d(256, 128)
 
   // [0,0] Clean tapered raindrop filament filling enough tile width to stay crisp without subpixel dropout
   const rainHalo = ctx.createLinearGradient(64, 4, 64, 124)
@@ -317,33 +316,6 @@ function particleAtlas(engine) {
   ctx.fillStyle = snowGrad
   ctx.beginPath()
   ctx.arc(192, 64, 52, 0, tau)
-  ctx.fill()
-
-  // [0,1] Curved sakura petal / autumn leaf silhouette (white so vertex color tints it)
-  ctx.save()
-  ctx.translate(64, 192)
-  ctx.fillStyle = '#ffffff'
-  ctx.beginPath()
-  ctx.moveTo(0, -48)
-  ctx.bezierCurveTo(40, -36, 44, 20, 0, 48)
-  ctx.bezierCurveTo(-44, 20, -40, -36, 0, -48)
-  ctx.closePath()
-  ctx.fill()
-  ctx.fillStyle = 'rgba(255,255,255,0.6)'
-  ctx.beginPath()
-  ctx.ellipse(-8, -6, 12, 24, -0.2, 0, tau)
-  ctx.fill()
-  ctx.restore()
-
-  // [1,1] Sparkling sea-breeze mote / dandelion wisp
-  const moteGrad = ctx.createRadialGradient(192, 192, 2, 192, 192, 48)
-  moteGrad.addColorStop(0, 'rgba(255,255,255,1)')
-  moteGrad.addColorStop(0.32, 'rgba(255,252,235,0.85)')
-  moteGrad.addColorStop(0.68, 'rgba(255,248,220,0.22)')
-  moteGrad.addColorStop(1, 'rgba(255,255,255,0)')
-  ctx.fillStyle = moteGrad
-  ctx.beginPath()
-  ctx.arc(192, 192, 48, 0, tau)
   ctx.fill()
 
   return createCanvasTexture(engine, ctx.canvas, { mipmap: false, flipY: false })
@@ -436,37 +408,8 @@ function mistTexture(engine) {
   return createCanvasTexture(engine, ctx.canvas, { mipmap: false, flipY: false })
 }
 
-const SEASON_PETAL_COLORS = {
-  春: [
-    [1.0, 0.78, 0.87],
-    [1.0, 0.88, 0.93],
-    [0.98, 0.67, 0.79],
-  ],
-  夏: [
-    [1.0, 0.97, 0.76],
-    [0.82, 0.99, 0.94],
-    [1.0, 1.0, 0.92],
-  ],
-  秋: [
-    [0.97, 0.52, 0.22],
-    [0.99, 0.76, 0.26],
-    [0.85, 0.3, 0.22],
-  ],
-  冬: [
-    [0.92, 0.97, 1.0],
-    [0.84, 0.94, 1.0],
-    [1.0, 1.0, 1.0],
-  ],
-}
-
-const ATLAS_RECT = [
-  [0, 0, 0.5, 0.5], // 0: rain
-  [0.5, 0, 1.0, 0.5], // 1: snow
-  [0, 0.5, 0.5, 1.0], // 2: petal/leaf
-  [0.5, 0.5, 1.0, 1.0], // 3: summer mote
-]
-const SPLASH_RING_RECT = [0, 0, 0.5, 1.0]
-const SPLASH_CROWN_RECT = [0.5, 0, 1.0, 1.0]
+const LEFT_RECT = [0, 0, 0.5, 1.0]
+const RIGHT_RECT = [0.5, 0, 1.0, 1.0]
 const FULL_RECT = [0, 0, 1, 1]
 
 const wrap = (v, span) => ((v % span) + span) % span
@@ -485,7 +428,6 @@ export function weatherEffects(engine, parent, mobile) {
     phase: r() * tau,
     speed: 0.78 + r() * 0.44,
     size: 0.72 + r() * 0.56,
-    tone: i % 3,
     spin: (r() - 0.5) * 3.4,
     // ~26% of rain quads act as wider, softer distant rain-curtain threads.
     curtain: i >= Math.floor(rainCount * 0.74),
@@ -509,7 +451,7 @@ export function weatherEffects(engine, parent, mobile) {
     phase: r() * tau,
   }))
 
-  // ── 1. Batched airborne particles (rain / snow / petals / motes) ──
+  // ── 1. Batched airborne particles (rain / snow) ──
   const pos = Array.from({ length: rainCount * 4 }, () => new Vector3())
   const uv = Array.from({ length: rainCount * 4 }, () => new Vector2())
   const col = Array.from({ length: rainCount * 4 }, () => new Color(1, 1, 1, 0))
@@ -685,7 +627,7 @@ export function weatherEffects(engine, parent, mobile) {
 
   return function update(curve, camera, focus, time, season, blend, active, daylight, env = null) {
     const snowBlend = season === '冬' ? blend.snow : 0
-    const strength = Math.max(blend.rain, snowBlend, blend.petals)
+    const strength = Math.max(blend.rain, snowBlend)
     airEntity.isActive = active && strength > 0.015
     splashEntity.isActive = active && blend.rain > 0.04
     mistEntity.isActive = active && blend.rain > 0.08
@@ -732,18 +674,11 @@ export function weatherEffects(engine, parent, mobile) {
 
     const day = daylight.day
     const sunset = daylight.sunset || 0
-    const nightDim = lerp(0.55, 1, day)
-
-    const isRain = blend.rain >= snowBlend && blend.rain >= blend.petals
-    const isSnow = !isRain && snowBlend >= blend.petals
-    const layerAlpha = isRain ? blend.rain : isSnow ? snowBlend : blend.petals
 
     if (airEntity.isActive) {
+      const isRain = blend.rain >= snowBlend
       const activeCount = isRain ? rainCount : softCount
-      const palette = SEASON_PETAL_COLORS[season] || SEASON_PETAL_COLORS.春
-      const summerMote = !isRain && !isSnow && season === '夏'
-      const winterFlurry = !isRain && !isSnow && season === '冬'
-      const rect = isRain ? ATLAS_RECT[0] : isSnow || winterFlurry ? ATLAS_RECT[1] : summerMote ? ATLAS_RECT[3] : ATLAS_RECT[2]
+      const rect = isRain ? LEFT_RECT : RIGHT_RECT
 
       if (isRain) {
         const dayCr = lerp(0.7, 0.92, day) + sunset * 0.04
@@ -780,7 +715,7 @@ export function weatherEffects(engine, parent, mobile) {
           const w = (curtain ? 0.042 : 0.0235) * s.size
           const h = (curtain ? 0.78 : 0.42) * s.size * (0.45 + 0.55 * basis.sinAngle)
           const baseAlpha = (curtain ? 0.25 : 0.68 * s.glint) * timeAlphaScale * shimmer
-          const a = baseAlpha * layerAlpha * fadeEdge * distFade
+          const a = baseAlpha * strength * fadeEdge * distFade
 
           if (a < 0.006) {
             clearQuad(pos, col, i)
@@ -808,36 +743,19 @@ export function weatherEffects(engine, parent, mobile) {
           )
         }
       } else {
+        const nightDim = lerp(0.55, 1, day)
+        const cr = 0.92 * nightDim + 0.08
+        const cg = 0.96 * nightDim + 0.04
         const spanX = 20,
           spanZ = 18,
           spanY = 10.5
         for (let i = 0; i < activeCount; i++) {
           const s = seeds[i]
-          let fallSpeed, driftX, driftZ, w, h, tilt, cr, cg, cb, alpha
-          if (isSnow || winterFlurry) {
-            fallSpeed = (winterFlurry ? 2.4 : 1.65) * s.speed
-            driftX = (winterFlurry ? -2.1 : -0.55) + Math.sin(time * 1.35 + s.phase) * 0.55
-            driftZ = Math.cos(time * 1.05 + s.phase * 1.3) * 0.4
-            w = (winterFlurry ? 0.065 : 0.092) * s.size
-            h = w
-            tilt = time * s.spin * 0.4 + s.phase
-            cr = 0.92 * nightDim + 0.08
-            cg = 0.96 * nightDim + 0.04
-            cb = 1.0
-            alpha = (winterFlurry ? 0.74 : 0.86) * layerAlpha
-          } else {
-            fallSpeed = (summerMote ? 0.45 : season === '秋' ? 1.55 : 1.18) * s.speed
-            driftX = (summerMote ? -1.4 : -2.25) + Math.sin(time * 1.7 + s.phase) * 0.75
-            driftZ = 0.45 + Math.cos(time * 1.4 + s.phase) * 0.45
-            w = (summerMote ? 0.085 : season === '秋' ? 0.115 : 0.095) * s.size
-            h = summerMote ? w : w * 1.32
-            tilt = time * s.spin + s.phase
-            const rgb = palette[s.tone]
-            cr = rgb[0] * (summerMote ? 1 : lerp(0.55, 1, day))
-            cg = rgb[1] * (summerMote ? 1 : lerp(0.58, 1, day))
-            cb = rgb[2] * (summerMote ? 1 : lerp(0.68, 1, day))
-            alpha = (summerMote ? 0.58 + 0.3 * Math.sin(time * 3.2 + s.phase) : 0.88) * layerAlpha
-          }
+          const fallSpeed = 1.65 * s.speed
+          const driftX = -0.55 + Math.sin(time * 1.35 + s.phase) * 0.55
+          const driftZ = Math.cos(time * 1.05 + s.phase * 1.3) * 0.4
+          const w = 0.092 * s.size
+          const tilt = time * s.spin * 0.4 + s.phase
           const ox = wrap(s.x * spanX + time * driftX - focus.x, spanX) - spanX * 0.5
           const oz = wrap(s.z * spanZ + time * driftZ - focus.z, spanZ) - spanZ * 0.5
           const px = focus.x + ox
@@ -848,14 +766,14 @@ export function weatherEffects(engine, parent, mobile) {
           const fadeEdge = smooth(0, 0.85, relY) * (1 - smooth(spanY - 1.2, spanY, relY))
           const ct = Math.cos(tilt),
             st = Math.sin(tilt)
-          const flutter = summerMote ? 1 : 0.55 + 0.45 * Math.abs(Math.cos(time * 2.4 + s.phase))
+          const flutter = 0.55 + 0.45 * Math.abs(Math.cos(time * 2.4 + s.phase))
           const rx = (camRight.x * ct - camUp.x * st) * w * flutter
           const ry = (camRight.y * ct - camUp.y * st) * w * flutter
           const rz = (camRight.z * ct - camUp.z * st) * w * flutter
-          const ux = (camRight.x * st + camUp.x * ct) * h
-          const uy = (camRight.y * st + camUp.y * ct) * h
-          const uz = (camRight.z * st + camUp.z * ct) * h
-          setQuad(pos, uv, col, i, px, py, pz, rx, ry, rz, ux, uy, uz, rect, cr, cg, cb, alpha * fadeEdge)
+          const ux = (camRight.x * st + camUp.x * ct) * w
+          const uy = (camRight.y * st + camUp.y * ct) * w
+          const uz = (camRight.z * st + camUp.z * ct) * w
+          setQuad(pos, uv, col, i, px, py, pz, rx, ry, rz, ux, uy, uz, rect, cr, cg, 1, 0.86 * strength * fadeEdge)
         }
         if (prevAirCount > activeCount) {
           for (let i = activeCount; i < prevAirCount; i++) clearQuad(pos, col, i)
@@ -922,7 +840,7 @@ export function weatherEffects(engine, parent, mobile) {
             0,
             (szSlope / tzLen) * radius,
             (1 / tzLen) * radius,
-            SPLASH_RING_RECT,
+            LEFT_RECT,
             rc,
             gc,
             bc,
@@ -955,7 +873,7 @@ export function weatherEffects(engine, parent, mobile) {
             0,
             ch,
             0,
-            SPLASH_CROWN_RECT,
+            RIGHT_RECT,
             rc * 1.08,
             gc * 1.06,
             bc,

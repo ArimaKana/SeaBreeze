@@ -89,6 +89,7 @@ const list = ref(),
   full = ref(false)
 const landIcons = { raise: ArrowUpFromLine, lower: ArrowDownToLine, flatten: Equal }
 const coarse = !!window.matchMedia?.('(pointer: coarse)').matches
+const hasGoods = computed(() => Object.keys(s.bag).length > 0)
 const hoverHeight = computed(() => {
   void ui.shapeRevision
   return ui.target ? levelAt(s.island, ui.target.x, ui.target.z) : null
@@ -410,7 +411,23 @@ const canFull = !!document.fullscreenEnabled
         <h2><component :is="icon[ui.panel]" />{{ titles[ui.panel] }}</h2>
         <button aria-label="关闭" class="round" @click="game.panel()"><X /></button>
       </header>
-      <div class="content">
+      <div v-if="ui.panel === 'bag'" class="line bag-bar">
+        <div class="line groups bag-tabs" role="group" aria-label="背包分类">
+          <button
+            v-for="tab in ['采集', '幼苗', '工具']"
+            :key="tab"
+            :class="{ on: bag === tab }"
+            :aria-pressed="bag === tab"
+            @click="bag = tab"
+          >
+            {{ tab }}
+          </button>
+        </div>
+        <button v-if="bag === '采集' && hasGoods" class="pill primary" @click="game.openJournal('出货')">
+          前往出货<ArrowUpRight />
+        </button>
+      </div>
+      <div class="content" :key="ui.panel === 'bag' ? bag : ui.panel">
         <Journal v-if="ui.panel === 'journal'" :game="game" />
         <Party v-else-if="ui.panel === 'party'" :game="game" />
         <Bin v-else-if="ui.panel === 'bin'" :game="game" />
@@ -421,36 +438,23 @@ const canFull = !!document.fullscreenEnabled
         <template v-else-if="ui.panel === 'map'">
           <MapView :game="game" large @goto="(p) => game.travel(p)" />
           <p class="explain">
-            50 × 50 格可建区 · 虚线外为海滨小城街区（空气墙隔开） · 金星处可寻宝 · 蓝点为岛上访客 · 点击地图{{
+            虚线内 50 × 50 格可建 · 金星挖宝 · 南岸捡贝壳得珍珠 · 蓝点为访客 · 点击地图{{
               ui.mode === 'build' ? '移动建造视角' : '快速前往'
             }}
           </p>
           <button class="pill primary wide" @click="game.travel(entry(s))"><House />回到家门口</button>
         </template>
         <template v-else-if="ui.panel === 'bag'">
-          <div class="line groups bag-tabs">
-            <button
-              v-for="tab in ['采集', '幼苗', '工具']"
-              :key="tab"
-              :class="{ on: bag === tab }"
-              @click="bag = tab"
-            >
-              {{ tab }}
-            </button>
-          </div>
           <template v-if="bag === '采集'">
-            <div class="empty" v-if="!Object.keys(s.bag).length">
+            <div class="empty" v-if="!hasGoods">
               <Icon id="bag" />
               <h3>背包还是空的</h3>
               <p>去摇摇果树，或到河边钓一条鱼吧</p>
               <button v-if="!ui.inside" class="pill primary" @click="bag = '幼苗'"><Sprout />挑选幼苗</button>
             </div>
-            <button v-if="Object.keys(s.bag).length" class="pill wide primary" @click="game.openJournal('出货')">
-              前往出货
-            </button>
-            <div v-if="Object.keys(s.bag).length" class="harvest">
+            <div v-else class="harvest">
               <div v-for="(count, name) in s.bag" :key="name">
-                {{ name }}<b>× {{ count }}</b>
+                <span>{{ name }}</span><b>× {{ count }}</b>
               </div>
             </div>
           </template>
@@ -646,7 +650,7 @@ const canFull = !!document.fullscreenEnabled
               点左上角的时钟可快进 3 小时。每日目标、寻宝和作物生长仍按现实时间计算。
             </p>
             <p>
-              天气会随季节与时段自动变换（不可手动切换），包含晴朗、多云、季节微风（春落樱、夏海风、秋落叶、冬轻雪）、小雨与冬日飘雪；飘雪仅在冬季出现，春夏秋不会下雪。
+              天气随季节与时段自动变换。四季都有晴天和多云，春夏秋会下小雨，冬天会飘雪。
               下小雨时户外作物会自动浇水，鱼群也更活跃。点左下角天气按钮或在设置里可以查看当前天气与接下来的自然天气预报。
             </p>
             <h3>四季衣橱</h3>
@@ -672,7 +676,7 @@ const canFull = !!document.fullscreenEnabled
             <h3>小岛手账</h3>
             <p>
               按 J
-              或查看信箱，领取目标奖励、查图鉴、出货和手作。地图的金星每天刷新，带铲子挖开裂缝。黑土上种植长得更快。咬钩后
+              或查看信箱，领取目标奖励、查图鉴、出货和手作。每天可用铲子挖开金星处的裂缝，找到星砂或琥珀。到南岸沙滩空手点击粉色贝壳，或靠近按 E，可采集珍珠。黑土上种植长得更快。咬钩后
               0.8 秒内收竿更容易遇上稀有大鱼。
             </p>
             <h3>小城访客</h3>

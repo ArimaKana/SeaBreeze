@@ -11,6 +11,7 @@ import { meadow } from './grass.js'
 import { nightSky } from './sky.js'
 import { weatherEffects } from './weather.js'
 import { WEATHERS } from '../game/weather.js'
+import { DAILY_SHELLS } from '../game/journal.js'
 import { composePhoto, computePhotoCameraPose } from '../game/camera.js'
 import { gardenModel, waterLilies } from './garden.js'
 import { flowingWater } from './water.js'
@@ -21,7 +22,7 @@ import { Horizon } from './curve.js'
 import { quatFromUnitVectors, smooth } from './geometry.js'
 import { stage } from './light.js'
 import { canvas2d, library, picture, surface, group, box, ball, cyl, ring, turn, rod, shape, join } from './shapes.js'
-import { toolEffects, beachSteps, aimMarker, wetSoil } from './effects.js'
+import { toolEffects, beachSteps, aimMarker, wetSoil, heartEffect } from './effects.js'
 import { playerModel } from './player.js'
 import { nature } from './nature.js'
 import { cropForm } from './crops.js'
@@ -31,7 +32,7 @@ import { WISH_MS } from '../game/tea.js'
 import { bugModel, displayModel, displayMovers } from './creatures.js'
 import { animalHeight, animalRig } from './animals.js'
 import { cottage, doorLeaf, interior, outdoor, wallModel } from './cottage.js'
-import { craftModel, movingPart, digMark, gleam } from './crafts.js'
+import { craftModel, movingPart, digMark, gleam, pearlShell } from './crafts.js'
 import { furnitureModel } from './furniture.js'
 import { playgroundModel, playgroundAnim } from './playground.js'
 import { propAnim } from './propsAnim.js'
@@ -146,7 +147,6 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     snow: ui.season === '冬' ? initialWeather.snow : 0,
     wind: initialWeather.wind,
     cloud: initialWeather.cloud,
-    petals: initialWeather.petals,
   }
   const bugs = [],
     entries = new Map(),
@@ -198,16 +198,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
   const visitorRigs = new Map()
   let bare = animals.map((rig, i) => ({ rig, a: game.animals[i] })),
     firstLook = true
-  const heart = lib.spawn(
-    world,
-    'heart',
-    (p) => {
-      for (const s of [-1, 1]) ball(p, '#ff6f8f', s * 0.043, 0.04, 0, 0.054, 0.054, 0.036, 10).material = 'lit'
-      ball(p, '#ff6f8f', 0, -0.036, 0, 0.05, 0.078, 0.034, 10).material = 'lit'
-    },
-    false,
-    false,
-  )
+  const { entity: heart, mat: heartMat } = heartEffect(lib, world)
   // One teacup per guest during a tea party, set down beside each seat.
   const partyCups = Array.from({ length: 4 }, () =>
     lib.spawn(
@@ -227,6 +218,11 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     const earth = lib.spawn(world, 'dig', digMark, false)
     const star = lib.spawn(earth, 'gold-spark', gleam, false, false)
     return { earth, star }
+  })
+  const beachShells = Array.from({ length: DAILY_SHELLS }, () => {
+    const shell = lib.spawn(world, 'pearl-shell', pearlShell)
+    const glint = lib.spawn(shell, 'gold-spark', gleam, false, false)
+    return { shell, glint }
   })
   const flag = lib.spawn(
     world,
@@ -732,7 +728,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     wasPhoto = photo
     const targetWeather = WEATHERS[ui.weather] || WEATHERS.sunny
     const weatherRate = instant || !dt ? 1 : 1 - Math.exp(-1.8 * dt)
-    for (const field of ['rain', 'snow', 'wind', 'cloud', 'petals']) {
+    for (const field of ['rain', 'snow', 'wind', 'cloud']) {
       const targetVal = field === 'snow' && ui.season !== '冬' ? 0 : targetWeather[field]
       weatherBlend[field] += (targetVal - weatherBlend[field]) * weatherRate
     }
@@ -928,6 +924,17 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       star.transform.setPosition(0, 0.38 + pulse * 0.095, 0)
       star.transform.setScale(pulse, pulse, pulse)
       star.transform.setRotation(0, time * 100, 0)
+    })
+    const shells = s.inside || build ? [] : game.journal.shells()
+    beachShells.forEach(({ shell, glint }, i) => {
+      const p = shells[i]
+      shell.isActive = !!p && visible(p.x, p.z)
+      if (!shell.isActive) return
+      place(curve, shell, p.x, p.z, ((p.x % 5) - 2) * 8)
+      const pulse = 0.39 + 0.21 * Math.sin(time * 4 + p.x)
+      glint.transform.setPosition(0.28, 0.53 + pulse * 0.11, -0.08)
+      glint.transform.setScale(pulse, pulse, pulse)
+      glint.transform.setRotation(0, time * 85, 0)
     })
     const now = Date.now()
     bugs.forEach((b, i) => {
@@ -1132,14 +1139,16 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       }
     }
     if (nextVisitorTags.length || ui.visitorTags?.length) ui.visitorTags = nextVisitorTags
-    const beat = ui.heart ? Math.max(0, 1 - (Date.now() - ui.heart.at) / 1200) : 0
-    heart.isActive = beat > 0 && (!s.inside || !!ui.party)
+    const heartAge = ui.heart ? (now - ui.heart.at) / 1200 : 1
+    heart.isActive = heartAge < 1 && (!s.inside || !!ui.party)
     if (heart.isActive) {
-      const heartLift =
-        (ui.heart.lift || 0) + (ui.heart.kind ? Math.max(0, animalHeight(ui.heart.kind, ui.heart.seated) - 0.85) : 0)
-      place(curve, heart, ui.heart.x, ui.heart.z, 0, 0.95 + heartLift + (1 - beat) * 0.4)
-      const k = 1.2 + Math.sin(beat * Math.PI) * 1.1
+      const { x, z, kind, seated, lift = 0 } = ui.heart
+      const base = kind ? Math.max(0.85, animalHeight(kind, seated)) : 0.85
+      heart.transform.setPosition(x, curve.surface(x, z) + base + lift + 0.26 + heartAge * 0.46, z)
+      heart.transform.rotationQuaternion = camera.entity.transform.rotationQuaternion
+      const k = 0.45 + 0.67 * smooth(0, 0.18, heartAge) - 0.12 * smooth(0.18, 0.36, heartAge)
       heart.transform.setScale(k, k, k)
+      heartMat.baseColor.a = 1 - smooth(0.7, 1, heartAge)
     }
     for (let i = 0; i < partyCups.length; i++) {
       const cup = partyCups[i],
@@ -1392,6 +1401,14 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
           const vz = vPose ? vPose.z : v.z
           if (dist(project(vx, vz, vy), screen) < height * 0.056 * s.zoom * hitScale) {
             game.click(v, 'visitor')
+            return
+          }
+        }
+        for (const { shell } of beachShells) {
+          if (!shell.isActive) continue
+          const { x, z } = shell.transform.position
+          if (dist(project(x, z, 0.23), screen) < height * 0.049 * s.zoom * hitScale) {
+            game.click({ x, z })
             return
           }
         }

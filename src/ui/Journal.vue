@@ -127,7 +127,8 @@ function ship(name, n) {
         <div class="day">
           <div>
             <b>今日寻宝</b>
-            <p>用铲子挖开金星标记的地面，今天还有 {{ journal.spots().length }} 处。</p>
+            <p>用铲子挖开金星标记的地面，还剩 {{ journal.spots().length }} 处。</p>
+            <p>去南岸空手捡贝壳，每枚能找到一颗珍珠，还剩 {{ journal.shells().length }} 枚。</p>
           </div>
           <button v-if="!ui.inside" class="pill" @click="game.panel('map')"><MapPinned />看地图</button>
         </div>

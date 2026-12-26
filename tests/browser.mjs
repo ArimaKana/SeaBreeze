@@ -332,6 +332,31 @@ try {
     }
     await page.waitForTimeout(300)
     assert((await read()).player.z > 25)
+
+    // Empty hands can collect a mapped shell. Its pearl is ready to ship from the bag.
+    await click('空手')
+    const { shells } = (await read()).journal
+    assert.equal(shells.length, 3)
+    await travel(shells[0].x, shells[0].z)
+    const collect = page.locator('.act').filter({ hasText: '捡贝壳' })
+    await collect.waitFor()
+    if (mobile) await collect.tap()
+    else await page.keyboard.press('e')
+    await page.getByText('捡起贝壳，找到一颗珍珠！').waitFor()
+    await click('地图')
+    assert.equal(await page.locator('.map.large .shell').count(), 2)
+    await click('关闭')
+    await click('背包')
+    await click('采集')
+    await shot('bag-goods')
+    const items = page.locator('.w-bag .harvest > div')
+    assert.match(await items.filter({ hasText: '珍珠' }).innerText(), /× 1/)
+    const ship = await button('前往出货').boundingBox()
+    assert((await items.first().boundingBox()).y > ship.y + ship.height + 4, 'leave room for the button shadow')
+    assert(await page.locator('.w-bag .content').evaluate((el) => el.scrollWidth === el.clientWidth))
+    await click('前往出货')
+    await page.locator('.w-journal .groups button.on').filter({ hasText: '出货' }).waitFor()
+    await click('关闭')
   }
   if (mobile) {
     await page.setViewportSize({ width: 390, height: 844 })
