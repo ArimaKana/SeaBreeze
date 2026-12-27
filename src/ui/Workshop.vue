@@ -299,7 +299,7 @@ const canFull = !!document.fullscreenEnabled
         <p v-else-if="ui.tab === '设施' && !choiceCount">游乐设施需先在手作页解锁</p>
         <p v-else-if="ui.tab === '电车'">
           {{ choices[ui.pick] }}
-          <span v-if="ui.pick === 'tramStop'">点击陆地或已有轨道设站</span>
+          <span v-if="ui.pick === 'tramStop'">点陆地或轨道设站 · 旁边留一格建站台</span>
           <span v-else-if="ui.linking">{{ ui.trackFrom ? '再点同一行或同一列的终点' : '点一格选起点' }}</span>
           <span v-else>{{ coarse ? '点格子铺轨' : '点击或拖动铺轨' }} · 自动转弯 · 可铺上栈桥</span>
         </p>

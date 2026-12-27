@@ -3,6 +3,10 @@ import { levelAt } from './landform.js'
 import { directions } from './walls.js'
 
 export const TRAM_SEAT = 0.69
+export const TRAM_SCALE = { x: 1.14, y: 1.1, z: 1.18 }
+// Half the unscaled roof width and the distance to the headlight lenses.
+const HALF_WIDTH = 0.5345 * TRAM_SCALE.x
+const HALF_LENGTH = 0.993 * TRAM_SCALE.z
 const DWELL = 2.4
 const SPEED = 2.6
 
@@ -39,6 +43,45 @@ export function trackEnds(mask) {
   const sides = links(mask)
   if (sides.length === 2) return sides
   return mask & 12 ? directions.slice(2) : directions.slice(0, 2)
+}
+
+// Keep the rail as the stop's anchor. The platform goes beside a straight
+// or outside a turn, never between the two arms of the bend.
+export function platformSides(mask) {
+  const [[ax, az], [bx, bz]] = trackEnds(mask)
+  const x = -(ax + bx), z = -(az + bz)
+  if (x && z) return [{ x, z }, { x, z: 0 }, { x: 0, z }]
+  return ax ? [{ x: 0, z: -1 }, { x: 0, z: 1 }] : [{ x: -1, z: 0 }, { x: 1, z: 0 }]
+}
+
+export function platformPost(side) {
+  const offset = side.narrow ? 0.24 : 0.35
+  return { x: side.x + (side.x || -1) * offset, z: side.z + (side.z || -1) * offset }
+}
+
+// A second line or a hairpin can run alongside the same empty square.
+// Test the post against the passing car in its local frame, including the
+// swing of both cabs on a bend. Only adjacent rails can reach the platform.
+export function platformClear(nodes, stop, side) {
+  const post = platformPost(side)
+  for (let dx = -1; dx <= 1; dx++)
+    for (let dz = -1; dz <= 1; dz++) {
+      const x = side.x + dx, z = side.z + dz
+      if (!x && !z) continue
+      const rail = nodes.get(key(stop.x + x, stop.z + z))
+      if (!rail) continue
+      const ends = trackEnds(rail.mask)
+      const steps = (rail.mask & 3) && (rail.mask & 12) ? 16 : 2
+      for (let i = 0; i <= steps; i++) {
+        const pt = trackPoint(ends, i / steps)
+        const u = post.x - x - pt.x, v = post.z - z - pt.z
+        const c = Math.cos(pt.angle), s = Math.sin(pt.angle)
+        const across = Math.max(0, Math.abs(u * c - v * s) - HALF_WIDTH)
+        const along = Math.max(0, Math.abs(u * s + v * c) - HALF_LENGTH)
+        if (across * across + along * along < 0.14 ** 2) return false
+      }
+    }
+  return true
 }
 
 // The same centerline drives the sleepers, rails and car. Turns are quarter

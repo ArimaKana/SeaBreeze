@@ -72,8 +72,7 @@ try {
   assert.equal(tramNetwork((await read()).island).lines.length, 1)
   await page.locator('.act').filter({ hasText: '乘车' }).waitFor()
   await shot('service')
-  // The round sign and the parked car should both be tappable above the
-  // ground, even when the roof hides the lower half of the sign.
+  // Board from the parked car's roof on touch and from its side on desktop.
   if (mobile) await page.touchscreen.tap(viewport.width / 2, viewport.height * 0.36)
   else await page.mouse.click(viewport.width / 2, viewport.height * 0.45)
   await page.locator('.tram-ride').waitFor()
@@ -91,11 +90,17 @@ try {
   await enter(page)
   await btn('建造').waitFor()
   await shot('reload')
+  // The car restarts at stop 1. Tap the relocated badge at stop 2, above
+  // its platform and well away from the track tile underneath the car.
+  const sign = [viewport.width / 2 - viewport.height * 0.296, viewport.height * 0.373]
+  if (mobile) await page.touchscreen.tap(...sign)
+  else await page.mouse.click(...sign)
+  await page.locator('.tram-ride').filter({ hasText: '2 号站' }).waitFor()
   await click('地图')
   await shot('map')
   assert(await page.getByText(/绿圈为通车站/).isVisible())
   assert.deepEqual(errors, [])
-  console.log('Passed', mobile ? 'touch' : 'desktop', 'track stroke, stops, boarding, ride, dismount and reload')
+  console.log('Passed', mobile ? 'touch' : 'desktop', 'track stroke, stops, boarding, ride, dismount, reload and platform sign')
 } finally {
   await browser.close()
   await server.close()

@@ -39,7 +39,7 @@ import { propAnim } from './propsAnim.js'
 import { SEAT_SPECS, activityPose, transitionPose, isClickInteractive } from '../game/interactions.js'
 import { VISITOR_NAMETAG_RANGE } from '../game/visitors.js'
 import { wallMask, wallPath } from '../game/walls.js'
-import { trackMask } from '../game/tram.js'
+import { TRAM_SCALE, trackMask } from '../game/tram.js'
 import { signOffset, trackModel, tramModel, tramCanopy } from './tram.js'
 import { landscape } from './ground.js'
 import { STEP, elevation, brushBounds } from '../game/landform.js'
@@ -144,7 +144,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
   const pads = Array.from({ length: 16 }, (_, i) =>
     lib.spawn(water, 'pads' + (i % 3), (p) => waterLilies(p, i % 3 === 0), false),
   )
-  const grass = meadow(engine, world.createChild('Meadow'), mobile)
+  const grass = meadow(engine, world.createChild('Meadow'), mobile, game.platforms)
   const weatherFX = weatherEffects(engine, world.createChild('Weather'), mobile)
   const initialWeather = WEATHERS[ui.weather] || WEATHERS.sunny
   const weatherBlend = {
@@ -238,7 +238,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     },
     false,
   )
-  const mark = ['#fff7cc', '#ff583c'].map((c) =>
+  const mark = ['#fff7cc', '#ff583c', '#ffe287'].map((c) =>
     lib.spawn(
       world,
       c,
@@ -291,9 +291,9 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       false,
     )
   }
-  function model(p, o, mask) {
+  function model(p, o, mask, side) {
     const { id } = o
-    if (isTrack(o)) trackModel(p, id, mask)
+    if (isTrack(o)) trackModel(p, id, mask, side)
     else if (isPlant(o) || ['stump', 'mushroom', 'hole', 'rocks'].includes(id)) nature(p, o, ui.season)
     else if (oriental[id]) gardenModel(p, id)
     else if (handmade[id]) craftModel(p, id)
@@ -373,10 +373,11 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       if (entries.has(k)) continue
       const c = center(o)
       const mask = connections(a, o)
-      const name = form(o, mask)
+      const side = platformSide(o)
+      const name = form(o, mask, side)
       const decorations = o.id === 'pine' || !o.refill || (ui.season === '春' && o.id !== 'orange')
       const proxy = isTree(o) && !o.ready && decorations ? (p) => treeShadow(p, o, ui.season) : null
-      const entity = lib.spawn(world, name, (p) => model(p, o, mask), true, true, proxy)
+      const entity = lib.spawn(world, name, (p) => model(p, o, mask, side), true, true, proxy)
       entity.transform.setPosition(c.x, 0, c.z)
       const angle = (mask || isTrack(o) ? 0 : o.rot || 0) * 90 + (isTree(o) ? Math.sin(o.x * 6.726 + o.z) * 14 : 0)
       entity.transform.setRotation(0, angle, 0)
@@ -387,7 +388,8 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
         : isFacility(o)
           ? playgroundAnim(lib, entity, o.id, o, s, game)
           : movingPart(lib, entity, o.id, o, s) || propAnim(lib, entity, o.id, o, s, game)
-      entries.set(k, { o, animate, form: name, entity, angle, x: c.x, z: c.z })
+      const sign = o.id === 'tramStop' && signOffset(mask, side)
+      entries.set(k, { o, animate, form: name, entity, angle, x: c.x, z: c.z, sign })
     }
     if (!deco.length) {
       const r = rand(145211)
@@ -406,7 +408,14 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
   function connections(a, o, moving = null) {
     return isTrack(o) ? trackMask(a, o, moving) : wallMask(a, o, moving)
   }
-  function form(o, mask = connections(areaOf(s), o)) {
+  function platformSide(o) {
+    if (o.id === 'tramStop') return game.trams.nodes.get(key(o.x, o.z))?.platform
+  }
+  function form(o, mask = connections(areaOf(s), o), side = platformSide(o)) {
+    if (o.id === 'tramStop') {
+      const layout = side ? key(side.x, side.z) + (side.narrow ? '-narrow' : '') : 'marker'
+      return o.id + '-track-' + mask + '-' + layout
+    }
     if (isTrack(o)) return o.id + '-track-' + mask
     if (isWall(o)) return o.id + '-wall-' + mask
     // A showcase is rebuilt whenever its contents change.
@@ -862,7 +871,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
           : ui.transition?.tramLine === number ? 1 - smooth(0.15, 0.3, ui.transition.elapsed) : 0
         canopy.isActive = open < 1
         if (canopy.isActive) {
-          canopy.transform.setPosition(0, 0, -0.68 * open)
+          canopy.transform.setPosition(0, 0, -0.68 * TRAM_SCALE.z * open)
           canopy.transform.setScale(1, 1, 1 - open)
         }
       }
@@ -895,7 +904,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     }
     for (const en of entries.values()) {
       const { entity, o, x, z, angle } = en
-      const pad = o.id === 'ferrisWheel' ? 4.2 : isFacility(o) ? 1.5 : 0
+      const pad = o.id === 'ferrisWheel' ? 4.2 : isFacility(o) || o.id === 'tramStop' ? 1.5 : 0
       entity.isActive =
         visible(x, z, pad) &&
         !(isTree(o) && !o.ready && blocksPhotoLens(x, z)) &&
@@ -1275,7 +1284,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     for (const m of mark) m.isActive = false
     if (ghost) ghost.isActive = false
     if (build && ui.target && inside(a, ui.target.x, ui.target.z) && (ui.pick || ui.tab === '移动')) {
-      const { x, z } = ui.target
+      const { x, z } = game.buildTarget(ui.target)
       const existingRail = ui.linking && isTrack(a.items[key(x, z)])
       const wrong = !existingRail && game.problem(ui.target)
       const m = mark[wrong ? 1 : 0]
@@ -1294,10 +1303,15 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       if (!wrong && !existingRail && !ui.trackFrom && ui.pick && !['拆除', '地面', '地形'].includes(ui.tab) && (ui.tab !== '移动' || ui.lifted)) {
         const o = { ...ui.lifted, id: ui.pick, x, z, rot: ui.rot }
         const mask = connections(a, o, ui.lifted)
+        const side = o.id === 'tramStop' ? game.platformFor(o, mask, ui.lifted) : undefined
+        if (side) {
+          mark[2].isActive = true
+          mark[2].transform.setPosition(x + side.x, h0 + 0.26, z + side.z)
+        }
         const id =
           ui.pick === 'house'
             ? 'preview' + home.name
-            : (isFacility(o) ? 'preview-' : '') + form(o, mask)
+            : (isFacility(o) ? 'preview-' : '') + form(o, mask, side)
         if (id !== ghostId) {
           ghost?.destroy()
           ghostId = id
@@ -1306,7 +1320,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
               ? cottage(p, s.house.level, true, s.house.style)
               : isFacility(o)
                 ? playgroundModel(p, o.id, o, true)
-                : model(p, o, mask),
+                : model(p, o, mask, side),
           )
           if (isDisplay(o)) displayMovers(lib, ghost, o)?.(0)
           else if (!isFacility(o)) movingPart(lib, ghost, ui.pick)?.(0, 0, false)
@@ -1407,21 +1421,23 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     }
     if (ui.tool === 'hand' && !ui.seed) {
       const tallHits = []
-      // A parked car can cover its sign from the south. Accept either one.
+      // Include the roof in the tap area from the elevated island camera.
       for (const { entity, stop } of trams) {
         if (!entity.isActive || !stop) continue
+        let d = Infinity
         for (const z of [-0.55, 0, 0.55]) {
-          const body = new Vector3(0, 0.94, z).transformCoordinate(entity.transform.worldMatrix)
-          const d = dist(screen, screenPoint(body))
-          if (d < height * 0.068 * s.zoom * hitScale) tallHits.push({ cell: cell(stop), d })
+          for (const y of [0.78, 1.5]) {
+            const body = new Vector3(0, y, z * TRAM_SCALE.z).transformCoordinate(entity.transform.worldMatrix)
+            d = Math.min(d, dist(screen, screenPoint(body)))
+          }
         }
+        if (d < height * 0.073 * s.zoom * hitScale) tallHits.push({ cell: cell(stop), d })
       }
-      for (const { entity, o, x, z } of entries.values()) {
+      for (const { entity, o, x, z, sign } of entries.values()) {
         if (!entity.isActive) continue
-        if (o.id === 'tramStop') {
-          const offset = signOffset(trackMask(s.island, o))
-          const sign = new Vector3(offset.x, 1.52, offset.z).transformCoordinate(entity.transform.worldMatrix)
-          const d = dist(screen, screenPoint(sign))
+        if (sign) {
+          const badge = new Vector3(sign.x, sign.y, sign.z).transformCoordinate(entity.transform.worldMatrix)
+          const d = dist(screen, screenPoint(badge))
           if (d < height * 0.055 * s.zoom * hitScale) tallHits.push({ o, cell: cell(o), d })
         }
         if (o.id === 'closet') {

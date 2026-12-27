@@ -125,7 +125,7 @@ import {
   isSea,
 } from './world.js'
 import { isLandBeyondBuild, airWallHit, EDGE_MIN, EDGE_MAX } from './town.js'
-import { arrive, stepTram, tramNetwork } from './tram.js'
+import { arrive, platformClear, platformSides, stepTram, tramNetwork } from './tram.js'
 import { wallPath } from './walls.js'
 import { unread, markRead } from './news.js'
 import {
@@ -378,6 +378,34 @@ export function createGame(s, storage) {
   let buildStart = null
   let trams = tramNetwork(s.island)
   let tramsBeforeBuild = null
+  // Rebuild the extra station tiles from the tracks and free land on each
+  // edit. A platform never changes rail connectivity or the saved items.
+  const platforms = new Map()
+  function platformFor(stop, mask, moving = null) {
+    const a = s.island
+    for (const side of platformSides(mask)) {
+      const x = stop.x + side.x, z = stop.z + side.z
+      if (!inside(a, x, z) || levelAt(a, x, z) !== levelAt(a, stop.x, stop.z)) continue
+      if (ground(a, x, z) === 'water' || atHome(s, x, z) || dist(entry(s), { x, z }) === 0 || itemAt(a, x, z)) continue
+      const other = platforms.get(key(x, z))
+      if (other && (!moving || other.x !== moving.x || other.z !== moving.z)) continue
+      if (platformClear(trams.nodes, stop, side)) return side
+      side.narrow = true
+      if (platformClear(trams.nodes, stop, side)) return side
+    }
+    return null
+  }
+  function updatePlatforms() {
+    platforms.clear()
+    if (!trams.stops) return
+    for (const node of trams.nodes.values()) {
+      if (!node.stop) continue
+      const side = platformFor(node, node.mask)
+      node.platform = side
+      if (side) platforms.set(key(node.x + side.x, node.z + side.z), node)
+    }
+  }
+  updatePlatforms()
   let pianoIdx = 0,
     bookIdx = 0,
     globeIdx = 0,
@@ -496,6 +524,7 @@ export function createGame(s, storage) {
   refreshVisitors(true, false)
   function change(floor = true) {
     dirty = true
+    if (!s.inside) updatePlatforms()
     ui.revision++
     if (floor) {
       ui.groundRevision++
@@ -1096,10 +1125,17 @@ export function createGame(s, storage) {
     const dx = Math.abs(Math.cos(car.angle)) > 0.7 ? 1 : 0
     const dz = 1 - dx
     const sides = [{ x: c.x + dx, z: c.z + dz }, { x: c.x - dx, z: c.z - dz }]
-    act.exit = sides.find(({ x, z }) =>
+    const exits = sides.filter(({ x, z }) =>
       !isTrack(s.island.items[key(x, z)]) && walkable(s, x, z) &&
       levelAt(s.island, x, z) === levelAt(s.island, c.x, c.z),
-    ) || c
+    )
+    // Leave the corner with the post free if the platform is the only exit.
+    act.exit = exits.find(({ x, z }) => !platforms.has(key(x, z))) || exits[0] || c
+    const side = platforms.get(key(act.exit.x, act.exit.z))?.platform
+    if (side) {
+      act.exit.x -= 0.16 * (side.x || -1)
+      act.exit.z -= 0.16 * (side.z || -1)
+    }
     dirty = true
   }
   function enterActivity(o) {
@@ -2565,6 +2601,8 @@ export function createGame(s, storage) {
   }
   function click(p, kind) {
     if (ui.panel || ui.crossing || ui.air) return
+    if (!kind && !s.inside && !ui.party && ui.mode === 'walk' && ui.tool === 'hand' && !ui.seed)
+      p = platformTarget(p)
     if (ui.party) {
       if (ui.party.phase === 'result') return
       if (kind === 'animal' || kind === 'visitor' || ui.partyPour) return tapGuest(p.id)
@@ -3592,7 +3630,15 @@ export function createGame(s, storage) {
     const ids = reliefEdits(s, p, ui.brush, goal, ui.pick)
     return { goal, ids }
   }
+  function platformTarget(p) {
+    const stop = platforms.get(key(p.x, p.z))
+    return stop ? cell(stop) : p
+  }
+  function buildTarget(p) {
+    return !s.inside && (ui.tab === '拆除' || (ui.tab === '移动' && !ui.lifted)) ? platformTarget(p) : p
+  }
   function problem(p) {
+    p = buildTarget(p)
     const { x, z } = p,
       a = areaOf(s),
       id = ui.pick,
@@ -3636,6 +3682,7 @@ export function createGame(s, storage) {
     return canBuild(s, id, x, z, ui.rot, ui.lifted)
   }
   function buildAt(p) {
+    p = buildTarget(p)
     const a = areaOf(s),
       { x, z } = p,
       id = ui.pick,
@@ -4311,6 +4358,9 @@ export function createGame(s, storage) {
     journal,
     rides,
     get trams() { return trams },
+    platforms,
+    platformFor,
+    buildTarget,
     attraction: () => islandAttraction(s),
     visitorSummary,
     nearbyVisitors: (range) => nearbyVisitors(visitors, s.player, range),

@@ -127,7 +127,7 @@ const fragment = `
     gl_FragColor=vec4(col*v_tint*shadow,1.);
   }
 `
-export function meadow(engine, parent, mobile) {
+export function meadow(engine, parent, mobile, platforms) {
   const name = 'pomelo-meadow'
   const shader = Shader.find(name) || Shader.create(name, vertex, fragment)
   const atlas = tuftAtlas(engine)
@@ -307,6 +307,8 @@ export function meadow(engine, parent, mobile) {
         if (isPlant(o)) continue
         for (const [x, z] of tiles(o)) clear.add(z * a.w + x)
       }
+      for (const { x, z, platform } of platforms.values())
+        clear.add((z + platform.z) * a.w + x + platform.x)
     }
     if (outer && !outerReady) {
       outerMat.shaderData.setTexture('u_ground', outer.texture)

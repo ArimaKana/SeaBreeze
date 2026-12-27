@@ -1,43 +1,65 @@
-import { TRAM_SEAT, trackEnds, trackPoint } from '../game/tram.js'
+import { TRAM_SCALE, TRAM_SEAT, platformPost, platformSides, trackEnds, trackPoint } from '../game/tram.js'
 import { box, ball, cyl, group, rod, turn } from './shapes.js'
 
 const teal = '#12877e', deep = '#15565b', ivory = '#fff2cb', red = '#e85939'
 const brass = '#ffbb49', iron = '#384451', wood = '#ac623d'
 
-export function signOffset(mask) {
-  const [[ax, az], [bx, bz]] = trackEnds(mask)
-  if (ax === -bx && az === -bz) return ax ? { x: 0, z: -0.54 } : { x: -0.54, z: 0 }
-  return { x: -0.41 * (ax + bx), z: -0.41 * (az + bz) }
+// Leave room for a cab swinging out of the next curve. Keep the wide
+// enamel disc above the roof and only the slender pole alongside it.
+export function signOffset(mask, side = platformSides(mask)[0]) {
+  if (!side) return { x: 0, y: 2.83, z: 0 }
+  return { ...platformPost(side), y: 2.14 }
 }
 
-function stopSign(p, mask) {
-  const { x, z } = signOffset(mask)
-  const post = group(p, x, 0, z)
-  cyl(post, deep, 0, 0.13, 0, 0.118, 0.26, 0.088)
-  cyl(post, teal, 0, 0.85, 0, 0.047, 1.48)
-  for (const y of [0.29, 0.83, 1.21]) cyl(post, brass, 0, y, 0, 0.061, 0.05)
-  ball(post, brass, 0, 1.86, 0, 0.084)
+function platform(p, side) {
+  const deck = group(p, side.x, 0, side.z)
+  if (side.x && !side.z) deck.rotation.y = -side.x * turn
+  else if (side.z === 1) deck.rotation.y = Math.PI
+  box(deck, deep, 0, 0.024, 0, 0.98, 0.104, 0.98, 0.046)
+  for (let i = 0; i < 5; i++)
+    box(deck, i % 2 ? '#e9a05d' : '#f5b571', 0, 0.087, i * 0.19 - 0.38, 0.965, 0.049, 0.184, 0.013)
+  // High-visibility boarding edge facing the rails.
+  box(deck, brass, 0, 0.114, 0.389, 0.93, 0.016, 0.122)
+  for (let i = -2; i <= 2; i++)
+    box(deck, ivory, i * 0.178, 0.125, 0.389, 0.105, 0.01, 0.082)
+}
+
+function stopSign(p, mask, side) {
+  const { x, y, z } = signOffset(mask, side)
+  if (side) {
+    platform(p, side)
+    const post = group(p, x, 0.11, z)
+    cyl(post, deep, 0, 0.13, 0, 0.118, 0.26, 0.088)
+    cyl(post, teal, 0, 1.02, 0, 0.047, 1.89)
+    for (const h of [0.29, 0.83, 1.52]) cyl(post, brass, 0, h, 0, 0.061, 0.05)
+  }
+  // A boxed-in stop still has a marker above the pantograph, without
+  // planting a pole in the track, a building or another station.
+  const badge = group(p, x, y, z)
+  ball(badge, brass, 0, 0.34, 0, 0.084)
   // Timetable and two-sided enamel badge with a tiny tram pictogram.
   for (const d of [-1, 1]) {
-    const side = group(post)
-    if (d < 0) side.rotation.y = Math.PI
-    box(side, deep, 0, 0.94, 0.026, 0.25, 0.35, 0.06, 0.024)
-    box(side, ivory, 0, 0.94, 0.057, 0.21, 0.31, 0.016)
-    for (let j = 0; j < 4; j++)
-      box(side, j ? teal : red, 0, 1.042 - j * 0.064, 0.068, j ? 0.136 : 0.18, 0.027, 0.008)
-    cyl(side, ivory, 0, 1.52, 0.032, 0.328, 0.068, 0.328, 28).rotation.x = turn
-    cyl(side, red, 0, 1.52, 0.07, 0.282, 0.018, 0.282, 28).rotation.x = turn
-    box(side, ivory, 0, 1.535, 0.084, 0.297, 0.275, 0.04, 0.02)
-    box(side, deep, 0, 1.57, 0.109, 0.22, 0.098, 0.012)
-    box(side, ivory, 0, 1.704, 0.087, 0.14, 0.032, 0.024)
+    const face = group(badge)
+    if (d < 0) face.rotation.y = Math.PI
+    if (side) {
+      box(face, deep, 0, -0.98, 0.026, 0.25, 0.35, 0.06, 0.024)
+      box(face, ivory, 0, -0.98, 0.057, 0.21, 0.31, 0.016)
+      for (let j = 0; j < 4; j++)
+        box(face, j ? teal : red, 0, -0.878 - j * 0.064, 0.068, j ? 0.136 : 0.18, 0.027, 0.008)
+    }
+    cyl(face, ivory, 0, 0, 0.032, 0.328, 0.068, 0.328, 28).rotation.x = turn
+    cyl(face, red, 0, 0, 0.07, 0.282, 0.018, 0.282, 28).rotation.x = turn
+    box(face, ivory, 0, 0.015, 0.084, 0.297, 0.275, 0.04, 0.02)
+    box(face, deep, 0, 0.05, 0.109, 0.22, 0.098, 0.012)
+    box(face, ivory, 0, 0.184, 0.087, 0.14, 0.032, 0.024)
     for (const k of [-1, 1]) {
-      ball(side, red, 0.081 * k, 1.454, 0.111, 0.028)
-      box(side, ivory, 0.09 * k, 1.37, 0.086, 0.034, 0.1, 0.022).rotation.z = k * 0.65
+      ball(face, red, 0.081 * k, -0.066, 0.111, 0.028)
+      box(face, ivory, 0.09 * k, -0.15, 0.086, 0.034, 0.1, 0.022).rotation.z = k * 0.65
     }
   }
 }
 
-export function trackModel(p, id, mask = 3) {
+export function trackModel(p, id, mask = 3, side) {
   const ends = trackEnds(mask)
   const bend = ends[0][0] + ends[1][0] || ends[0][1] + ends[1][1]
   if (id === 'bridge') {
@@ -71,12 +93,20 @@ export function trackModel(p, id, mask = 3) {
       z = nz
     }
   }
-  if (id === 'tramStop') stopSign(p, mask)
+  if (id === 'tramStop') stopSign(p, mask, side === undefined ? platformSides(mask)[0] : side)
+}
+
+// The wheel gauge and the rider's seat are fixed. Enlarge the cabin and
+// its sliding canopy around the seat.
+function carriage(parent) {
+  const { x, y, z } = TRAM_SCALE
+  return group(parent, 0, TRAM_SEAT * (1 - y), 0).setScale(x, y, z)
 }
 
 // A double-ended sightseeing tram with a retractable center canopy.
-export function tramModel(p) {
-  box(p, iron, 0, 0.31, 0, 0.72, 0.19, 1.53, 0.06)
+export function tramModel(parent) {
+  box(parent, iron, 0, 0.31, 0, 0.72, 0.19, 1.53, 0.06)
+  const p = carriage(parent)
   box(p, deep, 0, 0.414, 0, 0.976, 0.145, 1.83, 0.06)
   box(p, wood, 0, 0.52, 0, 0.84, 0.09, 1.44)
   box(p, '#b84e34', 0, TRAM_SEAT - 0.066, 0, 0.82, 0.132, 0.398, 0.064)
@@ -85,8 +115,8 @@ export function tramModel(p) {
     box(p, brass, 0, 0.527, d * 0.584, 0.968, 0.041, 0.632, 0.02)
     box(p, ivory, 0, 0.797, d * 0.584, 0.99, 0.085, 0.652, 0.04)
     for (const z of [-0.46, 0.46]) {
-      cyl(p, iron, d * 0.25, 0.265, z, 0.133, 0.16).rotation.z = turn
-      cyl(p, '#858b8e', d * 0.335, 0.265, z, 0.082, 0.03).rotation.z = turn
+      cyl(parent, iron, d * 0.25, 0.265, z, 0.133, 0.16).rotation.z = turn
+      cyl(parent, '#858b8e', d * 0.335, 0.265, z, 0.082, 0.03).rotation.z = turn
     }
     box(p, iron, 0, 0.357, d * 0.928, 0.89, 0.104, 0.107, 0.036)
     for (const x of [-0.29, 0.29]) {
@@ -136,7 +166,8 @@ export function tramModel(p) {
   box(p, iron, 0, 2.105, -0.697, 0.659, 0.05, 0.076, 0.023)
 }
 
-export function tramCanopy(p) {
+export function tramCanopy(parent) {
+  const p = carriage(parent)
   box(p, deep, 0, 1.418, 0, 1.064, 0.084, 1.059, 0.04)
   box(p, red, 0, 1.49, 0, 1.062, 0.14, 1.076, 0.068)
   for (const x of [-0.34, -0.17, 0, 0.17, 0.34])
