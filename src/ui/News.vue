@@ -4,22 +4,26 @@ import { NEWS } from '../game/news.js'
 import { lookImage } from './lookImages.js'
 import { stickers } from './stickers.js'
 const { game } = defineProps({ game: Object })
-const [latest, ...older] = NEWS
+const count = Math.max(1, NEWS.findIndex((n) => n.version === NEWS[0].since) + 1)
+const current = NEWS.slice(0, count)
+const older = NEWS.slice(count)
 </script>
 <template>
   <div class="news">
-    <h3><b>{{ latest.version }}</b>{{ latest.title }}<time>{{ latest.date }}</time></h3>
     <div class="scroll">
-      <ul>
-        <li v-for="item in latest.items" :key="item.title">
-          <svg v-if="stickers[item.art]" viewBox="0 0 80 60" aria-hidden="true" v-html="stickers[item.art]"></svg>
-          <img v-else :src="lookImage('object-' + item.art)" alt="" />
-          <div>
-            <h4>{{ item.title }}</h4>
-            <p>{{ item.text }}</p>
-          </div>
-        </li>
-      </ul>
+      <section v-for="n in current" :key="n.version">
+        <h3><b>{{ n.version }}</b>{{ n.title }}<time>{{ n.date }}</time></h3>
+        <ul>
+          <li v-for="item in n.items" :key="item.title">
+            <svg v-if="stickers[item.art]" viewBox="0 0 80 60" aria-hidden="true" v-html="stickers[item.art]"></svg>
+            <img v-else :src="lookImage('object-' + item.art)" alt="" />
+            <div>
+              <h4>{{ item.title }}</h4>
+              <p>{{ item.text }}</p>
+            </div>
+          </li>
+        </ul>
+      </section>
       <details v-for="n in older" :key="n.version">
         <summary>{{ n.version }} · {{ n.title }}</summary>
         <p v-for="item in n.items" :key="item.title"><b>{{ item.title }}</b>：{{ item.text }}</p>
@@ -44,6 +48,9 @@ const [latest, ...older] = NEWS
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: #edd7a7 transparent;
+}
+.news section + section {
+  margin-top: 1.25em;
 }
 .news h3 {
   display: flex;

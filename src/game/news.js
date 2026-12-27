@@ -1,7 +1,104 @@
 // What each release brought, newest first. A small release may go without an
 // entry: the latest one opens once, and each island remembers in its own save
-// which ones it has shown. `art` is an object id or a journal sticker.
+// which ones it has shown. `since` includes earlier releases in the same
+// announcement, down to that version. `art` is an object id or a journal sticker.
 export const NEWS = [
+  {
+    version: '0.5.0',
+    since: '0.4.2',
+    date: '2026-12-27',
+    title: '叮叮！海风有轨电车通车啦',
+    items: [
+      {
+        art: 'tramCar',
+        title: '给小岛铺一条电车线',
+        text: '在室外打开「建造 → 电车」，用同一高度的轨道连通两座车站，电车就会自动发车。每条线一辆车，沿途停靠，到了终点再开回来。把轨道连成环线，就能坐着电车绕岛一圈！',
+      },
+      {
+        art: 'tramTrack',
+        title: '从家门口一路铺到海边',
+        text: '铺轨、设站都不耗材料。点格子或拖动鼠标铺轨，也可以开「连铺直线」点选起点和终点。过河先架木栈桥，转弯时轨道会自动接好。打开地图，绿圈是已通车的站，橙圈是还没通车的站。',
+      },
+      {
+        art: 'tramStop',
+        title: '站台等车，沿途拍照',
+        text: '空手点站牌或站台，车到就会自动上车。也可以点「立即上车」或直接点停靠的电车。沿途按 P 拍照，想下车时按 E、空格或移动就好。',
+      },
+      {
+        art: 'bridge',
+        title: '宽敞的车厢和木站台',
+        text: '车厢加大了，车站旁留一格同高度的空地，就会自动铺出木站台。没地方时，站牌会悬在轨道上方。修好了电车停靠和过弯时穿过站牌的问题。',
+      },
+      {
+        art: 'pine',
+        title: '远处的树影',
+        text: '远处的花果和松针用更简单的方式投下树影，树冠轮廓和近处的阴影细节依然保留。在支持的设备上，游戏还会把相同的物件合在一起绘制。',
+      },
+    ],
+  },
+  {
+    version: '0.4.5',
+    date: '2026-12-27',
+    title: '找回消失的裙摆',
+    items: [
+      {
+        art: 'closet',
+        title: '触屏设备上的衣装修复',
+        text: '修复了部分手机和平板上衣身、裙摆消失的问题。使用 WebGL 1 的设备上，衣服的花纹和颜色也能正常显示了。',
+      },
+    ],
+  },
+  {
+    version: '0.4.4',
+    date: '2026-12-26',
+    title: '去南岸捡贝壳吧',
+    items: [
+      {
+        art: 'music',
+        title: '粉色贝壳里藏着珍珠',
+        text: '跟着大地图上的贝壳标记去南岸沙滩，空手点一下粉色贝壳，就能捡到一颗珍珠。小动物的礼物、访客回礼和扭蛋奖励里的珍珠换成了星砂或琥珀。',
+      },
+      {
+        art: 'treasure',
+        title: '挖完一处，还有下一处',
+        text: '带上铲子去挖地图上的金星，能找到星砂或琥珀。只要有合适的空地，珍珠、星砂、琥珀各有至少两处，采集后立刻在别处补上。打开「小岛手账 → 目标」就能分别查看数量。',
+      },
+      {
+        art: 'backpack',
+        title: '背包里的东西更好找了',
+        text: '采集物分两列显示，数量一目了然。上下翻找时，分类和「前往出货」按钮会留在背包顶部。',
+      },
+      {
+        art: '小鹿',
+        title: '互动爱心与四季天气',
+        text: '互动时冒出的粉色爱心会朝向镜头，黄昏也能看清。移除了「微风」天气，四季都有晴天和多云，春夏秋会下小雨，冬天会飘雪。',
+      },
+    ],
+  },
+  {
+    version: '0.4.3',
+    date: '2026-12-24',
+    title: '游乐园换新装',
+    items: [
+      {
+        art: 'carousel',
+        title: '十座游乐设施焕新',
+        text: '从海星沙坑到海风摩天轮，10 座设施都换了新造型，建造菜单里的小图也同步更新了。修好了乘坐时身体穿过设施、偏离座位的问题。滑滑梯时动作更连贯，蹦床也会随着脚步一起起伏。',
+      },
+    ],
+  },
+  {
+    version: '0.4.2',
+    date: '2026-12-21',
+    title: '拍照时藏起工具标记',
+    items: [
+      {
+        art: 'spyglass',
+        title: '手绘标题与拍照修复',
+        text: '标题页换上了手绘的「海风茶话会」标志。打开相机后，工具的瞄准标记会自动隐藏，取景和成片里都看不到它。还修复了刚进岛或坐下时意外出现脚印、水花等特效的问题。',
+      },
+    ],
+  },
   {
     version: '0.4.1',
     date: '2026-12-21',
