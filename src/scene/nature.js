@@ -105,7 +105,7 @@ export function fruitModel(p, id, x, y, z, s = 1) {
   ball(g, '#fff0bb', -0.08, 0.106, 0.124, 0.035, 0.043, 0.017, 8).setRotation(-0.45, -0.21, -0.41)
 }
 // A wavy lathed profile gives the crowns a rounded, scalloped outline.
-function crown(p, color, y, r, h, seed, pine = false) {
+function crown(p, color, y, r, h, seed, pine = false, shadow = false) {
   const m = lathe(
     p,
     color,
@@ -150,7 +150,7 @@ function crown(p, color, y, r, h, seed, pine = false) {
     colors[j + 1] *= k
     colors[j + 2] *= k
   }
-  if (!pine) return
+  if (!pine || shadow) return
   const random = rand(seed)
   for (let i = 0; i < 11; i++) {
     const a = i * 2.4 + seed,
@@ -187,11 +187,11 @@ function trunk(p) {
     ball(p, '#78452e', d * 0.114, 0.53 + d * 0.17, 0.202, 0.028, 0.117, 0.014, 7)
   }
 }
-function foliage(p, id, bare, season) {
+function foliage(p, id, bare, season, shadow = false) {
   const shade = seasonColors[season][id]
   if (id === 'pine') {
     for (let i = 0; i < 3; i++)
-      crown(p, shade[i], 0.93 + i * 0.69, 1.02 - i * 0.143, 1.48, i + 1, true)
+      crown(p, shade[i], 0.93 + i * 0.69, 1.02 - i * 0.143, 1.48, i + 1, true, shadow)
     return
   }
   crown(p, shade[0], 1.59, 1.169, 1.18, 137)
@@ -202,7 +202,8 @@ function foliage(p, id, bare, season) {
       const a = i * 2.4
       const g = group(p).setRotation(0, a, 0)
       const top = i % 2 === 0
-      bloom(g, 0, top ? 3.05 : 2.34, top ? 0.72 : 1.06, i % 3 ? '#fff7ee' : '#ffcad4', 0.78, 5)
+      if (shadow) ball(g, shade[1], 0, top ? 3.05 : 2.34, top ? 0.72 : 1.06, 0.09, 0.08, 0.05, 5)
+      else bloom(g, 0, top ? 3.05 : 2.34, top ? 0.72 : 1.06, i % 3 ? '#fff7ee' : '#ffcad4', 0.78, 5)
     }
   }
   if (!bare)
@@ -215,8 +216,14 @@ function foliage(p, id, bare, season) {
       [2.77, 1.712, 1.17],
       [3.48, 2.54, 0.96],
     ]) {
-      fruitModel(p, id, Math.sin(a) * r, y, Math.cos(a) * r)
+      if (shadow) ball(p, shade[0], Math.sin(a) * r, y, Math.cos(a) * r, 0.18, 0.18, 0.17, 8)
+      else fruitModel(p, id, Math.sin(a) * r, y, Math.cos(a) * r)
     }
+}
+// Keep the trunk and scalloped canopy. Small decorations need only a silhouette.
+export function treeShadow(p, o, season) {
+  trunk(p)
+  foliage(p, o.id, o.refill, season, true)
 }
 export function stones(p) {
   const random = rand(323)

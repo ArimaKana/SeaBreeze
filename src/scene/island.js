@@ -24,7 +24,7 @@ import { stage } from './light.js'
 import { canvas2d, library, picture, surface, group, box, ball, cyl, ring, turn, rod, shape, join } from './shapes.js'
 import { toolEffects, beachSteps, aimMarker, wetSoil, heartEffect } from './effects.js'
 import { playerModel } from './player.js'
-import { nature } from './nature.js'
+import { nature, treeShadow } from './nature.js'
 import { cropForm } from './crops.js'
 import { recycler } from './recycler.js'
 import { isCrop } from '../game/farm.js'
@@ -374,7 +374,9 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       const c = center(o)
       const mask = connections(a, o)
       const name = form(o, mask)
-      const entity = lib.spawn(world, name, (p) => model(p, o, mask))
+      const decorations = o.id === 'pine' || !o.refill || (ui.season === '春' && o.id !== 'orange')
+      const proxy = isTree(o) && !o.ready && decorations ? (p) => treeShadow(p, o, ui.season) : null
+      const entity = lib.spawn(world, name, (p) => model(p, o, mask), true, true, proxy)
       entity.transform.setPosition(c.x, 0, c.z)
       const angle = (mask || isTrack(o) ? 0 : o.rot || 0) * 90 + (isTree(o) ? Math.sin(o.x * 6.726 + o.z) * 14 : 0)
       entity.transform.setRotation(0, angle, 0)

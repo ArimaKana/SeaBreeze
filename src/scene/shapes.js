@@ -142,18 +142,28 @@ export function library(engine) {
     }
     return Array.from(batches, ([mat, list]) => ({ mat, mesh: createModelMesh(engine, join(list)) }))
   }
-  function spawn(parent, id, make, cast = true, receive = true) {
+  function spawn(parent, id, make, cast = true, receive = true, makeShadow = null) {
     let batches = cache.get(id)
     if (!batches) {
       const node = group()
       make(node)
       batches = bake(node)
+      if (makeShadow && batches.length === 1 && 'shadowMesh' in MeshRenderer.prototype) {
+        const proxy = group(), parts = []
+        makeShadow(proxy)
+        proxy.collect(null, parts)
+        batches[0].shadow = createModelMesh(engine, join(parts.map((part) => part.geom)))
+      }
       cache.set(id, batches)
     }
     const entity = parent.createChild(id)
-    for (const { mesh, mat } of batches) {
+    for (const { mesh, mat, shadow } of batches) {
       const r = entity.createChild('mesh').addComponent(MeshRenderer)
       r.mesh = mesh
+      if (shadow) {
+        r.shadowMesh = shadow
+        r.shadowMeshMaxHeight = 0.35
+      }
       r.setMaterial(mat)
       r.enableVertexColor = true
       r.castShadows = cast
@@ -165,7 +175,10 @@ export function library(engine) {
     const batches = cache.get(entity.name)
     cache.delete(entity.name)
     entity.destroy()
-    for (const b of batches || []) b.mesh.destroy()
+    for (const b of batches || []) {
+      b.mesh.destroy()
+      b.shadow?.destroy()
+    }
   }
   return { engine, spawn, base, glow, release }
 }
