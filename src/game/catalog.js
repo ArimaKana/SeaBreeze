@@ -78,6 +78,8 @@ export const garden = {
   bridge: '木栈桥',
   pot: '陶盆绿植',
 }
+export const tramParts = { tramTrack: '电车轨道', tramStop: '电车站' }
+export const isTrack = (o) => o?.id === 'tramTrack' || o?.id === 'tramStop' || (o?.id === 'bridge' && !!o.tram)
 export const facilities = {
   carousel: '旋转木马',
   ferrisWheel: '海风摩天轮',
@@ -289,6 +291,7 @@ export const rooms = [
 ]
 export const furnitureNames = Object.assign({}, ...Object.values(furniture), ...sets.map((t) => t.items))
 export const names = {
+  ...tramParts,
   ...plants,
   ...garden,
   ...oriental,
@@ -427,6 +430,8 @@ export const small = [
   'forestRug',
   'hearthRug',
   'bridge',
+  'tramTrack',
+  'tramStop',
   'rubber',
 ]
 export const isTree = (o) => !!o && trees.includes(o.id)

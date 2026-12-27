@@ -18,6 +18,7 @@ import {
   CloudRain,
   CloudSnow,
   Aperture,
+  TramFront,
   Users,
 } from 'lucide-vue-next'
 import { NEWS } from '../game/news.js'
@@ -44,6 +45,7 @@ const date = computed(() => formatDate(ui))
 const seasonIcon = { 春: Flower2, 夏: Sun, 秋: Leaf, 冬: Snowflake }
 const weatherIcon = { sunny: Sun, cloudy: Cloud, rain: CloudRain, snow: CloudSnow }
 const cameraFilter = computed(() => (ui.camera ? filterCss(ui.camera.filter) : 'none'))
+const jumpLabel = computed(() => ui.activity?.waiting ? '离开' : ui.activity ? '下来' : '跳跃')
 function keyup(e) {
   game.keys.delete(e.code)
 }
@@ -228,7 +230,13 @@ function press() {
             <span class="cream"><Icon :id="id" /></span><b>{{ ui.inside && id === 'build' ? '装修' : label }}</b>
           </button>
         </nav>
-        <div class="dock cream" v-if="!ui.party && !ui.visitorChat">
+        <div class="tram-ride cream line" v-if="ui.activity?.kind === 'tram'">
+          <b class="line"><TramFront />{{ ui.activity.line }} 号{{ ui.activity.loop ? '环线' : '线' }}</b>
+          <span v-if="ui.activity.waiting">{{ ui.activity.station + 1 }} 号站候车 · 到站自动上车</span>
+          <span v-else-if="ui.activity.at >= 0">停靠 {{ ui.activity.at + 1 }} 号站</span>
+          <span v-else>下一站 {{ ui.activity.next + 1 }} 号站</span>
+        </div>
+        <div class="dock cream" v-else-if="!ui.party && !ui.visitorChat">
           <button
             v-for="(t, i) in tools"
             :key="t.id"
@@ -245,12 +253,13 @@ function press() {
         <div class="actions">
           <b v-if="ui.boost > 0 && !ui.party" class="rush">汽水加速 {{ Math.ceil(ui.boost) }}s</b>
           <div class="movement" v-if="!ui.party">
-            <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> {{ ui.chase ? '移动 · 拖动鼠标转视角' : '跑步' }}
+            <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>
+            {{ ui.activity?.waiting ? '取消候车' : ui.activity?.car ? '下车' : ui.chase ? '移动 · 拖动鼠标转视角' : '跑步' }}
           </div>
           <button
             class="jump"
-            :aria-label="ui.activity ? '下来' : '跳跃'"
-            :title="ui.activity ? '下来 (Space)' : '跳跃 (Space)'"
+            :aria-label="jumpLabel"
+            :title="jumpLabel + ' (Space)'"
             :class="{ airborne: ui.air }"
             @pointerdown="game.jump()"
             @click="
@@ -259,7 +268,7 @@ function press() {
               }
             "
           >
-            <kbd>空格</kbd><ChevronsUp />{{ ui.activity ? '下来' : '跳跃' }}
+            <kbd>空格</kbd><ChevronsUp />{{ jumpLabel }}
           </button>
           <button
             v-if="!ui.party"

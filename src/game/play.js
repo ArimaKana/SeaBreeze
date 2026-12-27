@@ -75,6 +75,8 @@ import {
   floors,
   garden,
   oriental,
+  tramParts,
+  isTrack,
   facilities,
   houseStyles,
   furniture,
@@ -123,6 +125,8 @@ import {
   isSea,
 } from './world.js'
 import { isLandBeyondBuild, airWallHit, EDGE_MIN, EDGE_MAX } from './town.js'
+import { arrive, stepTram, tramNetwork } from './tram.js'
+import { wallPath } from './walls.js'
 import { unread, markRead } from './news.js'
 import {
   RIDE_META,
@@ -298,6 +302,8 @@ export function createGame(s, storage) {
     plantFrom: null,
     plantTo: null,
     plantCount: null,
+    linking: false,
+    trackFrom: null,
     pan: { x: s.player.x, z: s.player.z },
     undo: 0,
     ...islandTime(s),
@@ -370,6 +376,8 @@ export function createGame(s, storage) {
     history = [],
     rides = new Map()
   let buildStart = null
+  let trams = tramNetwork(s.island)
+  let tramsBeforeBuild = null
   let pianoIdx = 0,
     bookIdx = 0,
     globeIdx = 0,
@@ -1058,7 +1066,48 @@ export function createGame(s, storage) {
     const o = s[act.area]?.items?.[key(act.x, act.z)]
     return o && o.id === act.id ? o : null
   }
+  // Stay beside the sign until the car arrives. Skipping advances this one
+  // line to the stop, with the same boarding animation and departure time.
+  function syncPassenger(skip = false) {
+    const act = ui.activity
+    const stop = trams.byStop.get(key(act.x, act.z))
+    if (!stop) return leaveActivity(true, null, true)
+    const { line, index } = stop
+    const car = line.car
+    if (act.waiting) {
+      if (skip) arrive(line, index)
+      if (car.at !== index) return
+      car.time = Math.min(car.time, -1.4)
+      act.waiting = false
+      act.age = 0
+      act.car = car
+      sound(2)
+      hint()
+    }
+    if (act.at === -1 && car.at >= 0) sound(1)
+    act.at = car.at
+    act.next = car.next
+    // Save and dismount beside the moving car, never back at the origin.
+    // On a narrow bridge the current rail itself is always safe to stand on.
+    const c = cell(car)
+    if (act.tile === key(c.x, c.z)) return
+    act.tile = key(c.x, c.z)
+    ui.pos = c
+    const dx = Math.abs(Math.cos(car.angle)) > 0.7 ? 1 : 0
+    const dz = 1 - dx
+    const sides = [{ x: c.x + dx, z: c.z + dz }, { x: c.x - dx, z: c.z - dz }]
+    act.exit = sides.find(({ x, z }) =>
+      !isTrack(s.island.items[key(x, z)]) && walkable(s, x, z) &&
+      levelAt(s.island, x, z) === levelAt(s.island, c.x, c.z),
+    ) || c
+    dirty = true
+  }
   function enterActivity(o) {
+    const stop = o.id === 'tramStop' && trams.byStop.get(key(o.x, o.z))
+    if (o.id === 'tramStop' && !stop) {
+      note('这座车站还没通车，去「建造 → 电车」用同层轨道连通两站吧')
+      return false
+    }
     const area = areaKey(s)
     const a = areaOf(s)
     const cur = cell(s.player)
@@ -1081,10 +1130,11 @@ export function createGame(s, storage) {
     ui.fishing = null
     ui.swing = 0
     ui.air = null
-    const kind = RIDE_META[o.id]?.kind || SEAT_SPECS[o.id]?.kind || 'sit'
+    const kind = stop ? 'tram' : RIDE_META[o.id]?.kind || SEAT_SPECS[o.id]?.kind || 'sit'
     const cfg = transitionConfig(o.id)
     ui.activity = {
       kind,
+      ...(stop && { waiting: true, line: stop.line.number, loop: stop.line.loop, station: stop.index }),
       area,
       x: o.x,
       z: o.z,
@@ -1105,6 +1155,12 @@ export function createGame(s, storage) {
         duration: cfg.mountDuration,
         arc: cfg.mountArc,
       },
+    }
+    if (stop) {
+      ui.toast = ''
+      syncPassenger()
+      hint()
+      return true
     }
     const pose = activityPose(ui.activity, o)
     if (pose) Object.assign(s.player, { x: pose.x, z: pose.z, angle: pose.angle })
@@ -1141,6 +1197,7 @@ export function createGame(s, storage) {
       const isSlideLanding = act.id === 'slide' && curPose.done
       ui.transition = {
         kind: 'dismount',
+        tramLine: act.line,
         rideCenter: isFacility(actObj) ? center(actObj) : null,
         pose: curPose.pose || 'sit',
         fromX: curPose.x,
@@ -2158,7 +2215,8 @@ export function createGame(s, storage) {
       ui.visitorChat = null
     }
     if (ui.activity && !point) {
-      if (isBoostableActivity(ui.activity)) boostActivity()
+      if (ui.activity.waiting) syncPassenger(true)
+      else if (isBoostableActivity(ui.activity)) boostActivity()
       else leaveActivity()
       return
     }
@@ -2207,6 +2265,7 @@ export function createGame(s, storage) {
       (nearItem || dist(p, s.player) <= 2.6)
     ) {
       turnTo(center(o))
+      if (o.id === 'tramStop') return enterActivity(o)
       if (isTeaTable(o.id) || isStove(o.id)) return openParty(o)
       if (o.id === 'closet') return panel('wardrobe')
       if (isDisplay(o)) return openDisplay(o)
@@ -2525,15 +2584,22 @@ export function createGame(s, storage) {
     }
     if (ui.mode === 'build') {
       if (ui.tab === '植物' && ui.range) rangeTap(p)
-      else buildAt(p)
+      else if (ui.tab === '电车' && ui.pick === 'tramTrack' && ui.linking) {
+        ui.target = cell(p)
+        if (!ui.trackFrom) {
+          const msg = trackPlan(p, p).error
+          if (msg) return note(msg)
+          ui.trackFrom = cell(p)
+          sound()
+        } else if (layTrack(ui.trackFrom, cell(p))) ui.trackFrom = null
+      } else buildAt(p)
       return
     }
     if (ui.activity) {
       const cur = activityItem()
       const hit = kind ? null : itemAt(areaOf(s), round(p.x), round(p.z))
       if (hit && cur && hit === cur) {
-        if (isBoostableActivity(ui.activity)) boostActivity()
-        else leaveActivity()
+        action()
         return
       }
       leaveActivity(true)
@@ -3339,9 +3405,10 @@ export function createGame(s, storage) {
   function categories() {
     return s.inside
       ? ['家具', '陈列', '地面', '墙体', '移动', '拆除']
-      : ['地面', '家具', '陈列', '地形', '植物', '庭院', '园林', '设施', '墙体', '移动', '拆除']
+      : ['地面', '家具', '陈列', '地形', '植物', '庭院', '园林', '设施', '电车', '墙体', '移动', '拆除']
   }
   function choices() {
+    if (ui.tab === '电车' && !s.inside) return tramParts
     if (ui.tab === '地形') return landTools
     if (ui.tab === '陈列') return displays
     if (ui.tab === '家具') {
@@ -3366,6 +3433,8 @@ export function createGame(s, storage) {
     )
   }
   function clearRange() {
+    ui.linking = false
+    ui.trackFrom = null
     ui.range = false
     ui.plantFrom = ui.plantTo = null
     ui.plantCount = null
@@ -3415,6 +3484,7 @@ export function createGame(s, storage) {
         .filter(([, o]) => o && isFacility(o))
         .map(([k]) => k),
     )
+    tramsBeforeBuild = trams
     ui.visitorTags = []
     buildStart = JSON.stringify([areaKey(s), areaOf(s), s.house])
     history.length = 0
@@ -3452,8 +3522,11 @@ export function createGame(s, storage) {
         note(`新设施建好啦！预计将陆续吸引 ${res.pending} 位访客前来游玩`, 3.4)
       } else if (gained > 0) {
         note(`新设施吸引了 ${gained} 位新访客正赶来游玩！当前访客 ${ui.visitorCount} 位`, 3.4)
+      } else if (tramsBeforeBuild && trams.lines.length > tramsBeforeBuild.lines.length) {
+        note('有轨电车通车啦！空手点站牌或停靠的电车就能乘车', 3.4)
       }
     }
+    tramsBeforeBuild = null
     save(true)
     sound(2)
   }
@@ -3463,6 +3536,8 @@ export function createGame(s, storage) {
       const [areaName, area, house] = JSON.parse(buildStart)
       s[areaName] = area
       s.house = house
+      trams = tramsBeforeBuild
+      tramsBeforeBuild = null
       ui.shapeRevision++
     }
     buildStart = null
@@ -3489,6 +3564,10 @@ export function createGame(s, storage) {
     ui.undo = history.length
   }
   function undo() {
+    if (ui.trackFrom) {
+      ui.trackFrom = null
+      return
+    }
     if (ui.lifted) {
       tab('移动')
       return
@@ -3501,6 +3580,7 @@ export function createGame(s, storage) {
     const [areaName, area, house] = JSON.parse(history.pop())
     s[areaName] = area
     s.house = house
+    if (!s.inside) trams = tramNetwork(area)
     ui.shapeRevision++
     ui.undo = history.length
     change()
@@ -3522,6 +3602,7 @@ export function createGame(s, storage) {
     if (ui.tab === '地形') {
       const { goal, ids } = reliefPlan(p)
       if (ids.length) return ''
+      if (isTrack(o)) return '请先拆除轨道再调整高度'
       if (atHome(s, x, z) || dist(entry(s), p) < 0.1) return '房子和门前台阶需要平地'
       if (goal < 0 && (x === 0 || z === 0 || x === a.w - 1 || z === a.h - 1)) return '最外圈不能低于海面'
       if (levelAt(a, x, z) === goal) return ui.pick === 'flatten' ? '这里已经是平地' : '已达高度限制'
@@ -3530,12 +3611,13 @@ export function createGame(s, storage) {
     if (ui.tab === '移动' && !ui.lifted) {
       if (atHome(s, x, z)) return '在房屋菜单中为小屋选址'
       if (!o || o.id === 'hole') return '点击要移动的物件'
+      if (o.id === 'bridge' && o.tram) return '拆掉桥上的轨道后才能移动栈桥'
       if (o.id === 'bridge' && dist(s.player, p) < 0.72) return '先从桥上走开吧'
       return ''
     }
     if (ui.tab === '拆除') {
       if (atHome(s, x, z)) return '在房屋菜单中为小屋选址'
-      if (o?.id === 'bridge' && dist(s.player, p) < 0.72) return '先从桥上走开吧'
+      if (o?.id === 'bridge' && !o.tram && dist(s.player, p) < 0.72) return '先从桥上走开吧'
       if (o?.show?.length) return '先把里面的鱼虫取出来吧'
       if (binCount(o?.bin)) return '先把回收箱里的东西取出来吧'
       if (o?.tea || o?.treats?.length) return '先把桌上的茶点取下来吧'
@@ -3588,13 +3670,23 @@ export function createGame(s, storage) {
       sound(1)
       return true
     }
-    if (ui.lifted) {
+    const railEdit = tramParts[id] || (ui.tab === '拆除' && isTrack(o))
+    if (id === 'tramTrack' && o?.id === 'bridge') {
+      if (ui.lifted) {
+        delete a.items[key(ui.lifted.x, ui.lifted.z)]
+        tab('移动')
+      }
+      o.tram = true
+    } else if (ui.lifted) {
       const item = ui.lifted
-      delete a.items[key(item.x, item.z)]
+      if (item.id === 'tramStop') put(a, 'tramTrack', item.x, item.z)
+      else delete a.items[key(item.x, item.z)]
       put(a, id, x, z, ui.rot, { ...item, x, z, rot: ui.rot })
       tab('移动')
     } else if (ui.tab === '拆除') {
-      if (o) delete a.items[key(o.x, o.z)]
+      if (o?.id === 'tramStop') put(a, 'tramTrack', x, z)
+      else if (o?.id === 'bridge' && o.tram) delete o.tram
+      else if (o) delete a.items[key(o.x, o.z)]
       else paint(a, x, z, s.inside ? 'oak' : 'grass')
     } else if (ui.tab === '地面') paint(a, x, z, id)
     else if (id === 'house') {
@@ -3606,9 +3698,51 @@ export function createGame(s, storage) {
       return true
     } else if (isCrop({ id })) plantSeedling(id, x, z, ui.rot)
     else put(a, id, x, z, ui.rot)
+    if (railEdit) trams = tramNetwork(a)
     sound(0)
     change()
     ui.toast = ''
+    return true
+  }
+  // Plan against a scratch item layer so a bad span never builds half a line.
+  // Drag and two-tap builds both preserve existing stops and bridge decks.
+  function trackPlan(from, to) {
+    const a = s.island
+    from = cell(from)
+    to = cell(to)
+    if (!inside(a, from.x, from.z) || !inside(a, to.x, to.z)) return { cells: [], error: '超出可建范围了' }
+    const cells = [from, ...wallPath(from, to)]
+    if (ui.linking && from.x !== to.x && from.z !== to.z) return { cells, error: '请选择同一行或同一列的终点' }
+    const preview = { ...s, island: { ...a, items: { ...a.items } } }
+    const edits = []
+    for (const p of cells) {
+      if (levelAt(a, p.x, p.z) !== levelAt(a, from.x, from.z)) return { cells, error: '轨道需要同一高度，请先整平' }
+      const k = key(p.x, p.z), o = a.items[k]
+      if (isTrack(o)) continue
+      const error = canBuild(preview, 'tramTrack', p.x, p.z)
+      if (error) return { cells, error }
+      if (o?.id === 'bridge') preview.island.items[k] = { ...o, tram: true }
+      else put(preview.island, 'tramTrack', p.x, p.z)
+      edits.push(preview.island.items[k])
+    }
+    return { cells, edits }
+  }
+  function layTrack(from, to, dragging = false) {
+    if (s.inside || ui.mode !== 'build' || ui.tab !== '电车' || ui.pick !== 'tramTrack') return false
+    const { edits, error } = trackPlan(from, to)
+    if (error) {
+      note(error)
+      return false
+    }
+    ui.toast = ''
+    if (edits.length) {
+      snapshot()
+      for (const o of edits) s.island.items[key(o.x, o.z)] = o
+      trams = tramNetwork(s.island)
+      change()
+      if (!stroke) sound(0)
+      if (dragging) stroke = true
+    }
     return true
   }
   // Crops have to be grown; trees and flowers are scenery and arrive in bloom.
@@ -3738,6 +3872,10 @@ export function createGame(s, storage) {
     if (now > toastUntil) ui.toast = ''
     if (ui.panel) return
     elapsed += dt
+    if (ui.mode !== 'build' && !s.inside) {
+      for (const line of trams.lines) stepTram(line, dt)
+      if (ui.activity?.kind === 'tram') syncPassenger()
+    }
     if (ui.transition) {
       ui.transition.elapsed += dt
       if (ui.transition.elapsed >= ui.transition.duration) ui.transition = null
@@ -4142,7 +4280,7 @@ export function createGame(s, storage) {
     }
     if (ui.mode === 'build') {
       if (k === 'KeyB') finish()
-      if (k === 'KeyR') ui.rot = (ui.rot + 1) % 4
+      if (k === 'KeyR' && !tramParts[ui.pick]) ui.rot = (ui.rot + 1) % 4
       if (k === 'KeyZ') undo()
       if (k === 'KeyM' && !s.inside) panel('map')
       return
@@ -4172,6 +4310,7 @@ export function createGame(s, storage) {
     visitorCycle,
     journal,
     rides,
+    get trams() { return trams },
     attraction: () => islandAttraction(s),
     visitorSummary,
     nearbyVisitors: (range) => nearbyVisitors(visitors, s.player, range),
@@ -4244,6 +4383,8 @@ export function createGame(s, storage) {
     undo,
     problem,
     buildAt,
+    trackPlan,
+    layTrack,
     plantAt,
     plantPlan,
     range,

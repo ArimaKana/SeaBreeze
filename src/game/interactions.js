@@ -3,6 +3,7 @@
 // Pure logic (no DOM or Galacean dependency) so unit tests and 3D scene share
 // the exact same geometry, labels and animation phase formulas.
 import { center, facilities, furnitureNames, garden, oriental, names } from './catalog.js'
+import { TRAM_SEAT } from './tram.js'
 
 const DEG = 180 / Math.PI
 const TAU = Math.PI * 2
@@ -458,7 +459,7 @@ export function hasGenericInteraction(o) {
 // Floor mats are walkable on click (never stop 1.42m away to sit), whereas all
 // other interactive items trigger walk-up + interact when clicked.
 export function isClickInteractive(o) {
-  return !!o && !isFloorMat(o.id) && hasGenericInteraction(o)
+  return o?.id === 'tramStop' || (!!o && !isFloorMat(o.id) && hasGenericInteraction(o))
 }
 
 export function isLightOn(o, hour, inside = false) {
@@ -478,6 +479,7 @@ export function isToggleOn(o) {
 export function interactionLabel(o, hour = 12, inside = false) {
   if (!o) return ''
   const id = o.id
+  if (id === 'tramStop') return '乘车'
   if (RIDE_META[id]) return RIDE_META[id].label
   if (SEAT_SPECS[id]) return SEAT_SPECS[id].label
   if (isLightItem(id)) return isLightOn(o, hour, inside) ? '关灯' : '开灯'
@@ -493,6 +495,7 @@ export function interactionLabel(o, hour = 12, inside = false) {
 
 export function activityActionLabel(act) {
   if (!act) return ''
+  if (act.kind === 'tram') return act.waiting ? '立即上车' : '下车'
   if (RIDE_META[act.id]?.boostLabel) return RIDE_META[act.id].boostLabel
   if (SEAT_SPECS[act.id]?.boostLabel) return SEAT_SPECS[act.id].boostLabel
   return '起身'
@@ -604,6 +607,10 @@ export function pickSeatIndex(o, player, startPhase = 0) {
 
 // Advance an active ride/seat phase (and any active mount transition) by dt seconds.
 export function stepActivityPhase(act, dt) {
+  if (act.waiting) {
+    act.age += dt
+    return
+  }
   const mounting = !!act.mount
   if (act.mount) {
     act.mount.elapsed += dt
@@ -645,6 +652,11 @@ export function stepActivityPhase(act, dt) {
 
 function rawActivityPose(act, o) {
   const id = o.id
+  if (id === 'tramStop') {
+    if (act.waiting || !act.car) return null
+    const { x, z, angle } = act.car
+    return { x, z, angle, y: TRAM_SEAT, pose: 'sit', camLift: 0.25 }
+  }
   const phase = act.phase || 0
   const boost = act.boost || 0
   const rideAge = act.mount ? 0 : Math.max(0, (act.age || 0) - (act.mountDuration || 0))

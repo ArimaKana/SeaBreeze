@@ -1,4 +1,4 @@
-import { inside, round, clamp, tiles, largeItems } from './catalog.js'
+import { inside, round, clamp, tiles, largeItems, isTrack, key } from './catalog.js'
 
 export const STEP = 0.64
 export const BOTTOM = -1
@@ -69,6 +69,7 @@ export function reliefEdits(s, p, diameter, level, tool) {
   for (let z = z1; z <= z2; z++)
     for (let x = x1; x <= x2; x++) {
       if ((Math.abs(x - h.x) <= 2 && Math.abs(z - h.z) <= 1) || (x === h.x && z === h.z + 2)) continue
+      if (isTrack(a.items[key(x, z)])) continue
       if (level < 0 && (x === 0 || x === a.w - 1 || z === 0 || z === a.h - 1)) continue
       const current = levelAt(a, x, z)
       if ((tool === 'raise' && current >= level) || (tool === 'lower' && current <= level)) continue

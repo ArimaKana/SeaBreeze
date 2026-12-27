@@ -8,6 +8,7 @@ import { outfits } from '../game/outfits.js'
 import { makeFace } from './face.js'
 import { DEG, clamp, lerp, smooth, computeVertexNormals, paintGeom } from './geometry.js'
 import { MODEL_SCALE, ANKLE, footOf, hipOf, spring, strideOf, strokeOf } from './gait.js'
+import { isTrack } from '../game/catalog.js'
 
 const cream = '#fff5d9',
   leather = '#d67a3f',
@@ -572,7 +573,8 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
     const poseBounce = photoPose === 'cheer' ? Math.abs(Math.sin(time * 4.4)) * 0.042 : 0
     const idle = (1 - walk) * Math.sin(time * 1.52)
     const yawTwist = (hit - prep) * twist
-    root.transform.setPosition(player.x, elevation + (groundItem?.id === 'bridge' ? 0.135 : 0) + 0.004 + poseBounce, player.z)
+    const deck = groundItem?.id === 'bridge' ? 0.135 : isTrack(groundItem) ? 0.09 : 0
+    root.transform.setPosition(player.x, elevation + deck + 0.004 + poseBounce, player.z)
     root.transform.setRotation(0, yaw * DEG, 0)
     const shift = -lerp(0.03, 0.014, run) * sway + 0.009 * idle
     hips.transform.setPosition(shift, hipY, 0)

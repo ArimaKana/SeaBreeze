@@ -45,6 +45,8 @@ import {
   Images,
   Aperture,
   FerrisWheel,
+  TramFront,
+  Route,
   Users,
 } from 'lucide-vue-next'
 import {
@@ -54,6 +56,7 @@ import {
   houseStyles,
   furniture,
   facilities,
+  tramParts,
   themes,
   floors,
   names,
@@ -101,6 +104,7 @@ const tabs = {
   庭院: House,
   园林: Landmark,
   设施: FerrisWheel,
+  电车: TramFront,
   墙体: BrickWall,
   家具: Armchair,
   陈列: Frame,
@@ -167,6 +171,16 @@ const shown = computed(() => {
 const choices = computed(() => game.choices())
 const choiceCount = computed(() => Object.keys(choices.value).length)
 const facilityTotal = Object.keys(facilities).length
+const rail = computed(() => {
+  void ui.groundRevision
+  const { nodes, stops, byStop, lines } = game.trams
+  const loops = lines.filter((l) => l.loop).length
+  const pending = stops - byStop.size
+  const tip = stops < 2 ? '用同层轨道连通两座车站就能发车'
+    : pending ? `还有 ${pending} 座车站未通车，请检查断轨和高度`
+    : `往返线 ${lines.length - loops} 条 · 环线 ${loops} 条 · 空手点站牌乘车`
+  return { tracks: nodes.size, stops, count: lines.length, tip }
+})
 const house = computed(() => {
   void ui.revision
   return rooms[s.house.level]
@@ -208,6 +222,8 @@ watch(choices, async (next) => {
   measure()
 })
 function select(id) {
+  ui.linking = false
+  ui.trackFrom = null
   ui.pick = id
   ui.rot = 0
   game.sound()
@@ -257,7 +273,7 @@ const canFull = !!document.fullscreenEnabled
         <button
           v-if="!moving"
           class="pill"
-          :disabled="!ui.undo && !ui.lifted"
+          :disabled="!ui.undo && !ui.lifted && !ui.trackFrom"
           @click="game.undo()"
           title="撤销 (Z)"
         >
@@ -281,6 +297,12 @@ const canFull = !!document.fullscreenEnabled
         </p>
         <p v-else-if="ui.tab === '移动' && !ui.lifted">选择要移动的物件</p>
         <p v-else-if="ui.tab === '设施' && !choiceCount">游乐设施需先在手作页解锁</p>
+        <p v-else-if="ui.tab === '电车'">
+          {{ choices[ui.pick] }}
+          <span v-if="ui.pick === 'tramStop'">点击陆地或已有轨道设站</span>
+          <span v-else-if="ui.linking">{{ ui.trackFrom ? '再点同一行或同一列的终点' : '点一格选起点' }}</span>
+          <span v-else>{{ coarse ? '点格子铺轨' : '点击或拖动铺轨' }} · 自动转弯 · 可铺上栈桥</span>
+        </p>
         <p v-else-if="ui.tab === '植物'">
           {{ choices[ui.pick] }}
           <span v-if="!ui.range"
@@ -295,6 +317,15 @@ const canFull = !!document.fullscreenEnabled
         <p v-else>
           {{ choices[ui.pick] || names[ui.pick] }} <span> {{ ui.tab === '墙体' ? '相邻自动转角' : grid }} </span>
         </p>
+        <button
+          v-if="ui.tab === '电车' && ui.pick === 'tramTrack'"
+          class="pill"
+          :class="{ primary: ui.linking }"
+          :aria-pressed="ui.linking"
+          @click="ui.linking = !ui.linking; ui.trackFrom = null; game.sound()"
+        >
+          <Route />连铺直线
+        </button>
         <button
           v-if="ui.tab === '植物'"
           class="pill"
@@ -312,7 +343,7 @@ const canFull = !!document.fullscreenEnabled
           <BookOpen />手作解锁 ({{ choiceCount }}/{{ facilityTotal }})
         </button>
         <button
-          v-if="ui.lifted || (!['地面', '地形', '拆除', '植物', '移动'].includes(ui.tab) && ui.pick)"
+          v-if="!tramParts[ui.pick] && (ui.lifted || (!['地面', '地形', '拆除', '植物', '移动'].includes(ui.tab) && ui.pick))"
           class="pill"
           @click="ui.rot = (ui.rot + 1) % 4"
         >
@@ -348,7 +379,7 @@ const canFull = !!document.fullscreenEnabled
       </div>
       <div v-if="ui.tab === '拆除'" class="trash"><Trash2 /> 拆除后可用撤销恢复</div>
       <div v-else-if="ui.tab === '移动'" class="trash">
-        <Move /> {{ ui.lifted ? '点击空地放下，也可以原地旋转' : '先点选物件，再点击新位置' }}
+        <Move /> {{ tramParts[ui.pick] ? '点击新位置，轨道会自动连接' : ui.lifted ? '点击空地放下，也可以原地旋转' : '先点选物件，再点击新位置' }}
       </div>
       <div v-else-if="ui.tab === '设施' && !choiceCount" class="trash facility-lock">
         <FerrisWheel /> 游乐设施需先在「小岛手账 → 手作」中集齐材料解锁
@@ -376,6 +407,26 @@ const canFull = !!document.fullscreenEnabled
         >
           {{ n }} × {{ n }}
         </button>
+      </div>
+      <div v-else-if="ui.tab === '电车'" class="line tram-tools">
+        <button
+          v-for="(label, id) in choices"
+          :key="id"
+          class="sample"
+          :class="{ on: ui.pick === id }"
+          :aria-pressed="ui.pick === id"
+          @click="select(id)"
+        >
+          <img :src="itemImage(id)" alt="" draggable="false" />
+          <span>{{ label }}</span>
+        </button>
+        <div class="tram-ticket line">
+          <img :src="itemImage('tramCar')" alt="" />
+          <div aria-live="polite">
+            <b>轨道 {{ rail.tracks }} 格 · 车站 {{ rail.stops }} 座 · {{ rail.count }} 条线通车</b>
+            <div>{{ rail.tip }}</div>
+          </div>
+        </div>
       </div>
       <div v-else class="shelf">
         <button :disabled="!left" @click="slide(-1)" aria-label="上一页"><ChevronLeft /></button>
@@ -438,6 +489,7 @@ const canFull = !!document.fullscreenEnabled
         <template v-else-if="ui.panel === 'map'">
           <MapView :game="game" large @goto="(p) => game.travel(p)" />
           <p class="explain">
+            <template v-if="rail.tracks">绿线为轨道 · 绿圈为通车站 · 橙圈为未通车站<br /></template>
             虚线内 50 × 50 格可建 · 金星挖宝 · 南岸捡贝壳得珍珠 · 蓝点为访客 · 点击地图{{
               ui.mode === 'build' ? '移动建造视角' : '快速前往'
             }}
@@ -703,6 +755,16 @@ const canFull = !!document.fullscreenEnabled
             <p>
               室外打开「建造 → 地形」，可抬高、挖低或整平，支持 1、3、5 格宽的笔刷。高度范围是 −1 到 3
               层，整平会恢复到 0 层。能直接走上一层，跳跃可以跨过两层台地、矮栅栏或窄水沟。落水会回到岸边。
+            </p>
+            <h3>海风有轨电车</h3>
+            <p>
+              在室外「建造 → 电车」点格子或拖动鼠标铺轨，也可以开「连铺直线」依次点起点和终点。过河先架木栈桥。
+              同层轨道会自动转弯，平行线路中间留一格。选「电车站」点陆地或轨道设站，连通两站就能发车。
+              拆掉站牌会留下轨道，拆掉桥上轨道会留下栈桥。
+            </p>
+            <p>
+              每条线一辆车，在首末站之间往返，围成环线就绕圈行驶。空手点站牌或靠近按 E 候车，到站自动上车。也可以直接点停靠的电车。
+              不想等可点「立即上车」。乘车时能拍照，按 E、跳跃或移动即可下车。
             </p>
             <h3>建造与搬家</h3>
             <p>

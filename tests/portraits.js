@@ -18,6 +18,7 @@ import {
   garden,
   floors,
   displays,
+  tramParts,
   isTree,
 } from '../src/game/catalog.js'
 import { craftModel } from '../src/scene/crafts.js'
@@ -25,6 +26,7 @@ import { nature } from '../src/scene/nature.js'
 import { furnitureModel } from '../src/scene/furniture.js'
 import { gardenModel } from '../src/scene/garden.js'
 import { playgroundModel } from '../src/scene/playground.js'
+import { trackModel, tramModel, tramCanopy } from '../src/scene/tram.js'
 import { displayModel } from '../src/scene/creatures.js'
 import { cottage, outdoor, partition } from '../src/scene/cottage.js'
 import { recycler } from '../src/scene/recycler.js'
@@ -150,6 +152,8 @@ export async function render(selection) {
   camera.entity.transform.setPosition(0, 1.65, 3)
   camera.entity.transform.lookAt(new Vector3(0, 0, 0))
   const objects = {
+    ...tramParts,
+    tramCar: '有轨电车',
     ...oriental,
     ...facilities,
     ...handmade,
@@ -164,10 +168,14 @@ export async function render(selection) {
     ? ids
     : Object.keys({ houses: oriental, facilities, displays, crafts: handmade }[selection] || objects)) {
     let mid, offsetX = 0
-    const yaw = { ferrisWheel: 14, springHorse: 56, carousel: 16, slide: 32 }[id] ?? 23
+    const yaw = { ferrisWheel: 14, springHorse: 56, carousel: 16, slide: 32, tramCar: 55, tramTrack: -35 }[id] ?? 23
     const model = lib.spawn(root, 'option', (p) => {
       const o = { id }
-      if (oriental[id]) gardenModel(p, id)
+      if (tramParts[id]) trackModel(p, id)
+      else if (id === 'tramCar') {
+        tramModel(p)
+        tramCanopy(p)
+      } else if (oriental[id]) gardenModel(p, id)
       else if (facilities[id]) playgroundModel(p, id, id === 'sandbox' ? { id, stage: 2 } : o, true)
       else if (handmade[id]) craftModel(p, id, true)
       else if (displays[id]) displayModel(p, o, true)
@@ -176,7 +184,7 @@ export async function render(selection) {
       else if (id === 'recycler') recycler(p, false)
       else if (['plaster', 'screen', 'panel'].includes(id)) partition(p, id)
       else outdoor(p, id)
-      if (facilities[id]) {
+      if (facilities[id] || tramParts[id] || id === 'tramCar') {
         // Measure the actual silhouette in the orthographic camera's plane.
         // Tall rides and asymmetric details like the balloon bouquet can
         // otherwise run off one edge while leaving space on the other.

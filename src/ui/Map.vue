@@ -1,7 +1,8 @@
 <script setup>
 import { watchEffect, ref } from 'vue'
 import { ground } from '../game/world.js'
-import { floors, isTree, isFacility, size, clamp } from '../game/catalog.js'
+import { floors, isTree, isFacility, isTrack, size, clamp } from '../game/catalog.js'
+import { trackEnds, trackPoint } from '../game/tram.js'
 import { coastZ, outerBeachTopZ, riverCenter, riverHalfWidth, townLayout } from '../game/town.js'
 import { seasonColors } from '../scene/seasons.js'
 const props = defineProps({ game: Object, large: Boolean })
@@ -116,10 +117,40 @@ watchEffect(() => {
       const [w, h] = size(o.id, o.rot || 0)
       c.fillStyle = '#f07c64cc'
       c.fillRect(o.x + 0.08, o.z + 0.08, w - 0.16, h - 0.16)
-    } else if (props.large) {
+    } else if (props.large && !isTrack(o)) {
       const [w, h] = size(o.id, o.rot || 0)
       c.fillStyle = '#62794177'
       c.fillRect(o.x + 0.12, o.z + 0.12, w - 0.24, h - 0.24)
+    }
+  }
+  const { nodes, byStop } = props.game.trams
+  if (nodes.size) {
+    c.beginPath()
+    for (const n of nodes.values()) {
+      const ends = trackEnds(n.mask)
+      for (let i = 0; i <= 4; i++) {
+        const pt = trackPoint(ends, i / 4)
+        const x = n.x + 0.5 + pt.x, z = n.z + 0.5 + pt.z
+        if (!i) c.moveTo(x, z)
+        else c.lineTo(x, z)
+      }
+    }
+    c.lineCap = 'round'
+    c.strokeStyle = '#fff6d8'
+    c.lineWidth = props.large ? 0.92 : 1.4
+    c.stroke()
+    c.strokeStyle = '#087569'
+    c.lineWidth = props.large ? 0.51 : 0.84
+    c.stroke()
+    for (const [k, n] of nodes) {
+      if (!n.stop) continue
+      c.beginPath()
+      c.arc(n.x + 0.5, n.z + 0.5, props.large ? 0.74 : 1.05, 0, Math.PI * 2)
+      c.fillStyle = '#fffcef'
+      c.fill()
+      c.lineWidth = props.large ? 0.4 : 0.6
+      c.strokeStyle = byStop.has(k) ? '#087569' : '#e26930'
+      c.stroke()
     }
   }
   if (props.large)

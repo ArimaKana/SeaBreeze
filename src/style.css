@@ -794,6 +794,7 @@ kbd {
 }
 .tray .groups {
   gap: 0.36em;
+  justify-content: safe center;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -1484,8 +1485,51 @@ kbd {
   max-width: 100%;
 }
 .tray .groups button {
-  padding-inline: 0.5em;
+  padding-inline: 0.39em;
   white-space: nowrap;
+}
+.tram-tools {
+  justify-content: center;
+  margin-top: 0.72em;
+}
+.tram-ticket {
+  margin-left: 0.54em;
+  padding: 0.38em 1.6em 0.38em 0.7em;
+  gap: 1.1em;
+  border-radius: 1.15em;
+  background: #e1f1db;
+  color: #256355;
+}
+.tram-ticket img {
+  width: 5em;
+  border-right: 0.16em dashed #a4c9ad;
+  padding-right: 0.75em;
+}
+.tram-ticket b {
+  display: block;
+  margin-bottom: 0.38em;
+  font-size: 1.08em;
+  color: #126955;
+}
+.tram-ride {
+  position: absolute;
+  left: 50%;
+  bottom: var(--base);
+  transform: translateX(-50%);
+  padding: 0.45em 1.35em 0.45em 0.45em;
+  gap: 0.96em;
+  border-radius: 3em;
+  pointer-events: none;
+}
+.tram-ride b {
+  color: #fffdeb;
+  background: #16866f;
+  border-radius: 2em;
+  padding: 0.55em 1em;
+}
+.tram-ride svg {
+  width: 1.48em;
+  height: 1.48em;
 }
 @media (max-width: 950px) {
   .tray .groups {

@@ -19,6 +19,7 @@ import {
   clamp,
 } from './catalog.js'
 import { isCrop, stageOf } from './farm.js'
+import { trackProblem } from './tram.js'
 
 export const SAVE = 'pomelo-isle-v1'
 const SIZE = 50
@@ -439,6 +440,8 @@ export function mature(s, now = Date.now()) {
 }
 export function canBuild(s, id, x, z, rot = 0, moving = null) {
   if (s.inside && Object.hasOwn(facilities, id)) return '游乐设施只能摆放在室外'
+  const rail = id === 'tramTrack' || id === 'tramStop'
+  if (s.inside && rail) return '有轨电车只能在室外建造'
   const a = areaOf(s),
     door = entry(s)
   const base =
@@ -454,6 +457,14 @@ export function canBuild(s, id, x, z, rot = 0, moving = null) {
     if (!passable({ id }) && cx === round(s.player.x) && cz === round(s.player.z)) return '这里站着自己呀'
     const soil = ground(a, cx, cz),
       o = itemAt(a, cx, cz)
+    if (rail) {
+      const msg = trackProblem(a, { x, z }, moving)
+      if (msg) return msg
+      if (id === 'tramStop' && o?.id === 'tramTrack') continue
+      if (id === 'tramTrack' && o?.id === 'bridge' && !o.tram) continue
+      if (id === 'tramTrack' && o?.tram) return '栈桥上已经铺了轨道'
+      if (soil === 'water') return id === 'tramTrack' ? '先在水面架好木栈桥再铺轨' : '车站需要建在陆地上'
+    }
     if (id === 'bridge' && soil !== 'water') return '把栈桥架在水面上吧'
     if (id !== 'bridge' && soil === 'water') return '这里是水面，先铺一块地吧'
     if (isPlant({ id }) && !['dirt', 'soil'].includes(soil)) return '植物只能在泥土或黑土里播种'
