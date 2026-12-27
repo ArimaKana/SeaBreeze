@@ -4,3 +4,4 @@ dist/
 .checks/
 promo/
 *.log
+.env.local

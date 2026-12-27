@@ -17,6 +17,18 @@ npm run dev
 
 打开终端显示的本机地址。若要让同一可信局域网内的手机或平板试玩，可运行 `npm run dev -- --host 0.0.0.0`，在设备上打开 Vite 显示的 Network 地址。移动端需要横屏，浏览器需支持 WebGL，建议开启硬件加速。
 
+### 切换 Galacean 引擎
+
+默认用 npm 锁定的 1.6.14。已有本地 Galacean 工程时，在游戏根目录的 `.env.local` 中写入以下配置，路径可以是绝对路径或相对于游戏根目录的路径。该文件不提交。
+
+```dotenv
+GALACEAN_ENGINE=../../galacean/engine
+```
+
+先在引擎目录用 `pnpm run b:module` 生成模块，已有最新产物可以跳过。游戏的 Vite 开发服务和生产构建会直接读 `packages/{core,math,rhi-webgl}/dist/module.js`，`npm test` 用同一目录下的 `main.js`。切换配置或重新编译引擎后重启开发服务。缺少本地产物时会报出具体路径。
+
+本地模式首次安装游戏依赖可用 `npm ci --omit=peer`，跳过三个 Galacean 包。已有依赖无需重装。若要切回 npm 版，将配置改为 `GALACEAN_ENGINE=npm` 或删除该项。之前跳过引擎包的环境需先执行一次普通的 `npm ci`。同名进程环境变量优先于文件配置。
+
 首次进入可以拖动角色转身、换装并点「出发上岛」。昵称来自 B 站 Toy 个人资料，未授权时显示「小柚」，昵称只读。捏脸页始终显示发型、眼睛、鼻子和嘴巴的缩略图及对应色板。未关注时使用默认形象，所有捏脸部件、颜色和随机造型显示锁标，换装不受影响。点任意带锁选项，关注作品的 UP 主后回到弹窗，点「刷新状态」。确认已关注时弹窗自动关闭，在当前分类解锁所有部件。还未关注时弹窗保留并显示提示。之前保存的捏脸选择也会在解锁后恢复。
 
 ## 标题页
@@ -174,6 +186,7 @@ npm run dev
 
 ```sh
 npm test
+npm run test:garments
 npm run build
 npm run preview
 npm run test:e2e
@@ -203,6 +216,10 @@ node tests/start.mjs
 菜单缩略图已随项目提供。修改模型后运行 `node tests/portraits.mjs` 可重新从 Galacean 场景生成缩略图，只改了几件时可以指定物品，例如 `node tests/portraits.mjs sofa,bed`。奶油原木家具的模型在 `src/scene/homely.js`，作物在 `src/scene/crops.js`，其他主题各有一个同名文件。
 
 引擎依赖按需从 `@galacean/engine-core`、`@galacean/engine-math`、`@galacean/engine-rhi-webgl` 引入，不要改回 `@galacean/engine` 主包：主包会带上未使用的 `@galacean/engine-loader`，其中的 KTX2/Basis 转码器默认请求 `mdn.alipayobjects.com`，会触发 B 站 Toy 审核的「外部服务访问」权限要求。
+
+`npm run test:garments` 逐套渲染角色，并额外检查「夏夜花火」的跑动、挥手、坐下和荡秋千动作。触屏设备使用普通网格，由 CPU 按原骨骼权重更新衣身和裙摆。桌面保留 GPU 蒙皮，作为画面对照。WebGL 1 额外检查透明空洞和黑色贴图。对照图保存在 `.checks/garments-*.png`。
+
+对比两套引擎需要同时具备 npm 包和本地构建。配置好 `.env.local` 后运行 `npm run bench:engine`，也可以直接运行 `npm run bench:engine -- ../../galacean/engine`。脚本会核对生产构建使用的三个模块，在 Chrome 触屏模拟环境交替运行两版，分别测俯视待机、追尾跑动。帧率按无刷新率上限的场景吞吐量计算，不能当作手机实测帧率。每轮原始数据保存在 `.checks/engine-bench.json`。详见[本地引擎对比记录](docs/galacean-benchmark.md)。
 
 `node tests/stride.mjs [side|front|back|quarter|high] [--speeds=1,2.75,5.6] [--tool=axe] [--wardrobe]` 把人物在几种速度下的一个步幅渲染成对照图，并列出步频、脚底滑动比例和最低点。步态在 `src/scene/gait.js`：步幅和步频由实际移动速度算出，落地的脚固定在原地，腿用反向运动学去够它，双马尾、马尾和麻花辫用弹簧跟随。
 

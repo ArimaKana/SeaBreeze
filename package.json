@@ -8,13 +8,12 @@
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "node --test tests/*.test.js",
-    "test:e2e": "node tests/browser.mjs"
+    "test": "node --import ./tests/register-engine.js --test tests/*.test.js",
+    "test:e2e": "node tests/browser.mjs",
+    "test:garments": "node tests/garments.mjs",
+    "bench:engine": "node tests/engine-bench.mjs"
   },
   "dependencies": {
-    "@galacean/engine-core": "1.6.14",
-    "@galacean/engine-math": "1.6.14",
-    "@galacean/engine-rhi-webgl": "1.6.14",
     "lucide-vue-next": "0.468.0",
     "vue": "3.5.24"
   },
@@ -22,5 +21,10 @@
     "@vitejs/plugin-vue": "6.0.1",
     "vite": "7.2.4",
     "playwright-core": "^1.56.1"
+  },
+  "peerDependencies": {
+    "@galacean/engine-core": "1.6.14",
+    "@galacean/engine-math": "1.6.14",
+    "@galacean/engine-rhi-webgl": "1.6.14"
   }
 }
