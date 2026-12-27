@@ -8,9 +8,13 @@ import { engineFiles, engineSource } from '../scripts/galacean.js'
 
 const local = process.argv[2] || engineSource
 assert.notEqual(local, 'npm', '请指定本地引擎目录，例如 npm run bench:engine -- D:/workspace/galacean/engine')
+const baseline = process.argv[3] || 'npm'
+const reference = baseline === 'npm' ? 'npm' : 'before'
 const modules = engineFiles(local)
+const original = engineFiles(baseline)
+for (const name of Object.keys(modules)) assert.notEqual(modules[name], original[name], '两套引擎引用了同一文件 ' + name)
 const rounds = 8, frames = 1200
-const variants = { npm: 'npm', local }
+const variants = { [reference]: baseline, local }
 const builds = {}, runs = []
 await mkdir('.checks', { recursive: true })
 
@@ -27,6 +31,7 @@ async function bundle(label, source) {
   for (const [name, file] of Object.entries(modules)) {
     const npm = normalizePath(resolve('node_modules', name, 'dist/module.js'))
     assert.equal(ids.includes(npm), label === 'npm', name + ' npm')
+    if (original[name]) assert.equal(ids.includes(normalizePath(original[name])), label === reference, name + ' before')
     assert.equal(ids.includes(normalizePath(file)), label === 'local', name + ' local')
   }
   const sizes = {}
@@ -63,7 +68,7 @@ const browser = await chromium.launch({
 try {
   for (let round = 1; round <= rounds; round++) {
     // Reverse order every pair to spread out cache and thermal effects.
-    for (const label of round % 2 ? ['npm', 'local'] : ['local', 'npm']) {
+    for (const label of round % 2 ? [reference, 'local'] : ['local', reference]) {
       const { outDir, entry } = builds[label]
       const server = await preview({ configFile: false, build: { outDir }, preview: { host: '127.0.0.1', port: 5199 } })
       const page = await browser.newPage({
@@ -93,13 +98,14 @@ try {
     const results = runs.map((run) => ({ label: run.label, ...metrics(run.scenes[scene]) }))
     for (const key of ['fps', 'frameMs', 'p95Ms', 'submitMs']) {
       const value = (label) => median(results.filter((r) => r.label === label).map((r) => r[key]))
-      const npm = value('npm'), local = value('local')
-      summary[scene + ' ' + key] = { npm, local, percent: (local / npm - 1) * 100 }
+      const base = value(reference), local = value('local')
+      summary[scene + ' ' + key] = { [reference]: base, local, percent: (local / base - 1) * 100 }
     }
   }
   console.table(summary)
-  const report = { chrome: browser.version(), local, rounds, frames, builds, summary, runs }
-  await writeFile('.checks/engine-bench.json', JSON.stringify(report))
+  const report = { chrome: browser.version(), baseline, local, rounds, frames, builds, summary, runs }
+  const path = reference === 'npm' ? '.checks/engine-bench.json' : '.checks/engine-bench-local.json'
+  await writeFile(path, JSON.stringify(report))
 } finally {
   await browser.close()
 }

@@ -231,7 +231,9 @@ node tests/start.mjs
 
 `npm run test:garments` 逐套渲染角色，并额外检查「夏夜花火」的跑动、挥手、坐下和荡秋千动作。触屏设备使用普通网格，由 CPU 按原骨骼权重更新衣身和裙摆。桌面保留 GPU 蒙皮，作为画面对照。WebGL 1 额外检查透明空洞和黑色贴图。对照图保存在 `.checks/garments-*.png`。
 
-对比两套引擎需要同时具备 npm 包和本地构建。配置好 `.env.local` 后运行 `npm run bench:engine`，也可以直接运行 `npm run bench:engine -- ../../galacean/engine`。脚本会核对生产构建使用的三个模块，在 Chrome 触屏模拟环境交替运行两版，分别测俯视待机、追尾跑动。帧率按无刷新率上限的场景吞吐量计算，不能当作手机实测帧率。每轮原始数据保存在 `.checks/engine-bench.json`。详见[本地引擎对比记录](docs/galacean-benchmark.md)。
+配置好 `.env.local` 后，`npm run bench:engine` 对比已安装的 npm 版和本地引擎，结果保存在 `.checks/engine-bench.json`。也可用 `npm run bench:engine -- ../../galacean/engine <旧引擎目录>` 对比两个已构建的本地版本，无需安装 Galacean 的 npm 包，结果保存在 `.checks/engine-bench-local.json`。脚本核对生产构建使用的三个模块，在 Chrome 触屏模拟环境交替运行两版，分别测俯视待机和追尾跑动。无刷新率上限的帧率只用于比较场景吞吐量。详见[优化结果和测试条件](docs/galacean-optimization.md)。
+
+`npm run test:render -- baseline` 记录当前引擎的绘制量和 8 张小岛画面。切换到支持实例化的本地引擎后，运行 `npm run test:render -- current --compare=baseline --expect-instancing` 核对绘制与像素。该命令会严格检查画面差异。更换远景树影细节时应单独检查树影，再用相同的投影设置进行后续比对。诊断输出在 `.checks/render-*`，不进入游戏包。
 
 `node tests/stride.mjs [side|front|back|quarter|high] [--speeds=1,2.75,5.6] [--tool=axe] [--wardrobe]` 把人物在几种速度下的一个步幅渲染成对照图，并列出步频、脚底滑动比例和最低点。步态在 `src/scene/gait.js`：步幅和步频由实际移动速度算出，落地的脚固定在原地，腿用反向运动学去够它，双马尾、马尾和麻花辫用弹簧跟随。
 
