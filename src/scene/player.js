@@ -1,12 +1,12 @@
-import { Skin, SkinnedMeshRenderer } from '@galacean/engine-core'
-import { Matrix, Quaternion, Vector3, Vector4 } from '@galacean/engine-math'
+import { Quaternion, Vector3 } from '@galacean/engine-math'
 import { group, box, ball, lathe, rod, cyl, ring, turn, tau, canvas2d, surface, picture } from './shapes.js'
 import { body, sleeveCuff, forearm, thigh, shin, shoe } from './clothing.js'
 import { rig, shirtMesh } from './shirt.js'
+import { bindGarment } from './garment.js'
 import { SKIRT_WAIST_Y, skirtWeights, skirtSeatedBones } from './skirtRig.js'
 import { outfits } from '../game/outfits.js'
 import { makeFace } from './face.js'
-import { DEG, clamp, lerp, smooth, computeVertexNormals, createModelMesh, paintGeom } from './geometry.js'
+import { DEG, clamp, lerp, smooth, computeVertexNormals, paintGeom } from './geometry.js'
 import { MODEL_SCALE, ANKLE, footOf, hipOf, spring, strideOf, strokeOf } from './gait.js'
 
 const cream = '#fff5d9',
@@ -121,22 +121,12 @@ const along = (...list) =>
 function bindShirt(spine, limbs, lib, wear) {
   const geom = paintGeom(computeVertexNormals(shirtMesh(wear.top)), wear.topColor)
   const arms = limbs.map(({ upper }) => upper)
-  const skin = new Skin('Shirt')
-  skin.rootBone = spine
-  skin.bones = [spine, ...arms]
-  skin.inverseBindMatrices = [new Matrix(), ...arms.map((arm) => arm.transform.localMatrix.clone().invert())]
-  const renderer = spine.createChild('Shirt').addComponent(SkinnedMeshRenderer)
-  renderer.mesh = createModelMesh(lib.engine, geom, {
-    boneIndices: geom.weights.map((_, i) => new Vector4(0, geom.positions[3 * i] < 0 ? 1 : 2, 0, 0)),
-    boneWeights: geom.weights.map((w) => new Vector4(1 - w, w, 0, 0)),
-  })
-  renderer.skin = skin
-  renderer.setMaterial(lib.base)
-  renderer.enableVertexColor = true
+  const weights = geom.weights.map((w, i) => (geom.positions[3 * i] < 0 ? [1 - w, w, 0] : [1 - w, 0, w]))
+  const shirt = bindGarment(spine, 'Shirt', geom, arms, weights, lib.base, true)
   // Cover the full reach of either sleeve, including a raised arm.
-  renderer.localBounds.min.set(-0.5, 0, -0.32)
-  renderer.localBounds.max.set(0.5, 0.85, 0.32)
-  return renderer.mesh
+  shirt.bounds.min.set(-0.5, 0, -0.32)
+  shirt.bounds.max.set(0.5, 0.85, 0.32)
+  return shirt
 }
 
 function bindSkirt(torso, lib, skirt) {
@@ -147,24 +137,11 @@ function bindSkirt(torso, lib, skirt) {
   const backHem = torso.createChild('BackHem')
   frontHem.transform.setPosition(0, SKIRT_WAIST_Y, 0)
   backHem.transform.setPosition(0, SKIRT_WAIST_Y, 0)
-  const invWaist = new Matrix()
-  Matrix.translation(new Vector3(0, -SKIRT_WAIST_Y, 0), invWaist)
-  const skin = new Skin('Skirt')
-  skin.rootBone = torso
-  skin.bones = [torso, frontHem, backHem]
-  skin.inverseBindMatrices = [new Matrix(), invWaist, invWaist.clone()]
-  const renderer = torso.createChild('Skirt').addComponent(SkinnedMeshRenderer)
   const { weights, minY, maxR } = skirtWeights(skirt.mesh.positions)
-  renderer.mesh = createModelMesh(lib.engine, skirt.mesh, {
-    boneIndices: weights.map(() => new Vector4(0, 1, 2, 0)),
-    boneWeights: weights.map(([w0, w1, w2]) => new Vector4(w0, w1, w2, 0)),
-  })
-  renderer.skin = skin
-  renderer.setMaterial(skirt.fabric || lib.base)
-  if (skirt.vertexColor) renderer.enableVertexColor = true
-  renderer.localBounds.min.set(-0.68, 0.1, -0.68)
-  renderer.localBounds.max.set(0.68, 0.78, 0.82)
-  return { front: frontHem.transform, back: backHem.transform, minY, maxR, mesh: renderer.mesh }
+  const rig = bindGarment(torso, 'Skirt', skirt.mesh, [frontHem, backHem], weights, skirt.fabric || lib.base, !!skirt.vertexColor)
+  rig.bounds.min.set(-0.68, 0.1, -0.68)
+  rig.bounds.max.set(0.68, 0.78, 0.82)
+  return { front: frontHem.transform, back: backHem.transform, minY, maxR, ...rig }
 }
 
 export function playerModel(parent, lib, look, portrait = false, initialAngle = 0, cachePrefix = '') {
@@ -260,6 +237,13 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
     pour = 0
   const lean = { x: 0, v: 0 }
   function update(player, time, dt, ui, groundItem, elevation = 0, groundY = elevation, actPose = null) {
+    poseBody(player, time, dt, ui, groundItem, elevation, groundY, actPose)
+    if (root.isActive) {
+      shirt.deform?.()
+      skirtRig?.deform?.()
+    }
+  }
+  function poseBody(player, time, dt, ui, groundItem, elevation, groundY, actPose) {
     const approach = (a, b, k) => lerp(a, b, 1 - Math.exp(-k * dt))
     if (actPose) {
       yaw = actPose.angle
@@ -776,7 +760,7 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
   update.dispose = () => {
     for (const e of owned.reverse()) lib.release(e)
     root.destroy()
-    shirt.destroy()
+    shirt.mesh.destroy()
     skirtRig?.mesh.destroy()
     skirt?.dispose()
     blink.dispose()

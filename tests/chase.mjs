@@ -6,6 +6,7 @@ import { createServer, preview } from 'vite'
 import { mkdir } from 'node:fs/promises'
 import { freshWorld, SAVE } from '../src/game/world.js'
 import { defaultLook } from '../src/game/look.js'
+import { outfits } from '../src/game/outfits.js'
 
 const address = { host: '127.0.0.1', port: 5196 }
 const dist = process.argv.includes('dist')
@@ -18,7 +19,7 @@ const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b))
 function seed() {
   const s = { ...freshWorld(), newsSeen }
   s.sound = false
-  s.look = defaultLook()
+  s.look = { ...defaultLook(), ...outfits.fireworks }
   s.player = { x: 17, z: 27, angle: 0 }
   // Open a flat practice field so movement directions are not clipped by
   // trees, flowers or terraces during the browser run.
@@ -101,7 +102,7 @@ try {
 
   await button('建造').waitFor()
   await page.waitForTimeout(700)
-  const toggle = page.locator('.view-switch')
+  const toggle = page.getByRole('button', { name: '追尾视角', exact: true })
   assert.equal(await toggle.getAttribute('aria-pressed'), 'false')
   await toggle.click()
   await page.waitForTimeout(300)
@@ -180,7 +181,7 @@ try {
   await page.waitForTimeout(1100)
   state = await read()
   assert.equal(state.inside, true, 'E enters the cottage at the door')
-  assert.equal(await page.locator('.view-switch').count(), 0, 'chase button hides indoors')
+  assert.equal(await toggle.count(), 0, 'chase button hides indoors')
   await shot('inside')
 
   await page.keyboard.press('e')
@@ -188,17 +189,17 @@ try {
   state = await read()
   assert.equal(state.inside, false, 'E leaves the cottage')
   assert.equal(state.chase, true)
-  assert.equal(await page.locator('.view-switch').count(), 1)
+  assert.equal(await toggle.count(), 1)
   await shot('exit')
 
   await page.keyboard.press('b')
   await page.waitForTimeout(650)
-  assert.equal(await page.locator('.view-switch').count(), 0, 'chase button hides while building')
+  assert.equal(await toggle.count(), 0, 'chase button hides while building')
   await shot('build')
   await page.keyboard.press('b')
   await page.waitForTimeout(520)
-  assert.equal(await page.locator('.view-switch').count(), 1)
-  assert.equal(await page.locator('.view-switch').getAttribute('aria-pressed'), 'true')
+  assert.equal(await toggle.count(), 1)
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'true')
   await shot('build-back')
   await page.close()
 

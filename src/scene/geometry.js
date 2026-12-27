@@ -11,6 +11,7 @@ import {
   Texture2D,
   TextureFilterMode,
   TextureFormat,
+  TextureUtils,
   TextureWrapMode,
 } from '@galacean/engine-core'
 import {
@@ -962,8 +963,13 @@ export function createModelMesh(engine, g, options = {}) {
 }
 
 export function createCanvasTexture(engine, canvas, options = {}) {
-  const { mipmap = true, flipY = true, anisotropy = 4, isSRGB = true, repeat = false } = options
-  const tex = new Texture2D(engine, canvas.width, canvas.height, TextureFormat.R8G8B8A8, mipmap, isSRGB)
+  const { flipY = true, anisotropy = 4, isSRGB = true, repeat = false } = options
+  // WebGL 1 cannot auto-fill sRGB mip levels. Sampling the empty levels
+  // turns canvas prints (including faces and skirts) black at a distance.
+  const { width, height } = canvas
+  const format = TextureFormat.R8G8B8A8
+  const mipmap = TextureUtils.supportGenerateMipmapsWithCorrection(engine, width, height, format, options.mipmap ?? true, isSRGB)
+  const tex = new Texture2D(engine, width, height, format, mipmap, isSRGB)
   tex.setImageSource(canvas, 0, flipY)
   tex.wrapModeU = tex.wrapModeV = repeat ? TextureWrapMode.Repeat : TextureWrapMode.Clamp
   tex.filterMode = mipmap ? TextureFilterMode.Trilinear : TextureFilterMode.Bilinear
