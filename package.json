@@ -10,6 +10,7 @@
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --import ./tests/register-engine.js --test tests/*.test.js",
     "test:e2e": "node tests/browser.mjs",
+    "test:animals": "node tests/animal-render.mjs",
     "test:garments": "node tests/garments.mjs",
     "test:render": "node tests/engine-render.mjs",
     "bench:engine": "node tests/engine-bench.mjs"

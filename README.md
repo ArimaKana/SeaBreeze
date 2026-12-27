@@ -198,6 +198,7 @@ GALACEAN_ENGINE=../../galacean/engine
 
 ```sh
 npm test
+npm run test:animals
 npm run test:garments
 npm run build
 npm run preview
@@ -231,7 +232,11 @@ node tests/start.mjs
 
 引擎依赖按需从 `@galacean/engine-core`、`@galacean/engine-math`、`@galacean/engine-rhi-webgl` 引入，不要改回 `@galacean/engine` 主包：主包会带上未使用的 `@galacean/engine-loader`，其中的 KTX2/Basis 转码器默认请求 `mdn.alipayobjects.com`，会触发 B 站 Toy 审核的「外部服务访问」权限要求。
 
-`npm run test:garments` 逐套渲染角色，并额外检查「夏夜花火」的跑动、挥手、坐下和荡秋千动作。触屏设备使用普通网格，由 CPU 按原骨骼权重更新衣身和裙摆。桌面保留 GPU 蒙皮，作为画面对照。WebGL 1 额外检查透明空洞和黑色贴图。对照图保存在 `.checks/garments-*.png`。
+部分触屏设备上，骨骼蒙皮模型可能只显示投影。小动物、衣身和裙摆在触屏设备上由 CPU 按原骨骼权重更新顶点，用普通网格绘制。小动物仅在需要绘制本体或投影时更新，每帧共用一次顶点上传。非触屏桌面保留 GPU 蒙皮。
+
+`npm run test:animals` 逐只检查 15 只小动物的待机、跑动和茶会姿态。测试移除地面，避免把影子算作本体，在 WebGL 1 和 WebGL 2 下分别与同版本的桌面画面对照，并覆盖外接鼠标的模拟触屏设备。对照图保存在 `.checks/animals-*.png`。
+
+`npm run test:garments` 逐套渲染角色，并额外检查「夏夜花火」的跑动、挥手、坐下和荡秋千动作。WebGL 1 额外检查透明空洞和黑色贴图。对照图保存在 `.checks/garments-*.png`。
 
 配置好 `.env.local` 后，`npm run bench:engine` 对比已安装的 npm 版和本地引擎，结果保存在 `.checks/engine-bench.json`。也可用 `npm run bench:engine -- ../../galacean/engine <旧引擎目录>` 对比两个已构建的本地版本，无需安装 Galacean 的 npm 包，结果保存在 `.checks/engine-bench-local.json`。脚本核对生产构建使用的三个模块，在 Chrome 触屏模拟环境交替运行两版，分别测俯视待机和追尾跑动。无刷新率上限的帧率只用于比较场景吞吐量。详见[优化结果和测试条件](docs/galacean-optimization.md)。
 

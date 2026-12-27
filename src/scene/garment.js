@@ -1,6 +1,6 @@
 import { MeshRenderer, Skin, SkinnedMeshRenderer } from '@galacean/engine-core'
 import { Matrix, Vector4 } from '@galacean/engine-math'
-import { createModelMesh } from './geometry.js'
+import { createModelMesh, useCpuSkinning } from './geometry.js'
 
 // Both garments have one fixed root and two moving children (arms or hems).
 // Work in the root's space so moving the whole avatar never affects the bind.
@@ -40,10 +40,7 @@ function clothDeformer(mesh, geom, bones, inverseBind, weights) {
 export function bindGarment(root, name, geom, bones, weights, material, vertexColor) {
   const entity = root.createChild(name)
   const inverseBind = bones.map((bone) => bone.transform.localMatrix.clone().invert())
-  // Some mobile WebViews lose both skinned surfaces while the rigid trim
-  // still renders. Keep the same weights and poses, using a regular PBR mesh
-  // on touch screens so clothing doesn't depend on the joint shader variant.
-  const touch = matchMedia('(pointer:coarse)').matches
+  const touch = useCpuSkinning()
   const renderer = entity.addComponent(touch ? MeshRenderer : SkinnedMeshRenderer)
   renderer.setMaterial(material)
   renderer.enableVertexColor = vertexColor

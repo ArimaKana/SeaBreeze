@@ -913,6 +913,12 @@ export class GeomNode {
   }
 }
 
+// Some mobile WebViews draw the shadow pass but lose the skinned PBR surface.
+// A tablet with a trackpad can have a fine primary pointer. Check all inputs
+// and touch events, since desktop browsers can report touch points alone.
+export const useCpuSkinning = () =>
+  matchMedia('(pointer:coarse), (any-pointer:coarse)').matches || (navigator.maxTouchPoints > 0 && 'ontouchstart' in window)
+
 export function createModelMesh(engine, g, options = {}) {
   const { releaseData = true, boneIndices = null, boneWeights = null, calculateTangents = false } = options
   const mesh = new ModelMesh(engine)

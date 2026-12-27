@@ -1,7 +1,7 @@
-import { Skin, SkinnedMeshRenderer } from '@galacean/engine-core'
-import { Matrix, Vector3, Vector4 } from '@galacean/engine-math'
+import { Matrix, Vector3 } from '@galacean/engine-math'
 import { group, ball, rod, shape, join, PI } from './shapes.js'
-import { computeVertexNormals, coneGeom, createModelMesh, hexToColor, quatFromUnitVectors, smooth } from './geometry.js'
+import { computeVertexNormals, coneGeom, hexToColor, quatFromUnitVectors, smooth } from './geometry.js'
+import { bindAnimalSkin, gpuBinding } from './animalSkin.js'
 import { Clay, along, finished } from './sculpt.js'
 import { acts, delight, habits, limbOf, paceOf, reach, rest, seats, turnOf, walkPose } from './moves.js'
 import { animalKinds } from '../game/catalog.js'
@@ -1074,10 +1074,9 @@ function* carve(kind, look) {
   const geom = join(list)
   bend(geom.positions, g.at.joints, g.at.legs.length, bones, weights)
   if (g.skull) swell(geom.positions, g.at.head, g.skull, bones, weights, f.tail)
-  const four = (flat) => Array.from({ length: flat.length / 4 }, (_, i) => new Vector4(...flat.slice(i * 4, i * 4 + 4)))
-  return { geom, boneIndices: four(bones), boneWeights: four(weights) }
+  return { geom, joints: bones, weights }
 }
-export const animalMesh = (kind, look) => finished(carve(kind, look))
+export const animalMesh = (kind, look) => gpuBinding(finished(carve(kind, look)))
 export function animalHeight(kind, seated = false) {
   const g = RIGS[kind] || RIGS.rabbit
   const scale = animalKinds[kind]?.scale || 1
@@ -1105,8 +1104,6 @@ export function animalRig(lib, parent, a, index = 0) {
   const entity = parent.createChild('animal-' + a.id)
   if (scale !== 1) entity.transform.setScale(scale, scale, scale)
   const rel = (pivot, from) => [pivot[0] - from[0], pivot[1] - from[1], pivot[2] - from[2]]
-  const skin = new Skin('animal-' + a.id)
-  skin.rootBone = entity
   const bones = [],
     binds = []
   function hinge(name, pivot, under, from) {
@@ -1138,22 +1135,12 @@ export function animalRig(lib, parent, a, index = 0) {
   const feet = shins.map((shin, i) => hinge('foot' + i, joint(i, 1), shin, joint(i, 0) || at.legs[i]))
   const limbs = at.legs.map((hip, i) => limbOf(hip, at.joints[i >> 1][0], at.joints[i >> 1][1], count > 2 && i < 2 ? 1 : -1))
   const footAt = at.legs.map((hip, i) => rel(joint(i, 1), joint(i, 0) || hip))
-  skin.bones = bones
-  skin.inverseBindMatrices = binds
   let work = carve(a.kind, a.look)
   function dress(until = Infinity) {
     while (work) {
       const { done, value } = work.next()
       if (done) {
-        const { geom, ...binding } = value
-        const renderer = entity.createChild('skin').addComponent(SkinnedMeshRenderer)
-        renderer.mesh = createModelMesh(lib.engine, geom, binding)
-        renderer.skin = skin
-        renderer.setMaterial(lib.base)
-        renderer.enableVertexColor = true
-        // Room for a jump, a wagging tail and a peacock's train, up or folded.
-        renderer.localBounds.min.set(-0.75, -0.1, -0.9)
-        renderer.localBounds.max.set(0.75, 1.3, 0.6)
+        bindAnimalSkin(entity, lib.base, value, bones, binds)
         work = null
       } else if (performance.now() >= until) return false
     }
