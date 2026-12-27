@@ -113,6 +113,8 @@ function sandPebbles(p) {
 export async function createIsland(canvas, game, skyCanvas, capture = null) {
   const { s, ui } = game
   const { engine, scene, root, camera, light, illuminate } = await stage(canvas)
+  // Available on the local Galacean build. The npm version keeps its usual draw path.
+  if ('enableMeshInstancing' in camera) camera.enableMeshInstancing = true
   const lib = library(engine)
   const mobile = matchMedia('(pointer:coarse)').matches
   const locked = matchMedia(

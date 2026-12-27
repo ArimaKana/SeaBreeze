@@ -6,7 +6,7 @@ import { createIsland } from '../src/scene/island.js'
 
 // Drive the real game and renderer at a fixed simulation step. Only the
 // browser's frame intervals and submission times use the wall clock.
-window.runBench = async (frames) => {
+window.runBench = async (frames, inspect) => {
   let seed = 12345, time = 0
   Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296)
   Date.now = () => 1798300800000 + Math.round(time * 1000)
@@ -18,6 +18,7 @@ window.runBench = async (frames) => {
   game.appearance = () => s.look
   const island = await createIsland(canvas, game, document.createElement('canvas'), { live: true })
   const gl = canvas.getContext('webgl2')
+  inspect?.init(gl)
   const debug = gl.getExtension('WEBGL_debug_renderer_info')
   const gpu = debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)
   const next = () => new Promise(requestAnimationFrame)
@@ -39,6 +40,7 @@ window.runBench = async (frames) => {
       game.tick(1 / 60, time * 1000)
       island.render(1 / 60, time)
       const end = performance.now()
+      if (inspect && i >= 0) inspect.frame(scene, i)
       const x = 20 + (chase ? Math.min(phase + 1, 119 - phase) * 5.6 / 60 : 0)
       if (s.inside || Math.abs(s.player.z - 27) > 0.01 || Math.abs(s.player.x - x) > 0.01)
         throw new Error('Unexpected route at ' + scene + ' frame ' + i)
