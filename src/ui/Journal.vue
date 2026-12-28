@@ -91,7 +91,7 @@ function kind(name) {
 function make(id) {
   if (!journal.craft(id)) return
   report.value = facilities[id]
-    ? '学会了' + names[id] + '！可在室外「建造 → 设施」反复摆放，吸引更多访客'
+    ? '学会了' + names[id] + '！可在室外「建造 → 游乐园」反复摆放，吸引更多访客'
     : '学会了' + names[id] + '！在庭院或客厅可以反复摆放'
 }
 function place(id) {
@@ -286,7 +286,7 @@ function ship(name, n) {
       </template>
       <template v-else-if="ui.journalTab === '手作'">
         <p v-if="!report" class="tip">
-          集齐材料学会配方即可反复摆放；庭院手作可摆在庭院与客厅，游乐设施摆在室外「建造 → 设施」中吸引访客。
+          集齐材料学会配方即可反复摆放；庭院手作可摆在庭院与客厅，游乐设施摆在室外「建造 → 游乐园」中吸引访客。
         </p>
         <div class="line groups kinds" role="tablist" aria-label="手作分类">
           <button

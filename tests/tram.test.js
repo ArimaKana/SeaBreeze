@@ -198,12 +198,49 @@ test('spans validate the whole stroke, preserve stops, refuse junctions and undo
   g.ui.linking = true
   g.click(p(21))
   g.click(p(26, 28))
-  assert.match(g.ui.toast, /同一行/)
-  assert.equal(g.ui.undo, 1)
-  g.click(p(26))
+  assert.equal(g.ui.toast, '')
   assert.equal(g.ui.undo, 2)
-  assert.equal(g.trams.nodes.size, 6)
+  assert.equal(g.trams.nodes.size, 8)
   assert.equal(g.ui.trackFrom, null)
+})
+
+test('auto-link routes around obstacles and flags unreachable endpoints with a red preview', () => {
+  const { g, a } = setup()
+  put(a, 'bench', 23, 26)
+  g.tab('电车')
+  g.ui.linking = true
+  g.click(p(20))
+  assert.deepEqual(g.ui.trackFrom, p(20))
+  const plan = g.trackPlan(p(20), p(25, 28))
+  assert.equal(plan.error, undefined)
+  assert.deepEqual(plan.cells[0], p(20))
+  assert.deepEqual(plan.cells.at(-1), p(25, 28))
+  assert(plan.cells.length >= 8)
+  assert(!plan.cells.some((c) => c.x === 23 && c.z === 26), 'route avoids the bench')
+
+  // Water at the destination needs a bridge first, so the route fails in preview.
+  paint(a, 25, 28, 'water')
+  const bad = g.trackPlan(p(20), p(25, 28))
+  assert.equal(bad.error, '当前终点无法连线')
+  assert.ok(bad.cells.length > 0, 'failed preview keeps cells to paint red')
+  g.click(p(25, 28))
+  assert.equal(g.ui.toast, '当前终点无法连线')
+  assert.equal(g.ui.undo, 0)
+  assert.deepEqual(g.ui.trackFrom, p(20), 'failed endpoint keeps the chosen start')
+
+  // Height differences cannot be linked either.
+  paint(a, 25, 28, 'grass')
+  a.heights[28 * 50 + 25] = 1
+  assert.equal(g.trackPlan(p(20), p(25, 28)).error, '当前终点无法连线')
+  a.heights[28 * 50 + 25] = 0
+
+  g.click(p(25, 28))
+  assert.equal(g.ui.toast, '')
+  assert.equal(g.ui.undo, 1)
+  assert.equal(g.ui.trackFrom, null)
+  assert.equal(a.items['23,26'].id, 'bench')
+  const nodes = tramNetwork(a).nodes
+  assert(nodes.has('20,26') && nodes.has('25,28'))
 })
 
 test('shuttles brake at intermediate stations, reverse at termini and ignore unused track tails', () => {

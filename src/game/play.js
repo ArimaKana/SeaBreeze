@@ -80,6 +80,8 @@ import {
   facilities,
   houseStyles,
   furniture,
+  furnitureSubs,
+  gardenSubs,
   themes,
   rooms,
   names,
@@ -258,6 +260,41 @@ export function melody(notes, beat = 0.2) {
   } catch {
     /* Audio is optional on embedded browsers. */
   }
+}
+
+function heapPush(heap, item) {
+  heap.push(item)
+  let i = heap.length - 1
+  while (i > 0) {
+    const parent = (i - 1) >> 1
+    const other = heap[parent]
+    if (other.f < item.f || (other.f === item.f && other.order <= item.order)) break
+    heap[i] = other
+    i = parent
+  }
+  heap[i] = item
+}
+function heapPop(heap) {
+  const top = heap[0],
+    last = heap.pop()
+  if (heap.length) {
+    let i = 0
+    while (true) {
+      let child = i * 2 + 1
+      if (child >= heap.length) break
+      if (child + 1 < heap.length) {
+        const a = heap[child],
+          b = heap[child + 1]
+        if (b.f < a.f || (b.f === a.f && b.order < a.order)) child++
+      }
+      const next = heap[child]
+      if (last.f < next.f || (last.f === next.f && last.order <= next.order)) break
+      heap[i] = next
+      i = child
+    }
+    heap[i] = last
+  }
+  return top
 }
 
 export function createGame(s, storage) {
@@ -1840,7 +1877,7 @@ export function createGame(s, storage) {
     }
     if (ui.mode !== 'build' || switched) build()
     else panel()
-    tab('设施')
+    tab('游乐园')
     return true
   }
   function placeCraft(id) {
@@ -1856,14 +1893,15 @@ export function createGame(s, storage) {
       }
       if (ui.mode !== 'build' || switched) build()
       else panel()
-      tab('设施')
+      tab('游乐园')
       ui.pick = id
       return true
     }
     if (handmade[id]) {
       if (ui.mode !== 'build') build()
       else panel()
-      tab(s.inside ? '家具' : '庭院', '客厅')
+      if (s.inside) tab('家具', '客厅')
+      else tab('庭院', gardenSubs[0])
       ui.pick = id
       return true
     }
@@ -3444,18 +3482,19 @@ export function createGame(s, storage) {
   }
   function categories() {
     return s.inside
-      ? ['家具', '陈列', '地面', '墙体', '移动', '拆除']
-      : ['地面', '家具', '陈列', '地形', '植物', '庭院', '园林', '设施', '电车', '墙体', '移动', '拆除']
+      ? ['家具', '地面', '墙体', '移动', '拆除']
+      : ['地面', '家具', '地形', '植物', '庭院', '游乐园', '电车', '墙体', '移动', '拆除']
   }
   function choices() {
     if (ui.tab === '电车' && !s.inside) return tramParts
     if (ui.tab === '地形') return landTools
-    if (ui.tab === '陈列') return displays
     if (ui.tab === '家具') {
       const theme = themes.find((t) => t.name === ui.theme)
       if (theme?.items) return theme.items
-      return ui.sub === '客厅' ? { ...journal.unlocked(), ...furniture[ui.sub] } : furniture[ui.sub]
+      if (ui.sub === '陈列') return displays
+      return ui.sub === '客厅' ? { ...journal.unlocked(), ...furniture[ui.sub] } : furniture[ui.sub] || {}
     }
+    if (ui.tab === '庭院') return ui.sub === '园林' ? oriental : { ...journal.unlocked(), ...garden }
     if (ui.tab === '地面')
       return Object.fromEntries(
         Object.entries(floors)
@@ -3466,9 +3505,7 @@ export function createGame(s, storage) {
       {
         植物: plants,
         墙体: walls,
-        园林: oriental,
-        设施: journal.unlockedFacilities(),
-        庭院: { ...journal.unlocked(), ...garden },
+        游乐园: journal.unlockedFacilities(),
       }[ui.tab] || {}
     )
   }
@@ -3485,11 +3522,12 @@ export function createGame(s, storage) {
     clearRange()
     ui.tab = name
     ui.rot = 0
+    const subs = name === '家具' ? furnitureSubs : name === '庭院' ? gardenSubs : null
     // A room always belongs to the original set, so picking one leaves any theme.
     if (sub) {
       ui.sub = sub
       ui.theme = themes[0].name
-    }
+    } else if (subs && !subs.includes(ui.sub)) ui.sub = subs[0]
     ui.pick = Object.keys(choices())[0] || (name === '拆除' ? 'erase' : '')
     ui.target = null
     sound()
@@ -3749,7 +3787,7 @@ export function createGame(s, storage) {
       if (o?.id === 'bridge' && id !== 'water') return '请先拆除栈桥'
       return ''
     }
-    if (ui.tab === '设施' && !id) return '先去「小岛手账 → 手作」解锁游乐设施吧'
+    if (ui.tab === '游乐园' && !id) return '先去「小岛手账 → 手作」解锁游乐设施吧'
     if (!ui.lifted && !['拆除', '移动', '地面', '地形'].includes(ui.tab) && !id) return '没有可摆放的物件'
     if ((handmade[id] || facilities[id]) && !ui.lifted && !s.journal.known.includes(id))
       return '请先在「小岛手账 → 手作」解锁后再摆放'
@@ -3820,15 +3858,151 @@ export function createGame(s, storage) {
     ui.toast = ''
     return true
   }
+  function fallbackTrackCells(from, to) {
+    const a = s.island,
+      cells = [from]
+    let x = from.x,
+      z = from.z
+    const sx = Math.sign(to.x - x),
+      sz = Math.sign(to.z - z)
+    while (x !== to.x) {
+      x += sx
+      if (inside(a, x, z)) cells.push({ x, z })
+    }
+    while (z !== to.z) {
+      z += sz
+      if (inside(a, x, z)) cells.push({ x, z })
+    }
+    return cells
+  }
+  // Two-tap linking picks a shortest same-height route with as few bends as
+  // possible. Existing rails may only be joined at the two chosen endpoints,
+  // each new tile keeps the line a single chain (no branches or self-touching
+  // ladders), and a failed plan returns the attempted cells so the preview
+  // can turn red.
+  function linkTrackPlan(from, to) {
+    const a = s.island
+    const fail = (cells = fallbackTrackCells(from, to)) => ({ cells, error: '当前终点无法连线' })
+    const level = levelAt(a, from.x, from.z)
+    const at = (x, z) => a.items[key(x, z)]
+    const isExisting = (x, z) => isTrack(at(x, z))
+    const startExisting = isExisting(from.x, from.z)
+    const endExisting = isExisting(to.x, to.z)
+    const base = { ...s, island: { ...a, items: { ...a.items } } }
+    const dirs = [
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+      [0, -1],
+    ]
+    const neighbors = (x, z) => dirs.map(([dx, dz]) => [x + dx, z + dz])
+    const adjacentEnd = (x, z) => endExisting && Math.abs(x - to.x) + Math.abs(z - to.z) === 1
+    if (!startExisting) {
+      if (canBuild(base, 'tramTrack', from.x, from.z)) return fail()
+      for (const [nx, nz] of neighbors(from.x, from.z))
+        if (isExisting(nx, nz) && (nx !== to.x || nz !== to.z)) return fail()
+    }
+    const start = {
+      x: from.x,
+      z: from.z,
+      dir: -1,
+      g: 0,
+      f: Math.abs(to.x - from.x) + Math.abs(to.z - from.z),
+      order: 0,
+      parent: null,
+    }
+    const heap = [start]
+    const best = new Map([[`${from.x},${from.z},-1`, 0]])
+    let seq = 0
+    while (heap.length) {
+      const node = heapPop(heap)
+      if (best.get(`${node.x},${node.z},${node.dir}`) < node.g) continue
+      if (node.x === to.x && node.z === to.z) {
+        const path = []
+        for (let n = node; n; n = n.parent) path.push({ x: n.x, z: n.z })
+        path.reverse()
+        const preview = { ...s, island: { ...a, items: { ...a.items } } }
+        const edits = []
+        for (const p of path) {
+          if (levelAt(a, p.x, p.z) !== level) return fail(path)
+          const k = key(p.x, p.z),
+            o = preview.island.items[k]
+          if (isTrack(o)) continue
+          if (canBuild(preview, 'tramTrack', p.x, p.z)) return fail(path)
+          if (o?.id === 'bridge') preview.island.items[k] = { ...o, tram: true }
+          else put(preview.island, 'tramTrack', p.x, p.z)
+          edits.push(preview.island.items[k])
+        }
+        return { cells: path, edits }
+      }
+      const pathSet = new Set()
+      for (let n = node; n; n = n.parent) pathSet.add(key(n.x, n.z))
+      // A new tile next to the existing destination rail must finish the link
+      // there; continuing would branch out of that rail.
+      const forcedEnd = !isExisting(node.x, node.z) && adjacentEnd(node.x, node.z)
+      for (let dir = 0; dir < 4; dir++) {
+        const [dx, dz] = dirs[dir],
+          nx = node.x + dx,
+          nz = node.z + dz
+        if (forcedEnd && (nx !== to.x || nz !== to.z)) continue
+        if (!inside(a, nx, nz) || levelAt(a, nx, nz) !== level) continue
+        const nk = key(nx, nz)
+        if (pathSet.has(nk)) continue
+        const existing = isExisting(nx, nz)
+        let touchesOther = false
+        for (const [mx, mz] of neighbors(nx, nz)) {
+          if (!pathSet.has(key(mx, mz)) || (mx === node.x && mz === node.z)) continue
+          touchesOther = true
+          break
+        }
+        if (touchesOther) continue
+        if (existing) {
+          if (nx !== to.x || nz !== to.z) continue
+        } else {
+          if (canBuild(base, 'tramTrack', nx, nz)) continue
+          let blocked = false
+          for (const [mx, mz] of neighbors(nx, nz)) {
+            if (!isExisting(mx, mz)) continue
+            const isStart = mx === from.x && mz === from.z
+            const isEnd = mx === to.x && mz === to.z
+            if (isStart) {
+              if (!(startExisting && node.x === from.x && node.z === from.z)) blocked = true
+            } else if (isEnd) {
+              if (!endExisting) blocked = true
+            } else blocked = true
+            if (blocked) break
+          }
+          if (blocked) continue
+        }
+        const g = node.g + 1 + (node.dir !== -1 && node.dir !== dir ? 0.55 : 0)
+        const state = `${nx},${nz},${dir}`
+        const seen = best.get(state)
+        if (seen !== undefined && seen <= g) continue
+        best.set(state, g)
+        heapPush(heap, {
+          x: nx,
+          z: nz,
+          dir,
+          g,
+          f: g + Math.abs(to.x - nx) + Math.abs(to.z - nz),
+          order: ++seq,
+          parent: node,
+        })
+      }
+    }
+    return fail()
+  }
   // Plan against a scratch item layer so a bad span never builds half a line.
   // Drag and two-tap builds both preserve existing stops and bridge decks.
   function trackPlan(from, to) {
     const a = s.island
     from = cell(from)
     to = cell(to)
-    if (!inside(a, from.x, from.z) || !inside(a, to.x, to.z)) return { cells: [], error: '超出可建范围了' }
+    const linking = ui.linking && (from.x !== to.x || from.z !== to.z)
+    if (!inside(a, from.x, from.z) || !inside(a, to.x, to.z))
+      return { cells: [], error: linking ? '当前终点无法连线' : '超出可建范围了' }
+    if (linking) return linkTrackPlan(from, to)
     const cells = [from, ...wallPath(from, to)]
-    if (ui.linking && from.x !== to.x && from.z !== to.z) return { cells, error: '请选择同一行或同一列的终点' }
     const preview = { ...s, island: { ...a, items: { ...a.items } } }
     const edits = []
     for (const p of cells) {

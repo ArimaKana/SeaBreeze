@@ -55,12 +55,12 @@ try {
       await page.mouse.up()
     }
   }
-  if (mobile) await click('连铺直线')
+  if (mobile) await click('自动连线')
   await draw()
   await click('撤销')
   assert(await btn('撤销').isDisabled())
   await draw()
-  if (mobile) await click('连铺直线')
+  if (mobile) await click('自动连线')
   await point(24, 27)
   await point(24, 28)
   await click('电车站')

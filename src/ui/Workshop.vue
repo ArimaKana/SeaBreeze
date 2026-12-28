@@ -30,7 +30,6 @@ import {
   BrickWall,
   Layers,
   Mountain,
-  Landmark,
   ArrowUpFromLine,
   ArrowDownToLine,
   Equal,
@@ -55,6 +54,8 @@ import {
   rooms,
   houseStyles,
   furniture,
+  furnitureSubs,
+  gardenSubs,
   facilities,
   tramParts,
   themes,
@@ -102,12 +103,10 @@ const tabs = {
   地面: Layers,
   植物: Sprout,
   庭院: House,
-  园林: Landmark,
-  设施: FerrisWheel,
+  游乐园: FerrisWheel,
   电车: TramFront,
   墙体: BrickWall,
   家具: Armchair,
-  陈列: Frame,
   移动: Move,
   拆除: Trash2,
 }
@@ -171,6 +170,12 @@ const shown = computed(() => {
 const choices = computed(() => game.choices())
 const choiceCount = computed(() => Object.keys(choices.value).length)
 const facilityTotal = Object.keys(facilities).length
+const linkError = computed(() => {
+  void ui.revision
+  void ui.groundRevision
+  if (ui.tab !== '电车' || !ui.linking || !ui.trackFrom || ui.pick !== 'tramTrack' || !ui.target) return ''
+  return game.trackPlan(ui.trackFrom, ui.target).error || ''
+})
 const rail = computed(() => {
   void ui.groundRevision
   const { nodes, stops, byStop, lines } = game.trams
@@ -299,11 +304,13 @@ const canFull = !!document.fullscreenEnabled
           <span>{{ hoverHeight === null ? '选择地块' : '当前高度 ' + hoverHeight + ' 层' }}</span>
         </p>
         <p v-else-if="ui.tab === '移动' && !ui.lifted">选择要移动的物件</p>
-        <p v-else-if="ui.tab === '设施' && !choiceCount">游乐设施需先在手作页解锁</p>
+        <p v-else-if="ui.tab === '游乐园' && !choiceCount">游乐设施需先在手作页解锁</p>
         <p v-else-if="ui.tab === '电车'">
           {{ choices[ui.pick] }}
           <span v-if="ui.pick === 'tramStop'">点陆地或轨道设站 · 旁边留一格建站台</span>
-          <span v-else-if="ui.linking">{{ ui.trackFrom ? '再点同一行或同一列的终点' : '点一格选起点' }}</span>
+          <span v-else-if="ui.linking" :class="{ 'link-error': !!linkError }">{{
+            !ui.trackFrom ? '点一格选起点' : linkError || '再点终点自动连线'
+          }}</span>
           <span v-else>{{ coarse ? '点格子铺轨' : '点击或拖动铺轨' }} · 自动转弯 · 可铺上栈桥</span>
         </p>
         <p v-else-if="ui.tab === '植物'">
@@ -327,7 +334,7 @@ const canFull = !!document.fullscreenEnabled
           :aria-pressed="ui.linking"
           @click="ui.linking = !ui.linking; ui.trackFrom = null; game.sound()"
         >
-          <Route />连铺直线
+          <Route />自动连线
         </button>
         <button
           v-if="ui.tab === '植物'"
@@ -339,7 +346,7 @@ const canFull = !!document.fullscreenEnabled
           <Grid2x2 />种一片
         </button>
         <button
-          v-if="ui.tab === '设施' && choiceCount > 0 && choiceCount < facilityTotal"
+          v-if="ui.tab === '游乐园' && choiceCount > 0 && choiceCount < facilityTotal"
           class="pill"
           @click="game.openJournal('手作', '设施')"
         >
@@ -371,10 +378,22 @@ const canFull = !!document.fullscreenEnabled
         </div>
         <div v-if="ui.theme === themes[0].name" class="line subs">
           <button
-            v-for="(_, category) in furniture"
+            v-for="category in furnitureSubs"
             :key="category"
             :class="{ on: ui.sub === category }"
             @click="game.tab('家具', category)"
+          >
+            {{ category }}
+          </button>
+        </div>
+      </div>
+      <div v-else-if="ui.tab === '庭院'" class="subs-wrap">
+        <div class="line subs">
+          <button
+            v-for="category in gardenSubs"
+            :key="category"
+            :class="{ on: ui.sub === category }"
+            @click="game.tab('庭院', category)"
           >
             {{ category }}
           </button>
@@ -396,7 +415,7 @@ const canFull = !!document.fullscreenEnabled
       <div v-else-if="ui.tab === '移动'" class="trash">
         <Move /> {{ tramParts[ui.pick] ? '点击新位置，轨道会自动连接' : ui.lifted ? '点击空地放下，也可以原地旋转' : '先点选物件，再点击新位置' }}
       </div>
-      <div v-else-if="ui.tab === '设施' && !choiceCount" class="trash facility-lock">
+      <div v-else-if="ui.tab === '游乐园' && !choiceCount" class="trash facility-lock">
         <FerrisWheel /> 游乐设施需先在「小岛手账 → 手作」中集齐材料解锁
         <button class="pill primary" @click="game.openJournal('手作', '设施')"><BookOpen />前往手作解锁</button>
       </div>
@@ -748,7 +767,7 @@ const canFull = !!document.fullscreenEnabled
             </p>
             <h3>小城访客</h3>
             <p>
-              在「小岛手账 → 手作」解锁游乐场设施并摆放到室外（解锁后可在「建造 → 设施」反复摆放），搭配庭院景观会陆续吸引来自海滨小城的访客穿过街口前来游玩（小城共有 12 位性格各异的固定访客，同时在岛最多 5 位，新设施建好后会循序渐进地到来）。靠近访客时头顶会显示对方的名字；访客会自主散步、观赏景点，并坐上旋转木马、摩天轮、旋转咖啡杯、秋千、滑梯、跷跷板、蹦床与摇摇木马尽情玩耍；空手点击或靠近按 E 即可和他们打招呼对话，每日首次招呼会送上 +15 柚币的心意。你还可以继续聊天或把背包里的物品作为礼物送给访客，提升他们的心情与好感；当访客心情达到 75 以上时，每日还会主动回赠一份海岛小礼物给你。点左下角的「访客」按钮可以查看当前游园人气、各位访客的心情与动向，还能一键前往访客身边。
+              在「小岛手账 → 手作」解锁游乐场设施并摆放到室外（解锁后可在「建造 → 游乐园」反复摆放），搭配庭院景观会陆续吸引来自海滨小城的访客穿过街口前来游玩（小城共有 12 位性格各异的固定访客，同时在岛最多 5 位，新设施建好后会循序渐进地到来）。靠近访客时头顶会显示对方的名字；访客会自主散步、观赏景点，并坐上旋转木马、摩天轮、旋转咖啡杯、秋千、滑梯、跷跷板、蹦床与摇摇木马尽情玩耍；空手点击或靠近按 E 即可和他们打招呼对话，每日首次招呼会送上 +15 柚币的心意。你还可以继续聊天或把背包里的物品作为礼物送给访客，提升他们的心情与好感；当访客心情达到 75 以上时，每日还会主动回赠一份海岛小礼物给你。点左下角的「访客」按钮可以查看当前游园人气、各位访客的心情与动向，还能一键前往访客身边。
             </p>
             <h3>小动物与陈列</h3>
             <p>
@@ -763,8 +782,7 @@ const canFull = !!document.fullscreenEnabled
               颗心的朋友就能开始。茶会中点击客人或气泡，按心愿招待。倒茶时再点一下停住，七分满最好；点心看客人的提示来猜；聊天选它喜欢的话题。接连招待好会攒下默契，热度加得更多，答错或让客人久等就要重新攒。每位客人都招待过后，会有一次「一起举杯」的机会。合口味、舒适度和午后时光也会提高热度。准备面板上的两张「今日茶单」每天更换，做到就有额外柚币。所有人尽兴或点「散会」后结算，能获得柚币、口味笔记、新配方、回礼和每日好感，记忆卡会收进面板里的「茶会手账」和手账的「茶会」页。
             </p>
             <p>
-              钓到的鱼和捉到的昆虫可以摆进「建造 →
-              陈列」里的生态鱼缸、标本相框和生态箱。空手点击陈列架就能放入或取出，场景里能看到它们游动、停歇。拆除前需要先把里面的鱼虫取出来。
+              钓到的鱼和捉到的昆虫可以摆进「建造 → 家具 → 陈列」里的生态鱼缸、标本相框和生态箱。空手点击陈列架就能放入或取出，场景里能看到它们游动、停歇。拆除前需要先把里面的鱼虫取出来。
             </p>
             <h3>地势与跳跃</h3>
             <p>
@@ -773,7 +791,7 @@ const canFull = !!document.fullscreenEnabled
             </p>
             <h3>海风有轨电车</h3>
             <p>
-              在室外「建造 → 电车」点格子或拖动鼠标铺轨，也可以开「连铺直线」依次点起点和终点。过河先架木栈桥。
+              在室外「建造 → 电车」点格子或拖动鼠标铺轨，也可以开「自动连线」依次点起点和终点，轨道会自动绕开障碍连起来；终点连不上时预览会标红并提示。过河先架木栈桥。
               同层轨道会自动转弯，平行线路中间留一格。选「电车站」点陆地或轨道设站，连通两站就能发车。
               拆掉站牌会留下轨道，拆掉桥上轨道会留下栈桥。
             </p>
@@ -784,7 +802,7 @@ const canFull = !!document.fullscreenEnabled
             <h3>建造与搬家</h3>
             <p>
               按 B 开始建造或装修。按 F
-              摆放家具，室外也能摆。在「园林」里可以找到亭子、月洞门和翠竹；旋转木马、海风摩天轮、旋转咖啡杯、彩虹秋千、彩虹滑梯、跷跷板、弹跳蹦床、摇摇木马、海星沙坑与气球小车等游乐场设施需先在「小岛手账 → 手作」中集齐材料解锁，解锁后可在室外「建造 → 设施」反复摆放。所有游乐设施以及已有的家具、灯具、壁炉、电视、钢琴、床铺、浴缸与庭院摆件都可以空手点击或按 E 互动体验（乘坐游乐设施、坐卧休息、开关灯火、换台、奏乐、堆沙堡或放飞气球）；坐上设施后按 E 可加速/用力，移动或按空格即可下来，还能打开相机边玩边拍。点击格子放置，R 旋转，Z
+              摆放家具，室外也能摆；「家具 → 陈列」里可以找到生态鱼缸、标本相框和生态箱。在「庭院 → 园林」里可以找到亭子、月洞门和翠竹；旋转木马、海风摩天轮、旋转咖啡杯、彩虹秋千、彩虹滑梯、跷跷板、弹跳蹦床、摇摇木马、海星沙坑与气球小车等游乐场设施需先在「小岛手账 → 手作」中集齐材料解锁，解锁后可在室外「建造 → 游乐园」反复摆放。所有游乐设施以及已有的家具、灯具、壁炉、电视、钢琴、床铺、浴缸与庭院摆件都可以空手点击或按 E 互动体验（乘坐游乐设施、坐卧休息、开关灯火、换台、奏乐、堆沙堡或放飞气球）；坐上设施后按 E 可加速/用力，移动或按空格即可下来，还能打开相机边玩边拍。点击格子放置，R 旋转，Z
               撤销；「完成」左边的「取消」会放弃本次建造的改动并恢复原状。选择「移动」调整现有物件。用
               WASD、右键拖动或手指滑动平移视角，滚轮或双指缩放。拖动鼠标可连续铺地、建墙、种植物或批量拆除；「拆除」和「地形」一样支持 1、3、5 格笔刷，「植物」页的「种一片」可以框选一整片。同层相邻的围栏或隔断能自动转角。河水上可铺栈桥。
             </p>

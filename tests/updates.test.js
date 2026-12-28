@@ -436,7 +436,7 @@ test('garden, outdoor furniture, choice of facade and independent upstairs decor
   assert.equal(g.ui.tab, '家具')
   g.ui.pick = 'sofa'
   assert(g.buildAt({ x: 4, z: 4 }))
-  g.tab('园林')
+  g.tab('庭院', '园林')
   assert.equal(g.choices().moonGate, '月洞门')
   g.ui.pick = 'pavilion'
   assert(g.buildAt({ x: 6, z: 4 }))

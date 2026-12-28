@@ -252,9 +252,10 @@ test('showcases take fish or insects from the bag, hand them back and block demo
   const g = play()
   const s = g.s
   clear(s, 4, 3, 7, 6)
-  assert(g.categories().includes('陈列'))
+  assert(g.categories().includes('家具'))
+  assert(!g.categories().includes('陈列'))
   g.build()
-  g.tab('陈列')
+  g.tab('家具', '陈列')
   assert.deepEqual(g.choices(), displays)
   assert.equal(g.ui.pick, 'bowl')
   assert(g.buildAt({ x: 5, z: 4 }))

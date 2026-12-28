@@ -242,6 +242,7 @@ try {
   await click('出门')
   await click('房屋')
   await click('户外家具')
+  await click('庭院')
   await click('园林')
   await click('月洞门')
   await shot('garden')

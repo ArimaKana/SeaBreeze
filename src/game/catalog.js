@@ -365,6 +365,9 @@ export const accepts = (id, name) => {
   return takes === 'any' ? !!fauna[name] : takes === 'fish' ? isFish(name) : takes === 'bug' && isBug(name)
 }
 Object.assign(names, displays)
+// Subcategories shown inside the furniture and courtyard build tabs.
+export const furnitureSubs = [...Object.keys(furniture), '陈列']
+export const gardenSubs = ['庭院摆件', '园林']
 
 // Small animals that roam the island. Shy ones run from a running player;
 // friendly ones come over to play. `friend` is how many seconds they stay to

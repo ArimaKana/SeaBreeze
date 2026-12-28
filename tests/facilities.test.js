@@ -52,17 +52,17 @@ function clearMeadow(s, x0 = 14, z0 = 26, w = 14, h = 14) {
   }
 }
 
-test('设施 category starts locked outdoors, exposes all 10 playground facilities once unlocked, and stays omitted indoors', () => {
+test('游乐园 category starts locked outdoors, exposes all 10 playground facilities once unlocked, and stays omitted indoors', () => {
   const g = setup()
   g.build()
-  assert(g.categories().includes('设施'), 'outdoor build categories include 设施')
-  g.tab('设施')
+  assert(g.categories().includes('游乐园'), 'outdoor build categories include 设施')
+  g.tab('游乐园')
   assert.deepEqual(g.choices(), {}, 'facilities start locked before crafting in 手作')
-  assert.equal(g.ui.pick, '', 'empty 设施 tab clears pick')
+  assert.equal(g.ui.pick, '', 'empty 游乐园 tab clears pick')
 
   // Unlock all 10 playground facilities via journal.known -> all appear with thumbnails.
   g.s.journal.known.push(...Object.keys(facilities))
-  g.tab('设施')
+  g.tab('游乐园')
   const list = g.choices()
   assert.deepEqual(Object.keys(list), Object.keys(facilities))
   assert.equal(Object.keys(list).length, 10)
@@ -78,7 +78,7 @@ test('设施 category starts locked outdoors, exposes all 10 playground faciliti
   g.s.inside = true
   g.ui.inside = true
   g.build()
-  assert(!g.categories().includes('设施'), 'indoor build categories omit 设施')
+  assert(!g.categories().includes('游乐园'), 'indoor build categories omit 设施')
   g.finish()
 })
 
@@ -95,7 +95,7 @@ test('3x3 carousel and 5x2 ferrisWheel support rotation, itemAt, goNearItem, und
 
   g.s.journal.known.push('carousel', 'ferrisWheel')
   g.build()
-  g.tab('设施')
+  g.tab('游乐园')
   g.ui.pick = 'carousel'
   g.ui.rot = 0
   assert(g.buildAt({ x: 16, z: 28 }))

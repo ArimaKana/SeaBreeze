@@ -147,7 +147,7 @@ test('building facilities attracts visitors gradually from town gates up to 5 an
 
   g.s.journal.known.push('carousel', 'ferrisWheel', 'teacupRide')
   g.build()
-  g.tab('设施')
+  g.tab('游乐园')
   g.ui.pick = 'carousel'
   assert(g.buildAt({ x: 13, z: 26 }))
   g.ui.pick = 'ferrisWheel'
@@ -335,7 +335,7 @@ test('greeting visitors awards daily tip once per island day, persists in journa
   g.s.journal.known.push('carousel')
   assert(g.buildFacilities())
   assert.equal(g.ui.mode, 'build')
-  assert.equal(g.ui.tab, '设施')
+  assert.equal(g.ui.tab, '游乐园')
   g.finish()
 })
 
@@ -521,7 +521,7 @@ test('newly built facilities do not immediately fill with riders and cap concurr
 
   // Build 10 facilities via build mode
   g.build()
-  g.tab('设施')
+  g.tab('游乐园')
   const layout = [
     ['carousel', 12, 26],
     ['ferrisWheel', 17, 26],
@@ -965,7 +965,7 @@ test('visitors do not abruptly leave mid-ride, mid-chat, or mid-selfie, and play
   g.s.journal.known.push('carousel')
 
   g.build()
-  g.tab('设施')
+  g.tab('游乐园')
   g.ui.pick = 'carousel'
   assert(g.buildAt({ x: 14, z: 26 }))
   g.finish()

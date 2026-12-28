@@ -99,7 +99,7 @@ test('unlockAllContent unlocks house, loft, crafts, codex, animals, tea recipes,
   // Original starter bed shifted cleanly into expanded room.
   assert(Object.values(s.room.items).some((o) => o.id === 'bed'))
 
-  // All 22 crafts (12 handmade + 10 facilities) unlocked; handmade in 庭院/客厅, facilities in outdoor 设施.
+  // All 22 crafts (12 handmade + 10 facilities) unlocked; handmade in 庭院/客厅, facilities in outdoor 游乐园.
   assert.equal(s.journal.known.length, Object.keys(recipes).length)
   for (const id of Object.keys(craftables)) assert(s.journal.known.includes(id), `craft ${id}`)
   game.build()
@@ -109,7 +109,7 @@ test('unlockAllContent unlocks house, loft, crafts, codex, animals, tea recipes,
   game.tab('家具', '客厅')
   for (const id of Object.keys(handmade)) assert(game.choices()[id], `living room choice ${id}`)
   for (const id of Object.keys(facilities)) assert(!game.choices()[id], `facility ${id} omitted from living room`)
-  game.tab('设施')
+  game.tab('游乐园')
   for (const id of Object.keys(facilities)) assert(game.choices()[id], `facility choice ${id}`)
   game.finish()
 

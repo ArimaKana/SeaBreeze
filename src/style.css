@@ -763,6 +763,10 @@ kbd {
   color: #ffdb84;
   margin-left: 0.66em;
 }
+.build-info p span.link-error {
+  color: #ff9d86;
+  font-weight: 700;
+}
 .build-info button {
   font-size: 0.9em;
   padding: 0.49em 1.12em;

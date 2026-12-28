@@ -23,6 +23,7 @@ import {
   furnitureNames,
   sets,
   themes,
+  displays,
   tools,
   tiles,
   bugs,
@@ -317,6 +318,40 @@ test('theme tabs list each set flat, keep the rooms for the original set and pla
   assert.equal(g.ui.theme, themes[0].name)
   assert.deepEqual(Object.keys(g.choices()), Object.keys(furniture.卧室))
 })
+test('showcases live under furniture and the courtyard splits furnishings from classical garden', () => {
+  const g = play()
+  g.build()
+  for (const old of ['陈列', '园林', '设施']) assert(!g.categories().includes(old), old + ' is no longer a top-level tab')
+  assert(g.categories().includes('游乐园'))
+  g.tab('家具', '陈列')
+  assert.equal(g.ui.sub, '陈列')
+  assert.deepEqual(g.choices(), displays)
+  g.tab('庭院')
+  assert.equal(g.ui.sub, '庭院摆件')
+  assert(g.choices().recycler)
+  assert.equal(g.choices().pavilion, undefined)
+  g.tab('庭院', '园林')
+  assert(g.choices().pavilion === '听雨亭')
+  assert.equal(g.choices().recycler, undefined)
+
+  // Switching back without naming a subcategory picks a valid one for that tab.
+  g.tab('家具', '陈列')
+  g.tab('庭院')
+  assert.equal(g.ui.sub, '庭院摆件')
+  g.tab('家具')
+  assert.equal(g.ui.sub, '客厅')
+  assert(g.choices().sofa)
+  g.finish()
+
+  g.door()
+  g.build()
+  assert(g.categories().includes('家具'))
+  assert(!g.categories().includes('陈列'))
+  g.tab('家具', '陈列')
+  assert.deepEqual(g.choices(), displays)
+  g.finish()
+})
+
 test('floor brushes, wall placement, undo and removal are consistent', () => {
   const g = play(),
     p = { x: 5, z: 4 },

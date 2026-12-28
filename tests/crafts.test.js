@@ -237,9 +237,9 @@ test('all 10 playground facilities require unlocking in 手作 before building, 
   const s = g.s
   meadow(s, 12, 26, 16, 12)
 
-  // Locked by default: 设施 tab is empty, empty pick cannot place anything, and forced picks are rejected.
+  // Locked by default: 游乐园 tab is empty, empty pick cannot place anything, and forced picks are rejected.
   g.build()
-  g.tab('设施')
+  g.tab('游乐园')
   assert.deepEqual(g.choices(), {})
   assert.equal(g.ui.pick, '')
   assert.equal(g.buildAt({ x: 14, z: 28 }), false)
@@ -251,7 +251,7 @@ test('all 10 playground facilities require unlocking in 手作 before building, 
   g.finish()
   assert.equal(g.placeCraft('sandbox'), false, 'placeCraft refuses locked facility')
 
-  // Crafting sandbox consumes materials & coins once and unlocks it only in outdoor 设施 tab (not 庭院 / 客厅).
+  // Crafting sandbox consumes materials & coins once and unlocks it only in outdoor 游乐园 tab (not 庭院 / 客厅).
   s.bag.木材 = 5
   s.bag.黏土 = 3
   s.journal.coins = 50
@@ -265,7 +265,7 @@ test('all 10 playground facilities require unlocking in 手作 before building, 
   assert.equal(s.journal.coins, 0)
 
   g.build()
-  g.tab('设施')
+  g.tab('游乐园')
   assert.deepEqual(g.choices(), { sandbox: '海星沙坑' })
   assert.equal(g.ui.pick, 'sandbox')
   assert.equal(g.buildAt({ x: 14, z: 28 }), true)
@@ -276,7 +276,7 @@ test('all 10 playground facilities require unlocking in 手作 before building, 
   assert.equal(g.choices().sandbox, undefined, 'facilities do not leak into 客厅')
   g.finish()
 
-  // Facilities cannot be placed indoors even after unlocking; placeCraft exits indoors cleanly to outdoor 设施 tab.
+  // Facilities cannot be placed indoors even after unlocking; placeCraft exits indoors cleanly to outdoor 游乐园 tab.
   g.s.inside = true
   g.ui.inside = true
   g.build()
@@ -286,7 +286,7 @@ test('all 10 playground facilities require unlocking in 手作 before building, 
   assert.equal(g.placeCraft('sandbox'), true)
   assert.equal(g.s.inside, false, 'placeCraft exits indoors for outdoor facilities')
   assert.equal(g.ui.mode, 'build')
-  assert.equal(g.ui.tab, '设施')
+  assert.equal(g.ui.tab, '游乐园')
   assert.equal(g.ui.pick, 'sandbox')
   g.finish()
 

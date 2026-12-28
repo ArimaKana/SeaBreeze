@@ -258,6 +258,9 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
   const rangeMat = surface(lib.engine)
   rangeMat.isTransparent = true
   rangeMat.baseColor.set(1, 1, 1, 0.46)
+  const badRangeMat = surface(lib.engine)
+  badRangeMat.isTransparent = true
+  badRangeMat.baseColor.set(1, 1, 1, 0.78)
   const flat = (x, z, y) => ({
     positions: new Float32Array([x - 0.44, y, z - 0.44, x + 0.44, y, z - 0.44, x + 0.44, y, z + 0.44, x - 0.44, y, z + 0.44]),
     normals: new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]),
@@ -285,7 +288,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       'plant-range-' + wanted,
       (p) => {
         if (ok.length) shape(p, join(ok), '#fff3a8', 0, 0, 0, rangeMat)
-        if (bad.length) shape(p, join(bad), '#ff583c', 0, 0, 0, rangeMat)
+        if (bad.length) shape(p, join(bad), '#ff3b2f', 0, 0, 0, badRangeMat)
       },
       false,
       false,
