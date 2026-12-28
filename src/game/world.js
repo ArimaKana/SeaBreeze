@@ -2,6 +2,9 @@ import { initRelief, canStep, levelAt, NORTH_FALL } from './landform.js'
 import { riverAt, beachWidth, outerGround, isOutdoorArea, isSea } from './town.js'
 import {
   rooms,
+  spaces,
+  spaceId,
+  housePlan,
   houseStyles,
   facilities,
   inside,
@@ -388,7 +391,7 @@ export function freshWorld() {
     island: makeIsland(),
     room: makeRoom(),
     upstairs: false,
-    house: { x: 20, z: 21, level: 0, style: 'classic' },
+    house: { x: 20, z: 21, level: 0, style: 'classic', space: 'large', stash: { room: [], loft: [] } },
     player: { x: 23, z: 26, angle: -0.13 },
     inside: false,
     bag: {},
@@ -399,18 +402,93 @@ export function freshWorld() {
   initRelief(state)
   return state
 }
+function ensureStash(s) {
+  const house = (s.house ||= {})
+  if (!house.stash || typeof house.stash !== 'object') house.stash = {}
+  if (!Array.isArray(house.stash.room)) house.stash.room = []
+  if (!Array.isArray(house.stash.loft)) house.stash.loft = []
+  return house.stash
+}
+// Stair steps and the doorstep stay clear after a resize, just as they cannot
+// be built over in a room.
+function reservedCells(room, loft, w, h) {
+  const cells = new Set()
+  if (loft)
+    for (let z = Math.max(0, h - 3); z < h; z++)
+      for (const x of [1, 2]) cells.add(key(x, z))
+  if (room) cells.add(key(Math.floor(w / 2), h - 1))
+  return cells
+}
+const clearCell = (area, blocked, o) =>
+  tiles(o).every(([x, z]) => inside(area, x, z) && !blocked.has(key(x, z)))
+// Shrink or grow one interior while keeping the top-centre anchor used by
+// extend(). Furniture that no longer fits is parked in the stash with the
+// same coordinate shift, so a later switch back restores it in place.
+function resizeArea(area, w, h, stash, floor, blocked) {
+  const dx = Math.floor(w / 2) - Math.floor(area.w / 2)
+  const next = newArea(w, h, floor)
+  for (let z = 0; z < Math.min(area.h, h); z++)
+    for (let x = 0; x < area.w; x++) {
+      const nx = x + dx
+      if (nx >= 0 && nx < w) next.ground[z * w + nx] = area.ground[z * area.w + x]
+    }
+  for (const o of stash) o.x += dx
+  for (const o of Object.values(area.items)) {
+    const moved = { ...o, x: o.x + dx }
+    if (clearCell(next, blocked, moved)) put(next, moved.id, moved.x, moved.z, moved.rot, moved)
+    else stash.push(moved)
+  }
+  for (let i = 0; i < stash.length; ) {
+    const o = stash[i]
+    if (
+      clearCell(next, blocked, o) &&
+      tiles(o).every(([x, z]) => !itemAt(next, x, z))
+    ) {
+      put(next, o.id, o.x, o.z, o.rot, o)
+      stash.splice(i, 1)
+    } else i++
+  }
+  return next
+}
+function fitSpaceAreas(s, space) {
+  const plan = housePlan(s.house.level, space)
+  const stash = ensureStash(s)
+  if (s.room.w !== plan.w || s.room.h !== plan.h)
+    s.room = resizeArea(
+      s.room,
+      plan.w,
+      plan.h,
+      stash.room,
+      'oak',
+      reservedCells(true, !!plan.loft, plan.w, plan.h),
+    )
+  if (plan.loft && s.loft && (s.loft.w !== plan.loft.w || s.loft.h !== plan.loft.h))
+    s.loft = resizeArea(
+      s.loft,
+      plan.loft.w,
+      plan.loft.h,
+      stash.loft,
+      'wood',
+      reservedCells(false, true, plan.loft.w, plan.loft.h),
+    )
+}
+export function setSpace(s, space) {
+  if (!spaces.some((t) => t.id === space) || spaceId(s.house.space) === space) return false
+  s.house.space = space
+  fitSpaceAreas(s, space)
+  return true
+}
 export function extend(s) {
   const next = rooms[s.house.level + 1]
   if (!next) return false
-  const old = s.room
-  const room = newArea(next.w, next.h, 'oak')
-  const dx = Math.floor(next.w / 2) - Math.floor(old.w / 2)
-  for (let x = 0; x < old.w; x++) for (let z = 0; z < old.h; z++) paint(room, x + dx, z, ground(old, x, z))
-  for (const o of Object.values(old.items)) put(room, o.id, o.x + dx, o.z, o.rot, { ...o, x: o.x + dx })
-  s.room = room
+  const oldW = s.room.w
   s.house.level++
-  if (next.loft) s.loft = newArea(next.loft.w, next.loft.h, 'wood')
-  if (s.inside) s.player.x += dx
+  const space = spaceId(s.house.space)
+  s.house.space = space
+  const plan = housePlan(s.house.level, space)
+  if (plan.loft && !s.loft) s.loft = newArea(plan.loft.w, plan.loft.h, 'wood')
+  fitSpaceAreas(s, space)
+  if (s.inside) s.player.x += Math.floor(plan.w / 2) - Math.floor(oldW / 2)
   return true
 }
 export function mature(s, now = Date.now()) {
@@ -543,8 +621,10 @@ export function parseWorld(raw) {
     rooms[s.house.level]
   ) {
     if (!Object.hasOwn(houseStyles, s.house.style)) s.house.style = 'classic'
+    s.house.space = spaceId(s.house.space)
     const upper = rooms[s.house.level].loft
     if (upper && !s.loft) s.loft = newArea(upper.w, upper.h, 'wood')
+    fitSpaceAreas(s, s.house.space)
     s.upstairs = !!(s.inside && s.loft && s.upstairs)
     s.zoom = clamp(s.zoom || 1, 0.7, 1.55)
     s.chase = !!s.chase

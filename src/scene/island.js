@@ -321,7 +321,8 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       cliffs.setSeason(ui.season)
       town.setSeason(ui.season)
     }
-    const id = s.inside ? (s.upstairs ? 'loft' : 'room') + s.house.level : 'island'
+    const base = s.inside ? (s.upstairs ? 'loft' : 'room') + s.house.level : 'island'
+    const id = s.inside ? base + '-' + a.w + 'x' + a.h : base
     if (sceneID !== id) {
       sceneID = id
       terrain = -1
@@ -329,6 +330,14 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
         layer.plane.entity.isActive = false
         layer.grid.entity.isActive = false
       }
+      // A new interior footprint replaces cached floors of the same level.
+      if (s.inside)
+        for (const [old, layer] of floors)
+          if (old !== id && old.startsWith(base + '-')) {
+            layer.plane.entity.destroy()
+            layer.grid.entity.destroy()
+            floors.delete(old)
+          }
       room?.destroy()
       room = null
       cliffs.entity.isActive = ocean.entity.isActive = water.isActive = town.root.isActive = !s.inside

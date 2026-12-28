@@ -54,6 +54,8 @@ import {
   tools,
   plants,
   rooms,
+  spaces,
+  housePlan,
   houseStyles,
   furniture,
   furnitureSubs,
@@ -198,8 +200,21 @@ const rail = computed(() => {
 })
 const house = computed(() => {
   void ui.revision
-  return rooms[s.house.level]
+  return { ...rooms[s.house.level], ...housePlan(s.house.level, s.house.space || 'large') }
 })
+const selectedSpace = computed(() => {
+  void ui.revision
+  return s.house.space || 'large'
+})
+const nextHouse = computed(() => {
+  void ui.revision
+  if (!rooms[s.house.level + 1]) return null
+  return housePlan(s.house.level + 1, selectedSpace.value)
+})
+function planSize(id) {
+  const plan = housePlan(s.house.level, id)
+  return `${plan.w} × ${plan.h}`
+}
 const selectedStyle = computed(() => {
   void ui.revision
   return s.house.style
@@ -637,6 +652,18 @@ const canFull = !!document.fullscreenEnabled
               {{ house.w * house.h + (house.loft ? house.loft.w * house.loft.h : 0) }} 格
             </div>
           </div>
+          <div class="spaces" role="group" aria-label="套内面积">
+            <span>套内面积</span>
+            <button
+              v-for="t in spaces"
+              :key="t.id"
+              class="pill"
+              :aria-pressed="selectedSpace === t.id"
+              @click="game.setSpace(t.id)"
+            >
+              {{ t.name }} {{ planSize(t.id) }}
+            </button>
+          </div>
           <div class="facades" role="group" aria-label="房屋外观">
             <button
               v-for="(title, id) in houseStyles"
@@ -663,13 +690,8 @@ const canFull = !!document.fullscreenEnabled
               @click="game.expand()"
             >
               <ArrowUpRight />{{
-                rooms[s.house.level + 1]
-                  ? '扩建至 ' +
-                    rooms[s.house.level + 1].w +
-                    ' × ' +
-                    rooms[s.house.level + 1].h +
-                    ' 格' +
-                    (rooms[s.house.level + 1].loft ? ' ＋ 二楼' : '')
+                nextHouse
+                  ? '扩建至 ' + nextHouse.w + ' × ' + nextHouse.h + ' 格' + (nextHouse.loft ? ' ＋ 二楼' : '')
                   : '已达最大面积'
               }}
             </button>
@@ -688,7 +710,9 @@ const canFull = !!document.fullscreenEnabled
             </div>
             <span v-else>扩建不消耗材料与柚币</span>
           </div>
-          <p class="explain">最高档解锁独立二楼。扩建和搬家都会保留家具、隔断与地面。</p>
+          <p class="explain">
+            最高档解锁独立二楼。扩建和搬家都会保留家具、隔断与地面。套内面积分小 / 中 / 大三档，只改变室内大小；切换时超出套内的家具会先收起，切回大尺寸再放回原位。
+          </p>
         </template>
         <template v-else-if="ui.panel === 'settings'">
           <div class="profile">

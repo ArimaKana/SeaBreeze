@@ -290,6 +290,29 @@ export const rooms = [
   { name: '紫藤庄园', w: 22, h: 17, roof: '#8065a9' },
   { name: '晴空双层宅邸', w: 26, h: 20, roof: '#2e83ab', loft: { w: 20, h: 16 } },
 ]
+// Interior footprints independent of the house's outside level: each tier
+// scales the room (and the loft when present), never smaller than the starter.
+export const spaces = [
+  { id: 'small', name: '小' },
+  { id: 'medium', name: '中' },
+  { id: 'large', name: '大' },
+]
+const spaceScale = { small: 0.5, medium: 0.75, large: 1 }
+export const spaceId = (space) => (Object.hasOwn(spaceScale, space) ? space : 'large')
+export function fitSpace(w, h, space = 'large') {
+  const scale = spaceScale[spaceId(space)]
+  return [Math.max(8, Math.ceil(w * scale)), Math.max(6, Math.ceil(h * scale))]
+}
+export function housePlan(level, space = 'large') {
+  const room = rooms[level]
+  const [w, h] = fitSpace(room.w, room.h, space)
+  let loft = null
+  if (room.loft) {
+    const [lw, lh] = fitSpace(room.loft.w, room.loft.h, space)
+    loft = { w: lw, h: lh }
+  }
+  return { w, h, loft }
+}
 export const furnitureNames = Object.assign({}, ...Object.values(furniture), ...sets.map((t) => t.items))
 export const names = {
   ...tramParts,

@@ -1487,6 +1487,29 @@ kbd {
 .house-card > img {
   width: 5.6em;
 }
+.spaces {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45em;
+  margin-bottom: 1em;
+}
+.spaces > span {
+  font-weight: 700;
+  color: #755331;
+  margin-right: 0.15em;
+}
+.spaces button {
+  flex: 1 1 auto;
+  padding: 0.5em 0.55em;
+  font-size: 0.88em;
+  white-space: nowrap;
+}
+.spaces button[aria-pressed='true'] {
+  background: #dcf4d4;
+  box-shadow: inset 0 0 0 0.18em #42b59a;
+  color: #277960;
+}
 .facades {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

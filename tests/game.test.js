@@ -8,6 +8,7 @@ import {
   ground,
   canBuild,
   extend,
+  setSpace,
   itemAt,
   walkable,
   put,
@@ -18,6 +19,8 @@ import {
 } from '../src/game/world.js'
 import {
   rooms,
+  spaces,
+  housePlan,
   fish,
   furniture,
   furnitureNames,
@@ -451,6 +454,88 @@ test('moving home rejects blocked sites and preserves rooms, expansion retains p
     assert(walkable(s, entry(s).x, entry(s).z))
   }
   assert(!extend(s))
+})
+test('interior size has three tiers and shrinking stashes then restores furniture in place', () => {
+  assert.deepEqual(spaces.map((t) => t.id), ['small', 'medium', 'large'])
+  assert.deepEqual(housePlan(4, 'small'), { w: 11, h: 9, loft: null })
+  assert.deepEqual(housePlan(4, 'medium'), { w: 17, h: 13, loft: null })
+  assert.deepEqual(housePlan(4, 'large'), { w: 22, h: 17, loft: null })
+  assert.deepEqual(housePlan(5, 'small'), { w: 13, h: 10, loft: { w: 10, h: 8 } })
+  assert.deepEqual(housePlan(5, 'medium'), { w: 20, h: 15, loft: { w: 15, h: 12 } })
+  assert.deepEqual(housePlan(5, 'large'), { w: 26, h: 20, loft: { w: 20, h: 16 } })
+  const s = freshWorld()
+  for (let i = 1; i < rooms.length; i++) assert(extend(s))
+  put(s.room, 'chair', 25, 19)
+  put(s.room, 'stool', 13, 9) // lands on the smaller tier's doorstep
+  put(s.loft, 'stool', 19, 15)
+  const sortedItems = (area) => Object.values(area.items).map((o) => JSON.stringify(o)).sort()
+  const original = sortedItems(s.room)
+  const loftBefore = sortedItems(s.loft)
+  assert(setSpace(s, 'small'))
+  assert.deepEqual([s.room.w, s.room.h], [13, 10])
+  assert.deepEqual([s.loft.w, s.loft.h], [10, 8])
+  assert.equal(s.house.space, 'small')
+  assert.equal(s.house.stash.room.length, 2)
+  assert.equal(s.house.stash.loft.length, 1)
+  assert.equal(itemAt(s.room, 25, 19), undefined)
+  assert.equal(itemAt(s.room, Math.floor(s.room.w / 2), s.room.h - 1), undefined, 'the doorstep stays clear after shrinking')
+  assert(!setSpace(s, 'huge'))
+  assert(!setSpace(s, 'small'))
+  assert(setSpace(s, 'medium'))
+  assert.deepEqual([s.room.w, s.room.h], [20, 15])
+  assert.equal(s.house.stash.room.length, 1)
+  assert(setSpace(s, 'large'))
+  assert.deepEqual(sortedItems(s.room), original)
+  assert.deepEqual(sortedItems(s.loft), loftBefore)
+  assert.deepEqual(s.house.stash, { room: [], loft: [] })
+})
+test('expanding under a smaller tier follows that tier and keeps the stash reversible', () => {
+  const s = freshWorld()
+  assert(setSpace(s, 'small'))
+  for (let i = 1; i < rooms.length; i++) {
+    assert(extend(s))
+    const plan = housePlan(i, 'small')
+    assert.deepEqual([s.room.w, s.room.h], [plan.w, plan.h])
+    assert.equal(!!s.loft, !!plan.loft)
+    if (plan.loft) assert.deepEqual([s.loft.w, s.loft.h], [plan.loft.w, plan.loft.h])
+  }
+  put(s.room, 'chair', 12, 8)
+  assert(setSpace(s, 'medium'))
+  assert.deepEqual([s.room.w, s.room.h], [20, 15])
+  assert.equal(itemAt(s.room, 16, 8)?.id, 'chair')
+  assert(setSpace(s, 'large'))
+  assert.deepEqual([s.room.w, s.room.h], [26, 20])
+  assert.equal(itemAt(s.room, 19, 8)?.id, 'chair')
+})
+test('the house panel switches tiers, keeps the player inside, and saves the choice', () => {
+  const data = new Map()
+  const storage = { setItem: (k, v) => data.set(k, v), getItem: (k) => data.get(k) }
+  const g = play(storage)
+  const s = g.s
+  g.freeHousing()
+  for (let i = 1; i < rooms.length; i++) assert(g.expand())
+  g.door()
+  assert(s.inside)
+  s.player.x = 25
+  s.player.z = 19
+  assert(g.setSpace('small'))
+  assert.equal(s.house.space, 'small')
+  assert.deepEqual([s.room.w, s.room.h], [13, 10])
+  assert.deepEqual([s.loft.w, s.loft.h], [10, 8])
+  assert(walkable(s, Math.round(s.player.x), Math.round(s.player.z)), 'player is moved to a walkable cell')
+  assert(!g.setSpace('huge'))
+  g.save(true)
+  const back = parseWorld(data.get(SAVE))
+  assert.equal(back.house.space, 'small')
+  assert.deepEqual([back.room.w, back.room.h], [13, 10])
+  assert.deepEqual([back.loft.w, back.loft.h], [10, 8])
+  // Legacy saves without the tier default to the original full footprint.
+  const legacy = freshWorld()
+  delete legacy.house.space
+  delete legacy.house.stash
+  const normalized = parseWorld(JSON.stringify(legacy))
+  assert.equal(normalized.house.space, 'large')
+  assert.deepEqual(normalized.house.stash, { room: [], loft: [] })
 })
 test('saving and restoring a custom look and placed objects', () => {
   const data = new Map()

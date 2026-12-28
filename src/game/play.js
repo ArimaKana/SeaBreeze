@@ -85,6 +85,8 @@ import {
   gardenSubs,
   themes,
   rooms,
+  spaces,
+  housePlan,
   names,
   fruit,
   handmade,
@@ -124,6 +126,7 @@ import {
   entry,
   put,
   extend,
+  setSpace as applySpace,
   mature,
   canBuild,
   isSea,
@@ -1082,6 +1085,26 @@ export function createGame(s, storage) {
       note('扩建完成 · ' + rooms[s.house.level].name)
       return true
     }
+  }
+  function setSpace(id) {
+    if (ui.mode === 'build' || ui.party || ui.activity || ui.crossing) return false
+    if (!spaces.some((t) => t.id === id) || !applySpace(s, id)) return false
+    ui.target = null
+    if (s.inside) teleport(s.player)
+    ui.pos = cell(s.player)
+    ui.tick++
+    history.length = 0
+    ui.undo = 0
+    change()
+    save(true)
+    sound(2)
+    const plan = housePlan(s.house.level, s.house.space)
+    const label = spaces.find((t) => t.id === s.house.space).name
+    note(
+      `套内面积已切换为${label} · ${plan.w} × ${plan.h} 格` +
+        (plan.loft ? ` · 二楼 ${plan.loft.w} × ${plan.loft.h} 格` : ''),
+    )
+    return true
   }
   // In chase view tools aim along the camera, so the player can look at a
   // target and act without walking sideways to change their facing first.
@@ -4850,6 +4873,7 @@ export function createGame(s, storage) {
     jump,
     click,
     expand,
+    setSpace,
     setStyle,
     travel,
     crossDoor,
