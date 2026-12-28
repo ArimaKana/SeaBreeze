@@ -326,6 +326,7 @@ export const names = {
   ...furnitureNames,
   ...handmade,
   house: '我的家',
+  stairs: '楼梯',
   hole: '土坑',
 }
 // Every catchable species: typical length in cm, price, rarity, and for

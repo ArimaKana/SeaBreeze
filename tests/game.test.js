@@ -14,6 +14,8 @@ import {
   put,
   parseWorld,
   loadWorld,
+  onStair,
+  stairLanding,
   SAVE,
   mature,
 } from '../src/game/world.js'
@@ -711,4 +713,111 @@ test('a closet can be used from either occupied cell indoors', () => {
   g.panel()
   g.click({ x: 2, z: 1 })
   assert.equal(g.ui.panel, 'wardrobe')
+})
+
+test('stairs can be lifted, rotated, placed, undone and saved from the indoor move tab', () => {
+  const data = new Map()
+  const storage = { setItem: (k, v) => data.set(k, v), getItem: (k) => data.get(k) }
+  const g = play(storage),
+    { s, ui } = g
+  g.freeHousing()
+  while (g.expand()) {}
+  g.door()
+  s.room.items = {}
+  s.loft.items = {}
+  assert(s.inside)
+  assert(onStair(s, 1, s.room.h - 3))
+  assert.deepEqual(stairLanding(s), { x: 2, z: s.room.h - 1 })
+  g.build()
+  g.tab('移动')
+  assert(g.buildAt({ x: 2, z: s.room.h - 1 }))
+  assert.equal(ui.lifted?.id, 'stairs')
+  assert.equal(ui.pick, 'stairs')
+  assert.deepEqual(ui.target, { x: 1, z: s.room.h - 3 })
+  // A stool on the target footprint blocks the move until the stairs turn.
+  put(s.room, 'stool', 4, 6)
+  assert(!g.buildAt({ x: 4, z: 4 }))
+  assert.match(ui.toast, /已经有东西/)
+  // The front doorstep stays clear.
+  assert(!g.buildAt({ x: Math.floor(s.room.w / 2), z: s.room.h - 3 }))
+  assert.match(ui.toast, /家门口/)
+  ui.rot = 1
+  Object.assign(s.player, { x: 4, z: 4 })
+  assert(!g.buildAt({ x: 4, z: 4 }))
+  assert.match(ui.toast, /自己/)
+  Object.assign(s.player, { x: 2, z: s.room.h - 1 })
+  assert(g.buildAt({ x: 4, z: 4 }))
+  assert.deepEqual(s.room.stairs, { x: 4, z: 4, rot: 1 })
+  assert.equal(ui.lifted, null)
+  assert.deepEqual(stairLanding(s), { x: 6, z: 4 })
+  assert(onStair(s, 4, 4) && onStair(s, 5, 5))
+  assert(onStair(s, 6, 4, true) && !onStair(s, 6, 4))
+  assert(!walkable(s, 4, 4) && walkable(s, 6, 4))
+  assert.notEqual(canBuild(s, 'stool', 4, 4), '')
+  g.undo()
+  assert.equal(s.room.stairs, undefined)
+  assert.deepEqual(stairLanding(s), { x: 2, z: s.room.h - 1 })
+  assert(g.buildAt({ x: 1, z: s.room.h - 3 }))
+  assert.equal(ui.lifted?.id, 'stairs')
+  ui.rot = 1
+  Object.assign(s.player, { x: 2, z: s.room.h - 1 })
+  assert(g.buildAt({ x: 4, z: 4 }))
+  g.finish()
+  const saved = parseWorld(data.get(SAVE))
+  assert.deepEqual(saved.room.stairs, { x: 4, z: 4, rot: 1 })
+  assert.equal(saved.loft.stairs, undefined)
+  // The rotated stairs still climb west from their east landing.
+  Object.assign(s.player, { x: 6, z: 4, angle: 0 })
+  g.keys.add('KeyA')
+  g.step(12)
+  g.keys.clear()
+  assert.equal(s.upstairs, true)
+  g.step(5)
+  g.keys.add('KeyW')
+  g.step(12)
+  g.keys.clear()
+  assert.equal(s.upstairs, false)
+  assert.deepEqual([Math.round(s.player.x), Math.round(s.player.z)], [6, 4])
+})
+
+test('custom stairs follow size changes, stash what they cover, and stay separate per floor', () => {
+  const g = play(),
+    { s, ui } = g
+  g.freeHousing()
+  while (g.expand()) {}
+  g.door()
+  s.room.items = {}
+  s.loft.items = {}
+  g.build()
+  g.tab('移动')
+  assert(g.buildAt({ x: 1, z: s.room.h - 3 }))
+  assert(g.buildAt({ x: s.room.w - 2, z: s.room.h - 3 }))
+  assert.deepEqual(s.room.stairs, { x: s.room.w - 2, z: s.room.h - 3, rot: 0 })
+  g.finish()
+  put(s.room, 'stool', 19, 8)
+  assert(g.setSpace('small'))
+  assert.deepEqual([s.room.w, s.room.h], [13, 10])
+  assert.deepEqual(s.room.stairs, { x: 11, z: 7, rot: 0 })
+  assert(onStair(s, 11, 7) && onStair(s, 12, 9, true))
+  assert.equal(s.house.stash.room.length, 1)
+  assert(g.setSpace('large'))
+  assert.deepEqual([s.room.w, s.room.h], [26, 20])
+  assert.deepEqual(s.room.stairs, { x: 18, z: 7, rot: 0 })
+  assert.equal(itemAt(s.room, 19, 8), undefined)
+  assert.equal(s.house.stash.room.length, 1)
+  // Upstairs keeps its own staircase position.
+  assert(g.stairs())
+  assert.equal(s.upstairs, true)
+  g.build()
+  g.tab('移动')
+  assert(g.buildAt({ x: 1, z: s.loft.h - 3 }))
+  ui.rot = 2
+  assert(g.buildAt({ x: 2, z: 1 }))
+  assert.deepEqual(s.loft.stairs, { x: 2, z: 1, rot: 2 })
+  assert.deepEqual(s.room.stairs, { x: 18, z: 7, rot: 0 })
+  assert.deepEqual(stairLanding(s), { x: 2, z: 1 })
+  g.finish()
+  const saved = parseWorld(JSON.stringify(s))
+  assert.deepEqual(saved.loft.stairs, { x: 2, z: 1, rot: 2 })
+  assert.deepEqual(saved.room.stairs, { x: 18, z: 7, rot: 0 })
 })

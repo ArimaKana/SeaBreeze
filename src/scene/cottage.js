@@ -445,15 +445,16 @@ export function wallModel(p, id, mask) {
     box(p, col, 0, 0.85, 0, 0.248, 0.088, 0.248, 0.027)
   }
 }
-function stairs(p, h, upper) {
-  const g = group(p, 1.5, 0, h - 2.5)
-  box(g, dark, 0, 0.029, 0, 1.976, 0.052, 1.988, 0.025)
+// Centred on the step block and facing south (landing on +z); the room
+// renderer places and rotates each flight to match its saved stair pose.
+export function stairsModel(p, upper) {
+  box(p, dark, 0, 0.029, 0, 1.976, 0.052, 1.988, 0.025)
   for (let i = 0; i < 8; i++) {
     const y = upper ? 0.057 + i * 0.007 : 0.175 * (i + 1)
     const z = 0.872 - 0.25 * i
-    box(g, upper ? '#573e3c' : oak, 0, y / 2, z, 1.719, y, 0.25)
+    box(p, upper ? '#573e3c' : oak, 0, y / 2, z, 1.719, y, 0.25)
     box(
-      g,
+      p,
       upper
         ? ['#cf9764', '#b97f54', '#a86c4e', '#945840', '#865035', '#764530', '#643b30', '#573c35'][i]
         : '#e9aa66',
@@ -466,16 +467,16 @@ function stairs(p, h, upper) {
       0.013,
     )
     for (const d of [-1, 1])
-      if (i % 2 === 0 || i === 7) box(g, dark, d * 0.87, y + 0.288, z, 0.088, 0.554, 0.088, 0.017)
+      if (i % 2 === 0 || i === 7) box(p, dark, d * 0.87, y + 0.288, z, 0.088, 0.554, 0.088, 0.017)
   }
   for (const d of [-1, 1]) {
     const x = d * 0.87
-    rod(g, oak, [x, upper ? 0.61 : 0.725, 0.997], [x, upper ? 0.664 : 2.031, -0.991], 0.069)
-    ball(g, gold, x, upper ? 0.637 : 0.778, 0.871, 0.082)
+    rod(p, oak, [x, upper ? 0.61 : 0.725, 0.997], [x, upper ? 0.664 : 2.031, -0.991], 0.069)
+    ball(p, gold, x, upper ? 0.637 : 0.778, 0.871, 0.082)
   }
-  box(g, teal, 0, 0.021, 1.462, 1.665, 0.033, 0.75, 0.015)
+  box(p, teal, 0, 0.021, 1.462, 1.665, 0.033, 0.75, 0.015)
   for (const d of [-1, 1])
-    box(g, white, d * 0.113, 0.047, 1.441, 0.297, 0.015, 0.071).rotation.y = (upper ? 1 : -1) * d * 0.688
+    box(p, white, d * 0.113, 0.047, 1.441, 0.297, 0.015, 0.071).rotation.y = (upper ? 1 : -1) * d * 0.688
 }
 export function interior(p, w, h, floor = 0) {
   const cx = (w - 1) / 2,
@@ -495,7 +496,6 @@ export function interior(p, w, h, floor = 0) {
     box(p, '#ffe7be', cx + s * (w / 2 + 0.056), 0.533, cz, 0.168, 1.061, h + 0.08, 0.043)
     box(p, oak, cx + s * (w / 2 + 0.056), 1.062, cz, 0.201, 0.084, h + 0.08, 0.031)
   }
-  if (floor) stairs(p, h, floor === 2)
   if (floor === 2) return
   box(p, '#61a991', Math.floor(w / 2), 0.018, h - 0.795, 1.493, 0.031, 0.523, 0.042)
   for (const s of [-1, 1])

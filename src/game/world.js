@@ -57,11 +57,77 @@ export function atHome(s, x, z, house = s.house) {
 }
 export const areaKey = (s) => (!s.inside ? 'island' : s.upstairs && s.loft ? 'loft' : 'room')
 export const areaOf = (s) => s[areaKey(s)]
-export const stairLanding = (s) => ({ x: 2, z: areaOf(s).h - 1 })
+// Stairs are a 2 × 2 step block plus a two-tile landing. (x, z) is the
+// top-left corner of the whole footprint; rot 0 lands on the south side
+// (the original bottom-left stairs), then east, north and west.
+export const stairSize = (rot = 0) => (rot % 2 ? [3, 2] : [2, 3])
+export const validStair = (st) =>
+  !!st &&
+  Number.isInteger(st.x) &&
+  Number.isInteger(st.z) &&
+  Number.isInteger(st.rot) &&
+  st.rot >= 0 &&
+  st.rot < 4
+export function stairPose(area) {
+  const st = area?.stairs
+  if (validStair(st) && st.x >= 0 && st.z >= 0) {
+    const [w, h] = stairSize(st.rot)
+    if (st.x + w <= area.w && st.z + h <= area.h) return st
+  }
+  return { x: 1, z: Math.max(0, area.h - 3), rot: 0 }
+}
+export function stairBlock(pose) {
+  return {
+    x: pose.rot === 3 ? pose.x + 1 : pose.x,
+    z: pose.rot === 2 ? pose.z + 1 : pose.z,
+  }
+}
+export function stairPivot(pose) {
+  const block = stairBlock(pose)
+  return { x: block.x + 0.5, z: block.z + 0.5 }
+}
+export function stairSpot(pose) {
+  const { x, z, rot } = pose
+  return rot === 0
+    ? { x: x + 1, z: z + 2 }
+    : rot === 1
+      ? { x: x + 2, z: z }
+      : rot === 2
+        ? { x, z }
+        : { x, z: z + 1 }
+}
+// Direction walked from the landing up into the steps.
+export function stairAscent(pose) {
+  const { rot } = pose
+  return rot === 0
+    ? { x: 0, z: -1 }
+    : rot === 1
+      ? { x: -1, z: 0 }
+      : rot === 2
+        ? { x: 0, z: 1 }
+        : { x: 1, z: 0 }
+}
+export function stairCells(pose) {
+  const [w, h] = stairSize(pose.rot)
+  const cells = []
+  for (let dz = 0; dz < h; dz++) for (let dx = 0; dx < w; dx++) cells.push([pose.x + dx, pose.z + dz])
+  return cells
+}
+export const stairLanding = (s) => stairSpot(stairPose(areaOf(s)))
 export function onStair(s, x, z, includeLanding = false) {
   if (!s.inside || !s.loft) return false
-  const h = areaOf(s).h
-  return (x === 1 || x === 2) && z >= h - 3 && z < h - (includeLanding ? 0 : 1)
+  const { x: sx, z: sz, rot } = stairPose(areaOf(s))
+  const dx = x - sx,
+    dz = z - sz
+  if (dx < 0 || dz < 0) return false
+  if (rot % 2 === 0) {
+    if (dx > 1) return false
+    if (rot === 0) return dz < 2 || (includeLanding && dz === 2)
+    return dz >= 1 ? dz <= 2 : includeLanding && dz === 0
+  }
+  if (dz > 1) return false
+  if (rot === 1) return dx < 2 || (includeLanding && dx === 2)
+  return dx >= 1 ? dx <= 2 : includeLanding && dx === 0
 }
 export const entry = (s) =>
   s.inside
@@ -74,6 +140,28 @@ export function walkable(s, x, z) {
   if (!inside(a, x, z) || atHome(s, x, z) || onStair(s, x, z)) return false
   const o = itemAt(a, x, z)
   return ground(a, x, z) === 'water' ? o?.id === 'bridge' : passable(o)
+}
+export function stairProblem(s, pose) {
+  if (!s.inside || !validStair(pose) || pose.x < 0 || pose.z < 0) return '超出可建范围了'
+  const a = areaOf(s)
+  const [w, h] = stairSize(pose.rot)
+  if (pose.x + w > a.w || pose.z + h > a.h) return '超出可建范围了'
+  const door = s.upstairs ? null : { x: Math.floor(a.w / 2), z: a.h - 1 }
+  const block = stairBlock(pose)
+  for (const [cx, cz] of stairCells(pose)) {
+    if (door && cx === door.x && cz === door.z) return '给家门口留条路吧'
+    if (itemAt(a, cx, cz)) return '这里已经有东西了'
+    if (
+      cx >= block.x &&
+      cx <= block.x + 1 &&
+      cz >= block.z &&
+      cz <= block.z + 1 &&
+      cx === round(s.player.x) &&
+      cz === round(s.player.z)
+    )
+      return '这里站着自己呀'
+  }
+  return ''
 }
 export function goNear(s, p, radius = 0) {
   const a = areaOf(s)
@@ -409,22 +497,29 @@ function ensureStash(s) {
   if (!Array.isArray(house.stash.loft)) house.stash.loft = []
   return house.stash
 }
-// Stair steps and the doorstep stay clear after a resize, just as they cannot
-// be built over in a room.
-function reservedCells(room, loft, w, h) {
-  const cells = new Set()
-  if (loft)
-    for (let z = Math.max(0, h - 3); z < h; z++)
-      for (const x of [1, 2]) cells.add(key(x, z))
-  if (room) cells.add(key(Math.floor(w / 2), h - 1))
-  return cells
+function clampStair(st, w, h) {
+  const [sw, sh] = stairSize(st.rot)
+  return { x: clamp(st.x, 0, w - sw), z: clamp(st.z, 0, h - sh), rot: st.rot }
+}
+function defaultStair(w, h) {
+  return { x: 1, z: Math.max(0, h - 3), rot: 0 }
+}
+function normalizeStairs(area, hasStairs) {
+  if (!area.stairs) return
+  if (!hasStairs || !validStair(area.stairs)) {
+    delete area.stairs
+    return
+  }
+  const [w, h] = stairSize(area.stairs.rot)
+  if (area.stairs.x < 0 || area.stairs.z < 0 || area.stairs.x + w > area.w || area.stairs.z + h > area.h)
+    delete area.stairs
 }
 const clearCell = (area, blocked, o) =>
   tiles(o).every(([x, z]) => inside(area, x, z) && !blocked.has(key(x, z)))
 // Shrink or grow one interior while keeping the top-centre anchor used by
 // extend(). Furniture that no longer fits is parked in the stash with the
 // same coordinate shift, so a later switch back restores it in place.
-function resizeArea(area, w, h, stash, floor, blocked) {
+function resizeArea(area, w, h, stash, floor, { room = false, hasStairs = false } = {}) {
   const dx = Math.floor(w / 2) - Math.floor(area.w / 2)
   const next = newArea(w, h, floor)
   for (let z = 0; z < Math.min(area.h, h); z++)
@@ -432,6 +527,18 @@ function resizeArea(area, w, h, stash, floor, blocked) {
       const nx = x + dx
       if (nx >= 0 && nx < w) next.ground[z * w + nx] = area.ground[z * area.w + x]
     }
+  // Stairs follow the room's centre when the footprint resizes; untouched
+  // default stairs are recomputed at the bottom-left of the new size.
+  const custom = hasStairs && validStair(area.stairs)
+  const stairs = hasStairs
+    ? custom
+      ? clampStair({ ...area.stairs, x: area.stairs.x + dx }, w, h)
+      : defaultStair(w, h)
+    : null
+  if (custom) next.stairs = stairs
+  const blocked = new Set()
+  if (stairs) for (const [x, z] of stairCells(stairs)) blocked.add(key(x, z))
+  if (room) blocked.add(key(Math.floor(w / 2), h - 1))
   for (const o of stash) o.x += dx
   for (const o of Object.values(area.items)) {
     const moved = { ...o, x: o.x + dx }
@@ -454,23 +561,14 @@ function fitSpaceAreas(s, space) {
   const plan = housePlan(s.house.level, space)
   const stash = ensureStash(s)
   if (s.room.w !== plan.w || s.room.h !== plan.h)
-    s.room = resizeArea(
-      s.room,
-      plan.w,
-      plan.h,
-      stash.room,
-      'oak',
-      reservedCells(true, !!plan.loft, plan.w, plan.h),
-    )
+    s.room = resizeArea(s.room, plan.w, plan.h, stash.room, 'oak', {
+      room: true,
+      hasStairs: !!plan.loft,
+    })
   if (plan.loft && s.loft && (s.loft.w !== plan.loft.w || s.loft.h !== plan.loft.h))
-    s.loft = resizeArea(
-      s.loft,
-      plan.loft.w,
-      plan.loft.h,
-      stash.loft,
-      'wood',
-      reservedCells(false, true, plan.loft.w, plan.loft.h),
-    )
+    s.loft = resizeArea(s.loft, plan.loft.w, plan.loft.h, stash.loft, 'wood', {
+      hasStairs: true,
+    })
 }
 export function setSpace(s, space) {
   if (!spaces.some((t) => t.id === space) || spaceId(s.house.space) === space) return false
@@ -624,6 +722,8 @@ export function parseWorld(raw) {
     s.house.space = spaceId(s.house.space)
     const upper = rooms[s.house.level].loft
     if (upper && !s.loft) s.loft = newArea(upper.w, upper.h, 'wood')
+    normalizeStairs(s.room, !!upper)
+    if (upper && s.loft) normalizeStairs(s.loft, true)
     fitSpaceAreas(s, s.house.space)
     s.upstairs = !!(s.inside && s.loft && s.upstairs)
     s.zoom = clamp(s.zoom || 1, 0.7, 1.55)

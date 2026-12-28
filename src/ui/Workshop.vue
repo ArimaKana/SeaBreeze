@@ -72,7 +72,7 @@ import {
 import { DAYS_PER_SEASON } from '../game/clock.js'
 import { CROPS } from '../game/farm.js'
 import { levelAt } from '../game/landform.js'
-import { entry } from '../game/world.js'
+import { entry, stairSize } from '../game/world.js'
 import MapView from './Map.vue'
 import CoasterTools from './CoasterTools.vue'
 import Icon from './Icon.vue'
@@ -221,7 +221,9 @@ const selectedStyle = computed(() => {
 })
 const facadeImage = (style) => lookImage('home-' + s.house.level + '-' + style)
 const moving = computed(() => ui.tab === '选址')
-const grid = computed(() => size(ui.pick, ui.rot).join(' × '))
+const grid = computed(() =>
+  (ui.pick === 'stairs' ? stairSize(ui.rot) : size(ui.pick, ui.rot)).join(' × '),
+)
 const buildTitle = computed(() => (moving.value ? '房屋选址' : ui.inside ? '室内装修' : '海岛建造'))
 function itemImage(id) {
   return lookImage('object-' + id)
@@ -290,6 +292,11 @@ function changeZoom(v) {
   game.zoom(v)
   game.save(true)
 }
+function adjustStairs() {
+  game.build()
+  game.tab('移动')
+  game.note('点击楼梯，再点新位置；按 R 旋转')
+}
 const canFull = !!document.fullscreenEnabled
 </script>
 <template>
@@ -328,7 +335,9 @@ const canFull = !!document.fullscreenEnabled
           {{ choices[ui.pick] }} · {{ ui.brush }} × {{ ui.brush }}
           <span>{{ hoverHeight === null ? '选择地块' : '当前高度 ' + hoverHeight + ' 层' }}</span>
         </p>
-        <p v-else-if="ui.tab === '移动' && !ui.lifted">选择要移动的物件</p>
+        <p v-else-if="ui.tab === '移动' && !ui.lifted">
+          {{ ui.inside && ui.hasLoft ? '选择要移动的物件或楼梯' : '选择要移动的物件' }}
+        </p>
         <p v-else-if="ui.tab === '游乐园' && !choiceCount">游乐设施需先在手作页解锁</p>
         <p v-else-if="ui.tab === '电车'">
           {{ choices[ui.pick] }}
@@ -439,7 +448,7 @@ const canFull = !!document.fullscreenEnabled
         </button>
       </div>
       <div v-else-if="ui.tab === '移动'" class="trash">
-        <Move /> {{ tramParts[ui.pick] ? '点击新位置，轨道会自动连接' : ui.lifted ? '点击空地放下，也可以原地旋转' : '先点选物件，再点击新位置' }}
+        <Move /> {{ tramParts[ui.pick] ? '点击新位置，轨道会自动连接' : ui.lifted ? (ui.pick === 'stairs' ? '点击空地放下楼梯，可按旋转调整朝向' : '点击空地放下，也可以原地旋转') : '先点选物件，再点击新位置' }}
       </div>
       <div v-else-if="ui.tab === '游乐园' && !choiceCount" class="trash facility-lock">
         <FerrisWheel /> 游乐设施需先在「小岛手账 → 手作」中集齐材料解锁
@@ -681,6 +690,9 @@ const canFull = !!document.fullscreenEnabled
             <button class="pill" v-if="ui.inside && ui.hasLoft" @click="game.stairs()">
               <Layers />{{ ui.upstairs ? '下楼' : '上楼' }}
             </button>
+            <button class="pill" v-if="ui.inside && ui.hasLoft" @click="adjustStairs">
+              <Move />调整楼梯位置
+            </button>
             <button class="pill" v-if="!ui.inside" @click="game.furnish()"><Armchair />户外家具</button>
             <button class="pill" v-if="!ui.inside" @click="game.build(true)"><MapPinned />重新选址</button>
             <button class="pill" v-else @click="game.build()"><Armchair />开始装修</button>
@@ -711,7 +723,7 @@ const canFull = !!document.fullscreenEnabled
             <span v-else>扩建不消耗材料与柚币</span>
           </div>
           <p class="explain">
-            最高档解锁独立二楼。扩建和搬家都会保留家具、隔断与地面。套内面积分小 / 中 / 大三档，只改变室内大小；切换时超出套内的家具会先收起，切回大尺寸再放回原位。
+            最高档解锁独立二楼。扩建和搬家都会保留家具、隔断与地面。套内面积分小 / 中 / 大三档，只改变室内大小；切换时超出套内的家具会先收起，切回大尺寸再放回原位。楼梯也可以在室内「装修 → 移动」里点选后调整位置，旋转按钮或 R 换朝向。
           </p>
         </template>
         <template v-else-if="ui.panel === 'settings'">
@@ -862,7 +874,7 @@ const canFull = !!document.fullscreenEnabled
               WASD、右键拖动或手指滑动平移视角，滚轮或双指缩放。拖动鼠标可连续铺地、建墙、种植物或批量拆除；「拆除」和「地形」一样支持 1、3、5 格笔刷，「植物」页的「种一片」可以框选一整片。同层相邻的围栏或隔断能自动转角。河水上可铺栈桥。
             </p>
             <p>
-              朝门走或点击门就能进屋，朝门垫下方走可出门。房屋（H）可以换外观、扩建或搬家。最高档有二楼，点楼梯、朝楼梯按住方向走，或点「上楼」「下楼」可切换楼层。地图（M）可以快速移动。Esc
+              朝门走或点击门就能进屋，朝门垫下方走可出门。房屋（H）可以换外观、扩建或搬家。最高档有二楼，点楼梯、朝楼梯按住方向走，或点「上楼」「下楼」可切换楼层；室内「建造 → 移动」里可以点选楼梯，换位置或按 R 旋转。地图（M）可以快速移动。Esc
               返回或打开设置。
             </p>
           </div>

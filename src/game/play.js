@@ -113,7 +113,10 @@ import {
   areaOf,
   areaKey,
   onStair,
+  stairAscent,
   stairLanding,
+  stairPose,
+  stairProblem,
   walkable,
   goNear,
   goNearItem,
@@ -998,7 +1001,8 @@ export function createGame(s, storage) {
     ui.upstairs = s.upstairs = !s.upstairs
     ui.swing = 0
     teleport(stairLanding(s))
-    s.player.angle = Math.PI / 2
+    const step = stairAscent(stairPose(areaOf(s)))
+    s.player.angle = Math.atan2(-step.x, -step.z)
     change()
     hint()
     note(s.upstairs ? '来到二楼 · 可以单独装修' : '回到一楼')
@@ -3972,6 +3976,8 @@ export function createGame(s, storage) {
       id = ui.pick,
       o = itemAt(a, x, z)
     if (!inside(a, x, z)) return '超出可建范围了'
+    if (ui.tab === '移动' && ui.lifted?.id === 'stairs') return stairProblem(s, { x, z, rot: ui.rot })
+    if (ui.tab === '移动' && !ui.lifted && onStair(s, x, z, true)) return ''
     if (onStair(s, x, z, true)) return '请保留楼梯和落脚处'
     if (ui.tab === '过山车') return coaster.plan(p).error || ''
     if (ui.tab === '地形') {
@@ -4023,6 +4029,16 @@ export function createGame(s, storage) {
       return false
     }
     if (ui.tab === '移动' && !ui.lifted) {
+      if (onStair(s, x, z, true)) {
+        const pose = { ...stairPose(a) }
+        ui.lifted = { id: 'stairs', ...pose }
+        ui.pick = 'stairs'
+        ui.rot = pose.rot
+        ui.target = { x: pose.x, z: pose.z }
+        sound()
+        ui.toast = ''
+        return true
+      }
       ui.lifted = o
       ui.pick = o.id
       ui.rot = o.rot || 0
@@ -4051,6 +4067,9 @@ export function createGame(s, storage) {
         tab('移动')
       }
       o.tram = true
+    } else if (ui.lifted?.id === 'stairs') {
+      a.stairs = { x, z, rot: ui.rot }
+      tab('移动')
     } else if (ui.lifted) {
       const item = ui.lifted
       if (item.id === 'tramStop') put(a, 'tramTrack', item.x, item.z)
@@ -4663,12 +4682,30 @@ export function createGame(s, storage) {
     // Climbing takes a sustained push into the steps, never a sideways pass.
     // A tap, or a stick still held from the last climb, would otherwise bounce
     // between floors.
-    const onSteps = onStair(s, round(p.x), round(p.z), true) && p.z < area.h - 1.18
+    let onSteps = false,
+      climbX = 0,
+      climbZ = -1
+    if (s.inside && s.loft) {
+      const ascent = stairAscent(stairPose(area)),
+        landing = stairLanding(s)
+      onSteps =
+        onStair(s, round(p.x), round(p.z), true) &&
+        (p.x - landing.x) * ascent.x + (p.z - landing.z) * ascent.z > 0.18
+      climbX = ascent.x
+      climbZ = ascent.z
+    }
     if (input <= 0.06) stairRest += dt
     else stairRest = 0
     if (stairRest >= 0.2) stairArmed = true
     if (!onSteps) stairTold = false
-    if (onSteps && !air && input > 0.06 && dz < -Math.abs(dx) && stairArmed) stairPush += dt
+    if (
+      onSteps &&
+      !air &&
+      input > 0.06 &&
+      dx * climbX + dz * climbZ > Math.abs(dx * climbZ - dz * climbX) &&
+      stairArmed
+    )
+      stairPush += dt
     else {
       if (stairPush && onSteps && !air && !stairTold) {
         stairTold = true

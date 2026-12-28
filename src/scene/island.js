@@ -31,7 +31,7 @@ import { isCrop } from '../game/farm.js'
 import { WISH_MS } from '../game/tea.js'
 import { bugModel, displayModel, displayMovers } from './creatures.js'
 import { animalHeight, animalRig } from './animals.js'
-import { cottage, doorLeaf, interior, outdoor, wallModel } from './cottage.js'
+import { cottage, doorLeaf, interior, outdoor, stairsModel, wallModel } from './cottage.js'
 import { craftModel, movingPart, digMark, gleam, pearlShell } from './crafts.js'
 import { furnitureModel } from './furniture.js'
 import { surfaceDishesModel } from './dishes.js'
@@ -46,7 +46,7 @@ import { signOffset, trackModel, tramModel, tramCanopy } from './tram.js'
 import { coasterScene } from './coaster.js'
 import { landscape } from './ground.js'
 import { STEP, elevation, brushBounds } from '../game/landform.js'
-import { areaOf, ground, itemAt, entry } from '../game/world.js'
+import { areaOf, ground, itemAt, entry, stairLanding, stairPivot, stairPose, stairSize } from '../game/world.js'
 import { bugFlies, ledgeLift } from '../game/wildlife.js'
 import {
   key,
@@ -168,6 +168,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
   let home,
     door,
     room,
+    stairsEntity,
     plane,
     grid,
     sceneID,
@@ -373,6 +374,19 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       tex.generateMipmaps()
       terrain = ui.groundRevision
     }
+    if (s.inside && s.loft) {
+      const upper = s.upstairs ? 2 : 1
+      const stairId = 'stairs-' + upper
+      if (stairsEntity?.name !== stairId) {
+        stairsEntity?.destroy()
+        stairsEntity = lib.spawn(world, stairId, (p) => stairsModel(p, upper))
+      }
+      const pose = stairPose(a)
+      const pivot = stairPivot(pose)
+      stairsEntity.transform.setPosition(pivot.x, 0, pivot.z)
+      stairsEntity.transform.setRotation(0, pose.rot * 90, 0)
+      stairsEntity.isActive = true
+    } else if (stairsEntity) stairsEntity.isActive = false
     const homeId = 'cottage' + s.house.level + '-' + s.house.style
     if (home?.name !== homeId) {
       if (home) lib.release(home)
@@ -858,6 +872,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     const a = areaOf(s),
       p = s.player,
       build = ui.mode === 'build'
+    if (stairsEntity) stairsEntity.isActive = s.inside && !!s.loft && ui.lifted?.id !== 'stairs'
     const maxX = span * aspect * 0.93 + 2.1,
       maxZ = span * 1.65 + 3,
       view3d = chaseInfo
@@ -1313,8 +1328,15 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       const existingRail = ui.linking && isTrack(a.items[key(x, z)])
       const wrong = !existingRail && game.problem(ui.target)
       const m = mark[wrong ? 1 : 0]
-      const [w, h] = ui.pick === 'house' ? [5, 3] : size(ui.pick, ui.rot)
-      const c = ui.pick === 'house' ? { x, z } : center({ id: ui.pick, x, z, rot: ui.rot })
+      const stairPick = ui.pick === 'stairs'
+      const [w, h] =
+        ui.pick === 'house' ? [5, 3] : stairPick ? stairSize(ui.rot) : size(ui.pick, ui.rot)
+      const c =
+        ui.pick === 'house'
+          ? { x, z }
+          : stairPick
+            ? { x: x + (w - 1) / 2, z: z + (h - 1) / 2 }
+            : center({ id: ui.pick, x, z, rot: ui.rot })
       m.isActive = true
       const h0 = elevation(a, x, z)
       if (ui.tab === '地形' || ui.tab === '拆除') {
@@ -1336,22 +1358,29 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
         const id =
           ui.pick === 'house'
             ? 'preview' + home.name
-            : (isFacility(o) ? 'preview-' : '') + form(o, mask, side)
+            : stairPick
+              ? 'preview-stairs-' + (ui.upstairs ? 2 : 1)
+              : (isFacility(o) ? 'preview-' : '') + form(o, mask, side)
         if (id !== ghostId) {
           ghost?.destroy()
           ghostId = id
           ghost = lib.spawn(world, id, (p) =>
             ui.pick === 'house'
               ? cottage(p, s.house.level, true, s.house.style)
-              : isFacility(o)
-                ? playgroundModel(p, o.id, o, true)
-                : model(p, o, mask, side),
+              : stairPick
+                ? stairsModel(p, ui.upstairs)
+                : isFacility(o)
+                  ? playgroundModel(p, o.id, o, true)
+                  : model(p, o, mask, side),
           )
-          if (isDisplay(o)) displayMovers(lib, ghost, o)?.(0)
-          else if (!isFacility(o)) movingPart(lib, ghost, ui.pick)?.(0, 0, false)
+          if (!stairPick) {
+            if (isDisplay(o)) displayMovers(lib, ghost, o)?.(0)
+            else if (!isFacility(o)) movingPart(lib, ghost, ui.pick)?.(0, 0, false)
+          }
         }
+        const at = stairPick ? stairPivot({ x, z, rot: ui.rot }) : c
         ghost.isActive = true
-        ghost.transform.setPosition(c.x, h0 + 0.124 + 0.043 * Math.sin(time * 5), c.z)
+        ghost.transform.setPosition(at.x, h0 + 0.124 + 0.043 * Math.sin(time * 5), at.z)
         ghost.transform.setRotation(0, mask ? 0 : ui.rot * 90, 0)
       }
     }
@@ -1438,13 +1467,12 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       if (floor) game.click(floor)
       return
     }
-    if (
-      s.inside &&
-      s.loft &&
-      dist(screen, project(1.5, areaOf(s).h - 2.5, s.upstairs ? 0.2 : 0.81)) < height / span
-    ) {
-      game.click({ x: 2, z: areaOf(s).h - 1 }, 'stairs')
-      return
+    if (s.inside && s.loft) {
+      const pivot = stairPivot(stairPose(areaOf(s)))
+      if (dist(screen, project(pivot.x, pivot.z, s.upstairs ? 0.2 : 0.81)) < height / span) {
+        game.click(stairLanding(s), 'stairs')
+        return
+      }
     }
     if (ui.tool === 'hand' && !ui.seed) {
       if (!s.inside && !ui.activity) {
