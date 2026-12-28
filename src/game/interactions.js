@@ -3,6 +3,7 @@
 // Pure logic (no DOM or Galacean dependency) so unit tests and 3D scene share
 // the exact same geometry, labels and animation phase formulas.
 import { center, facilities, furnitureNames, garden, oriental, names } from './catalog.js'
+import { isDishSurfaceId } from './cooking.js'
 import { TRAM_SEAT } from './tram.js'
 import { railOffset, SEAT, stepCoaster } from './coaster.js'
 
@@ -172,9 +173,12 @@ export const FIRE_ITEMS = {
   fireplace: { defaultOn: true, onNote: '壁炉燃起暖融融的火光', offNote: '拨灭了壁炉里的余烬', labelOn: '熄火', labelOff: '生火' },
   woodStove: { defaultOn: true, onNote: '柴火炉烧得暖烘烘的，茶壶开始咕嘟响', offNote: '关上了柴火炉风门', labelOn: '熄火', labelOff: '生火' },
   campStove: { defaultOn: false, onNote: '点着了野营炉，煎蛋滋滋作响', offNote: '关掉了野营炉火苗', labelOn: '关火', labelOff: '点火' },
-  oven: { defaultOn: false, onNote: '烤箱亮起暖光，飘出黄油面包香', offNote: '烤箱叮的一声关上了', labelOn: '关烤箱', labelOff: '烘焙' },
 }
 export const isFireItem = (id) => Object.hasOwn(FIRE_ITEMS, id)
+
+// ── Cooking stations ──────────────────────────────────────────────────────────
+export const COOK_STATIONS = { oven: '灶台' }
+export const isCookStation = (id) => Object.hasOwn(COOK_STATIONS, id)
 
 // ── Static seat / bed / soak specs ────────────────────────────────────────────
 // `spots` are local [lx, lz] offsets (facing +Z by default unless `yaw` is set).
@@ -364,7 +368,7 @@ export const PROP_INTERACTIONS = {
   basket: { kind: 'cozy', label: '整理', note: '把藤篮里的毛线团理得整整齐齐' },
 
   // Dining & Kitchen
-  table: { kind: 'taste', label: '品尝', note: '尝了一口餐桌上的新鲜面包卷，松软香甜' },
+  table: { kind: 'cozy', label: '整理餐桌', note: '把餐桌擦得干干净净，摆上喜欢的菜品吧' },
   fridge: { kind: 'cozy', label: '拿冷饮', note: '打开冰箱拿出一杯冰镇果饮，清爽解暑！' },
   sink: { kind: 'splash', label: '洗手', note: '哗啦啦洗干净了小手，满手皂香' },
   cupboard: { kind: 'cozy', label: '看碗碟', note: '橱柜里的彩釉茶杯和瓷盘擦得锃亮' },
@@ -453,6 +457,7 @@ export function hasGenericInteraction(o) {
     Object.hasOwn(SEAT_SPECS, id) ||
     isLightItem(id) ||
     isFireItem(id) ||
+    isCookStation(id) ||
     Object.hasOwn(PROP_INTERACTIONS, id)
   )
 }
@@ -486,6 +491,8 @@ export function interactionLabel(o, hour = 12, inside = false) {
   if (SEAT_SPECS[id]) return SEAT_SPECS[id].label
   if (isLightItem(id)) return isLightOn(o, hour, inside) ? '关灯' : '开灯'
   if (FIRE_ITEMS[id]) return isToggleOn(o) ? FIRE_ITEMS[id].labelOn : FIRE_ITEMS[id].labelOff
+  if (isCookStation(id)) return '烹饪'
+  if (isDishSurfaceId(id)) return '摆盘'
   const prop = PROP_INTERACTIONS[id]
   if (!prop) return ''
   if (prop.kind === 'toggle') return isToggleOn(o) ? prop.labelOn : prop.labelOff

@@ -144,6 +144,14 @@ defineProps({ id: String })
       <path d="M14 50Q34 57 54 50" stroke="#6fa99a" stroke-width="5" />
       <path d="M31 22Q27 17 32 12M39 21Q43 16 38 10" stroke="#fff3cc" stroke-width="3.6" />
     </g>
+    <g v-else-if="id === 'cook'">
+      <path d="M12 30H52V44Q52 54 42 54H22Q12 54 12 44Z" fill="#ef7d62" />
+      <rect x="7" y="26" width="50" height="8" rx="4" fill="#f6a08d" />
+      <path d="M12 34H6M52 34H58" stroke-width="5" />
+      <circle cx="32" cy="23" r="4.5" fill="#ffd680" />
+      <path d="M24 14Q20 9 25 5M32 14Q28 8 33 3M40 14Q36 9 41 5" stroke="#fff3cc" stroke-width="3.4" />
+      <path d="M21 36Q21 47 29 48" stroke="#ffd9cc" stroke-width="3" />
+    </g>
     <g v-else-if="id === 'crop'">
       <path d="M8 52Q32 40 56 52Q50 60 32 60T8 52Z" fill="#a5693f" />
       <path d="M32 50V26" stroke-width="7" />

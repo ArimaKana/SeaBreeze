@@ -329,30 +329,30 @@ export function propAnim(lib, entity, id, o, s, game) {
         })
       }
     }
-    if (id === 'oven') {
-      const win = lib.spawn(
-        entity,
-        'fx-oven-glow',
-        (p) => {
-          box(p, '#ffbf54', 0, 0.35, 0.378, 0.46, 0.26, 0.012).material = halo
-          ball(p, '#ffd87a', 0, 0.35, 0.385, 0.24, 0.14, 0.05, 8).material = halo
-        },
-        false,
-        false,
-      )
-      const puffs = spawnSteam(lib, entity, steam, 3)
-      return (time) => {
-        const on = isToggleOn(o)
-        win.isActive = on
-        puffs.forEach((pf, i) => {
-          pf.isActive = on
-          if (!on) return
-          const t = (time * 0.52 + i / puffs.length) % 1
-          pf.transform.setPosition(-0.2 + Math.sin(time * 2 + i) * 0.04, 1.1 + t * 0.42, 0.05)
-          const sc = Math.sin(t * Math.PI) * (0.6 + t * 0.4)
-          pf.transform.setScale(sc, sc, sc)
-        })
-      }
+  }
+
+  // ── 2b. Stove (always simmering; recipes open from its cooking panel) ──────
+  if (id === 'oven') {
+    const win = lib.spawn(
+      entity,
+      'fx-stove-glow',
+      (p) => {
+        box(p, '#ffbf54', 0, 0.35, 0.378, 0.46, 0.26, 0.012).material = halo
+        ball(p, '#ffd87a', 0, 0.35, 0.385, 0.24, 0.14, 0.05, 8).material = halo
+      },
+      false,
+      false,
+    )
+    const puffs = spawnSteam(lib, entity, steam, 3)
+    return (time) => {
+      win.isActive = true
+      puffs.forEach((pf, i) => {
+        pf.isActive = true
+        const t = (time * 0.52 + i / puffs.length) % 1
+        pf.transform.setPosition(-0.2 + Math.sin(time * 2 + i) * 0.04, 1.1 + t * 0.42, 0.05)
+        const sc = Math.sin(t * Math.PI) * (0.6 + t * 0.4)
+        pf.transform.setScale(sc, sc, sc)
+      })
     }
   }
 

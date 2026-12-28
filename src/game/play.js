@@ -129,6 +129,7 @@ import {
   isSea,
 } from './world.js'
 import { isLandBeyondBuild, airWallHit, EDGE_MIN, EDGE_MAX } from './town.js'
+import { DISHES, surfaceSpec, isDishSurfaceId, isDishName, isCookIngredient, cookable } from './cooking.js'
 import { arrive, platformClear, platformSides, stepTram, tramNetwork } from './tram.js'
 import { coasterBuilder } from './coasterBuilder.js'
 import { wallPath } from './walls.js'
@@ -147,6 +148,7 @@ import {
   isFloorMat,
   isLightItem,
   isFireItem,
+  isCookStation,
   isRideFacility,
   isClickInteractive,
   isLightOn,
@@ -375,6 +377,8 @@ export function createGame(s, storage) {
     flash: '',
     display: null,
     bin: null,
+    cookPot: [],
+    surface: null,
     heart: null,
     gentle: false,
     partyTab: '茶席',
@@ -1982,6 +1986,123 @@ export function createGame(s, storage) {
     change(false)
     return deal
   }
+  // Cooking takes place at the nearest stove in the current area. The panel can
+  // still open without one so it can point the player at building a stove.
+  function cookStation(area = areaOf(s)) {
+    let best = null,
+      near = Infinity
+    for (const o of Object.values(area?.items || {})) {
+      if (!isCookStation(o?.id)) continue
+      const c = center(o)
+      const d = Math.hypot(c.x - s.player.x, c.z - s.player.z)
+      if (d < near) {
+        near = d
+        best = o
+      }
+    }
+    return best
+  }
+  function openCook(o) {
+    if (ui.crossing) return false
+    if (o && !isCookStation(o.id)) return false
+    panel('cook')
+    return true
+  }
+  function cookAdd(name) {
+    if (!cookStation() || !isCookIngredient(name)) return false
+    const used = ui.cookPot.filter((n) => n === name).length
+    if (used >= (s.bag[name] || 0) || ui.cookPot.length >= 6) return false
+    ui.cookPot.push(name)
+    sound()
+    return true
+  }
+  function cookRemove(i) {
+    if (!Number.isInteger(i) || i < 0 || i >= ui.cookPot.length) return false
+    ui.cookPot.splice(i, 1)
+    sound(1)
+    return true
+  }
+  function cookClear() {
+    if (!ui.cookPot.length) return false
+    ui.cookPot.splice(0)
+    sound(1)
+    return true
+  }
+  function cookFill(id) {
+    const dish = DISHES[id]
+    if (!dish || !cookStation() || !cookable(s.bag, id)) return false
+    const pot = []
+    for (const [name, n] of Object.entries(dish.cost || {})) for (let i = 0; i < n; i++) pot.push(name)
+    if (dish.anyFish) {
+      let left = dish.anyFish
+      const fish = Object.entries(s.bag)
+        .filter(([name, n]) => n > 0 && isFish(name))
+        .sort((a, b) => price(a[0]) - price(b[0]))
+      for (const [name, n] of fish) {
+        const take = Math.min(left, n)
+        for (let i = 0; i < take; i++) pot.push(name)
+        left -= take
+        if (!left) break
+      }
+    }
+    ui.cookPot.splice(0, ui.cookPot.length, ...pot)
+    sound()
+    return true
+  }
+  function cookDish() {
+    if (!cookStation()) {
+      note('先摆一个灶台，再开始烹饪吧')
+      return { ok: false, reason: 'station' }
+    }
+    if (!ui.cookPot.length) {
+      note('先往锅里放些食材吧')
+      return { ok: false, reason: 'empty' }
+    }
+    const res = journal.cook([...ui.cookPot])
+    if (res.ok) {
+      ui.cookPot.splice(0)
+      note('做好了 ' + res.name + ' ×1')
+      sound(2)
+    } else if (res.reason === 'recipe') note('这些食材还配不成菜谱里的菜品')
+    else if (res.reason === 'missing') note('背包里的食材不够了')
+    hint()
+    return res
+  }
+  function openSurface(o) {
+    if (!o || !isDishSurfaceId(o.id)) return false
+    ui.surface = { area: areaKey(s), x: o.x, z: o.z }
+    panel('surface')
+    return true
+  }
+  function surfaceItem() {
+    const ref = ui.surface
+    const o = ref && s[ref.area]?.items[key(ref.x, ref.z)]
+    return isDishSurfaceId(o?.id) ? o : null
+  }
+  function surfacePut(name) {
+    const o = surfaceItem()
+    const spec = surfaceSpec(o?.id)
+    if (!o || !spec || !isDishName(name) || !(s.bag[name] > 0) || (o.dishes || []).length >= spec.slots.length)
+      return false
+    journal.remove(name, 1)
+    ;(o.dishes ||= []).push(name)
+    change(false)
+    save(true)
+    sound(2)
+    return true
+  }
+  function surfaceTake(i) {
+    const o = surfaceItem()
+    const name = o?.dishes?.[i]
+    if (!name) return false
+    o.dishes.splice(i, 1)
+    if (!o.dishes.length) delete o.dishes
+    s.bag[name] = (s.bag[name] || 0) + 1
+    change(false)
+    save(true)
+    sound(1)
+    return true
+  }
   function openDisplay(o) {
     ui.display = { area: areaKey(s), x: o.x, z: o.z }
     panel('display')
@@ -2015,6 +2136,7 @@ export function createGame(s, storage) {
     const a = areaOf(s)
     const id = o.id
     const c = center(o)
+    if (isCookStation(id)) return openCook(o)
     if (isRideFacility(id) || SEAT_SPECS[id]) return enterActivity(o)
     if (isLightItem(id)) {
       o.lamp = !isLightOn(o, islandHour(s), s.inside)
@@ -2373,6 +2495,8 @@ export function createGame(s, storage) {
       if (o.id === 'tramStop' || o.id === 'coasterStation') return enterActivity(o)
       if (isTeaTable(o.id) || isStove(o.id)) return openParty(o)
       if (o.id === 'closet') return panel('wardrobe')
+      if (isCookStation(o.id)) return openCook(o)
+      if (isDishSurfaceId(o.id)) return openSurface(o)
       if (isDisplay(o)) return openDisplay(o)
       if (isBin(o)) return openBin(o)
       if (!handmade[o.id]) {
@@ -2857,6 +2981,13 @@ export function createGame(s, storage) {
     build()
     theme('听雨茶寮')
     tab('家具')
+    if (choices()[pick]) ui.pick = pick
+    return true
+  }
+  function buildCook(pick = 'oven') {
+    if (ui.crossing) return false
+    build()
+    tab('家具', '餐厨')
     if (choices()[pick]) ui.pick = pick
     return true
   }
@@ -3770,7 +3901,9 @@ export function createGame(s, storage) {
                   ? '先把回收箱里的东西取出来吧'
                   : o.tea || o.treats?.length
                     ? '先把桌上的茶点取下来吧'
-                    : ''
+                    : o.dishes?.length
+                      ? '先把摆好的菜品收起来吧'
+                      : ''
           if (blocked) {
             reason ||= blocked
             continue
@@ -4629,6 +4762,7 @@ export function createGame(s, storage) {
     else if (k === 'KeyF' && !e.ctrlKey) furnish()
     else if (k === 'KeyH') panel('home')
     else if (k === 'KeyT') openTea()
+    else if (k === 'KeyK') openCook()
     else if (k === 'KeyV') toggleView()
     else if (k === 'KeyP') openCamera()
   }
@@ -4668,6 +4802,18 @@ export function createGame(s, storage) {
     binPut,
     binTake,
     recycle,
+    cookStation,
+    openCook,
+    cookAdd,
+    cookRemove,
+    cookClear,
+    cookFill,
+    cookDish,
+    openSurface,
+    surfaceItem,
+    surfacePut,
+    surfaceTake,
+    buildCook,
     openJournal,
     placeCraft,
     freeHousing,

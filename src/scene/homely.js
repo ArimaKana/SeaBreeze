@@ -930,16 +930,6 @@ const dining = {
       for (const z of [-0.093, 0, 0.093]) ball(p, check, s * 0.967, 0.6, z, 0.01, 0.045, 0.047, 8)
     }
     bouquet(p, 0, 0.783, 0, blue, 1.15)
-    for (const s of sides) {
-      const x = s * 0.52
-      plate(p, x, 0.78, 0.22, 0.14, linen, s > 0 ? mint : blush)
-      rod(p, brass, [x + 0.18, 0.785, 0.14], [x + 0.18, 0.785, 0.3], 0.008, 0.008, 5)
-      ball(p, brass, x + 0.18, 0.786, 0.13, 0.018, 0.006, 0.026, 7)
-      cyl(p, glass, s * 0.68, 0.82, -0.2, 0.034, 0.09, 0.042, 14)
-    }
-    // A bread roll for whoever sits down first.
-    ball(p, '#eab468', -0.52, 0.825, 0.22, 0.085, 0.045, 0.06, 10)
-    for (const d of [-0.03, 0.03]) box(p, '#c98743', -0.52 + d, 0.866, 0.22, 0.012, 0.008, 0.08).rotation.y = 0.5
   },
   chair(p) {
     legs(p, 0.5, 0.5, 0.43, 0.055, 0.044)

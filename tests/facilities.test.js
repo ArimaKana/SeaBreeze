@@ -19,10 +19,12 @@ import {
   isLightOn,
   isToggleOn,
   interactionLabel,
+  isCookStation,
   activityPose,
   transitionPose,
   pickSeatIndex,
 } from '../src/game/interactions.js'
+import { isDishSurface } from '../src/game/cooking.js'
 
 function setup(state = freshWorld()) {
   let saved
@@ -264,6 +266,12 @@ test('100% of existing garden, oriental, furniture and themed set items are inte
       assert.equal(typeof o.lamp, 'boolean', `${id} toggles lamp boolean`)
     } else if (FIRE_ITEMS[id]) {
       assert.equal(typeof o.on, 'boolean', `${id} toggles fire boolean`)
+    } else if (isCookStation(id)) {
+      assert.equal(g.ui.panel, 'cook', `${id} opens cooking panel`)
+      g.panel('')
+    } else if (isDishSurface(o)) {
+      assert.equal(g.ui.panel, 'surface', `${id} opens dish surface panel`)
+      g.panel('')
     } else if (['dresser', 'mirror', 'porthole'].includes(id)) {
       assert.equal(g.ui.panel, 'wardrobe', `${id} opens wardrobe`)
       g.panel('')

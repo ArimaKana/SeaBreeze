@@ -48,6 +48,7 @@ import {
   TramFront,
   Route,
   Users,
+  Flame,
 } from 'lucide-vue-next'
 import {
   tools,
@@ -76,6 +77,8 @@ import Icon from './Icon.vue'
 import Journal from './Journal.vue'
 import Party from './Party.vue'
 import Bin from './Bin.vue'
+import Cook from './Cook.vue'
+import Surface from './Surface.vue'
 import News from './News.vue'
 import Weather from './Weather.vue'
 import Album from './Album.vue'
@@ -123,6 +126,8 @@ const titles = {
   display: '鱼虫陈列',
   party: '海风茶话会',
   bin: '回收箱',
+  cook: '灶台烹饪',
+  surface: '摆盘装饰',
   news: '更新公告',
   weather: '小岛天气',
   album: '我的相册',
@@ -150,6 +155,8 @@ const icon = {
   display: Frame,
   party: Coffee,
   bin: Recycle,
+  cook: Flame,
+  surface: Armchair,
   news: Megaphone,
   weather: CloudSun,
   album: Images,
@@ -520,6 +527,8 @@ const canFull = !!document.fullscreenEnabled
         <Journal v-if="ui.panel === 'journal'" :game="game" />
         <Party v-else-if="ui.panel === 'party'" :game="game" />
         <Bin v-else-if="ui.panel === 'bin'" :game="game" />
+        <Cook v-else-if="ui.panel === 'cook'" :game="game" />
+        <Surface v-else-if="ui.panel === 'surface'" :game="game" />
         <News v-else-if="ui.panel === 'news'" :game="game" />
         <Weather v-else-if="ui.panel === 'weather'" :game="game" />
         <Album v-else-if="ui.panel === 'album'" :game="game" />
@@ -763,6 +772,13 @@ const canFull = !!document.fullscreenEnabled
             <p>
               回收箱在「建造 →
               庭院」里，摆好后空手点击打开。把果蔬、鱼虫、材料放进去，点「开始回收」换成柚币。农产品比直接出货多两成，每天急需的那一样翻倍，每 4 件花果还会变成 1 份堆肥。
+            </p>
+            <h3>灶台烹饪与摆盘装饰</h3>
+            <p>
+              在「建造 → 家具 → 餐厨」摆放灶台后，靠近空手点击或按 E，也可以点右上角「烹饪」或按 K
+              打开烹饪面板（自动使用当前区域最近的灶台）。把背包里的果蔬和鱼放进锅里自由组合，最多 6
+              份，按菜谱做出草莓果酱、香煎鱼排、南瓜浓汤等不同菜品；面板里的菜谱还能一键配好食材。做好的菜品可以在「手账
+              → 出货」卖成柚币，也能在访客对话里当礼物送人；还能带到餐桌、茶几、书架、吧台、书桌等家具上摆出来当作装饰，拆除家具前记得先把摆好的菜品收起来。
             </p>
             <h3>小岛手账</h3>
             <p>

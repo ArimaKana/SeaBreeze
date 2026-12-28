@@ -24,6 +24,7 @@ import {
   ORDER_COINS,
 } from './tea.js'
 import { VISITOR_MAX_AFFINITY } from './visitors.js'
+import { DISHES, comboCounts, findDish, dishPrice, cookable } from './cooking.js'
 
 export const FRIEND = 3
 export const BEST = 5
@@ -56,7 +57,8 @@ const goods = {
 }
 // Tea and treats are kept for parties; compost belongs on the field.
 export const recyclable = (name) => name !== COMPOST && !isTeaName(name)
-export const price = (name) => fauna[name]?.price ?? goods[name] ?? (name.endsWith('幼苗') ? 2 : 7)
+export const price = (name) =>
+  fauna[name]?.price ?? goods[name] ?? (dishPrice(name) || (name.endsWith('幼苗') ? 2 : 7))
 // A fresh length for a catch or a specimen. Perfect timing adds a little.
 export const rollSize = (name, perfect = false) =>
   Math.round(fauna[name].size * (0.68 + Math.random() * 0.67 + (perfect ? 0.19 : 0)) * 10) / 10
@@ -234,6 +236,8 @@ export function createJournal(s, commit) {
   if (!t.tastes || typeof t.tastes !== 'object') t.tastes = {}
   if (!Array.isArray(t.memories)) t.memories = []
   if (!t.heartDay || typeof t.heartDay !== 'object') t.heartDay = {}
+  j.cooking ||= {}
+  if (!Array.isArray(j.cooking.made)) j.cooking.made = []
   function replenish(taken, newBeach = false) {
     const random = taken ? Math.random : rand(Math.imul(j.day, 2654435761))
     // Old, depleted saves can reuse their empty tiles. Reserve the current pickup for this pass only.
@@ -438,20 +442,38 @@ export function createJournal(s, commit) {
       .filter(([name, n]) => n > 0 && isFish(name))
       .sort((a, b) => price(a[0]) - price(b[0]))
   }
+  function spendFish(count) {
+    let left = count
+    for (const [name] of fishStock()) {
+      const take = Math.min(left, s.bag[name])
+      if (take > 0) remove(name, take)
+      left -= take
+      if (!left) break
+    }
+    return left === 0
+  }
   function spendTea(id) {
     if (!affordableTea(id)) return false
     const recipe = RECIPES[id]
     for (const [name, n] of Object.entries(recipe.cost || {})) remove(name, n)
-    if (recipe.anyFish) {
-      let left = recipe.anyFish
-      for (const [name] of fishStock()) {
-        const take = Math.min(left, s.bag[name])
-        if (take > 0) remove(name, take)
-        left -= take
-        if (!left) break
-      }
-    }
+    if (recipe.anyFish) spendFish(recipe.anyFish)
     return true
+  }
+  // Combine bag ingredients into a finished dish. Failed attempts keep every
+  // ingredient untouched so the pot can be adjusted and tried again.
+  function cook(combo) {
+    const counts = comboCounts(combo)
+    if (!Object.keys(counts).length) return { ok: false, reason: 'empty' }
+    const id = findDish(counts)
+    if (!id) return { ok: false, reason: 'recipe' }
+    const dish = DISHES[id]
+    if (!cookable(s.bag, id)) return { ok: false, reason: 'missing' }
+    for (const [name, n] of Object.entries(dish.cost || {})) remove(name, n)
+    if (dish.anyFish) spendFish(dish.anyFish)
+    s.bag[dish.name] = (s.bag[dish.name] || 0) + 1
+    if (!j.cooking.made.includes(id)) j.cooking.made.push(id)
+    commit()
+    return { ok: true, id, name: dish.name }
   }
   // Brew one tea or bake one treat into the bag. Seasonal recipes are only
   // available in their own season and never enter `learned`.
@@ -677,6 +699,7 @@ export function createJournal(s, commit) {
     spend,
     craft,
     brew,
+    cook,
     availableTea,
     affordableTea,
     tastesFound,

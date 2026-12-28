@@ -127,7 +127,7 @@ export const furniture = {
     chair: '餐椅',
     fridge: '冰箱',
     sink: '洗碗池',
-    oven: '烤箱',
+    oven: '灶台',
     cupboard: '橱柜',
     bar: '吧台',
     tea: '茶具桌',

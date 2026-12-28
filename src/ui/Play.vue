@@ -91,6 +91,7 @@ onBeforeUnmount(() => {
 const ready = computed(() => game.journal.tasks().some((t) => !t.done && t.n === t.goal))
 const quick = [
   ['tea', '茶会', 'T'],
+  ['cook', '烹饪', 'K'],
   ['journal', '手账', 'J'],
   ['bag', '背包', 'I'],
   ['wardrobe', '换装', 'C'],
@@ -227,7 +228,15 @@ function press() {
             :key="id"
             :aria-label="ui.inside && id === 'build' ? '装修' : label"
             :title="label + ' (' + k + ')'"
-            @click="id === 'build' ? game.build() : id === 'tea' ? game.openTea() : game.panel(id)"
+            @click="
+              id === 'build'
+                ? game.build()
+                : id === 'tea'
+                  ? game.openTea()
+                  : id === 'cook'
+                    ? game.openCook()
+                    : game.panel(id)
+            "
           >
             <i v-if="id === 'journal' && ready" class="ready-prize"></i>
             <span class="cream"><Icon :id="id" /></span><b>{{ ui.inside && id === 'build' ? '装修' : label }}</b>

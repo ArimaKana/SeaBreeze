@@ -65,7 +65,7 @@ export const VISITOR_ROSTER = [
     name: '小桃',
     title: '甜点学徒',
     favorites: ['carousel', 'teacupRide', 'balloonCart'],
-    giftLikes: ['草莓', '蜜桃', '草莓蛋糕', '蜜桃挞'],
+    giftLikes: ['草莓', '蜜桃', '草莓蛋糕', '蜜桃挞', '草莓果酱', '蜜桃果酱'],
     giftHint: '甜甜的水果和甜品',
     giftPool: [
       { name: '草莓', n: 2 },
@@ -95,7 +95,7 @@ export const VISITOR_ROSTER = [
     name: '阿屿',
     title: '海风摄影师',
     favorites: ['ferrisWheel', 'balloonCart', 'lighthouse'],
-    giftLikes: ['珍珠', '蓝闪蝶', '小丑鱼', '星砂'],
+    giftLikes: ['珍珠', '蓝闪蝶', '小丑鱼', '星砂', '香煎鱼排'],
     giftHint: '海边珍宝和彩蝶',
     giftPool: [
       { name: '星砂', n: 1 },
@@ -125,7 +125,7 @@ export const VISITOR_ROSTER = [
     name: '晴子',
     title: '游园达人',
     favorites: ['swing', 'slide', 'trampoline'],
-    giftLikes: ['西瓜', '柑橘', '向日葵', '夏·海风冰茶'],
+    giftLikes: ['西瓜', '柑橘', '向日葵', '夏·海风冰茶', '柑橘果酱'],
     giftHint: '清爽瓜果和向日葵',
     giftPool: [
       { name: '向日葵', n: 2 },
@@ -155,7 +155,7 @@ export const VISITOR_ROSTER = [
     name: '林风',
     title: '森林旅人',
     favorites: ['trampoline', 'seesaw', 'tent'],
-    giftLikes: ['松果', '苹果', '蘑菇', '麦香暖茶'],
+    giftLikes: ['松果', '苹果', '蘑菇', '麦香暖茶', '苹果果酱', '田园蔬菜汤'],
     giftHint: '森林松果和热茶',
     giftPool: [
       { name: '松果', n: 2 },
@@ -185,7 +185,7 @@ export const VISITOR_ROSTER = [
     name: '团子',
     title: '沙堡建筑师',
     favorites: ['sandbox', 'springHorse', 'slide'],
-    giftLikes: ['星砂', '南瓜', '胡萝卜', '胡萝卜蛋糕'],
+    giftLikes: ['星砂', '南瓜', '胡萝卜', '胡萝卜蛋糕', '南瓜浓汤'],
     giftHint: '星砂和脆甜瓜蔬',
     giftPool: [
       { name: '星砂', n: 1 },
@@ -215,7 +215,7 @@ export const VISITOR_ROSTER = [
     name: '苏打',
     title: '汽水店店员',
     favorites: ['teacupRide', 'balloonCart', 'carousel'],
-    giftLikes: ['柑橘', '柠檬蝶', '柑橘果茶', '西瓜冰碗'],
+    giftLikes: ['柑橘', '柠檬蝶', '柑橘果茶', '西瓜冰碗', '柑橘果酱', '西瓜果酱', '缤纷水果沙拉'],
     giftHint: '柑橘风味和清凉果饮',
     giftPool: [
       { name: '柑橘', n: 2 },
@@ -245,7 +245,7 @@ export const VISITOR_ROSTER = [
     name: '青岚',
     title: '茶寮画师',
     favorites: ['pavilion', 'ferrisWheel', 'moonGate'],
-    giftLikes: ['雏菊清茶', '白雏菊', '锦鲤', '蓝莓花果茶'],
+    giftLikes: ['雏菊清茶', '白雏菊', '锦鲤', '蓝莓花果茶', '葡萄果酱'],
     giftHint: '雅致花茶和清雅花草',
     giftPool: [
       { name: '白雏菊', n: 2 },
@@ -275,7 +275,7 @@ export const VISITOR_ROSTER = [
     name: '小栗',
     title: '学院书虫',
     favorites: ['carousel', 'bench', 'seesaw'],
-    giftLikes: ['苹果热茶', '苹果派', '南瓜饼', '蜜桃甜茶'],
+    giftLikes: ['苹果热茶', '苹果派', '南瓜饼', '蜜桃甜茶', '蓝莓果酱', '玉米浓汤'],
     giftHint: '暖茶和烘焙点心',
     giftPool: [
       { name: '苹果', n: 2 },
@@ -305,7 +305,7 @@ export const VISITOR_ROSTER = [
     name: '星见',
     title: '观星少女',
     favorites: ['ferrisWheel', 'moonLamp', 'teacupRide'],
-    giftLikes: ['星砂', '萤火虫', '蓝莓', '蓝莓花果茶'],
+    giftLikes: ['星砂', '萤火虫', '蓝莓', '蓝莓花果茶', '蓝莓果酱'],
     giftHint: '闪亮星砂和蓝莓',
     giftPool: [
       { name: '星砂', n: 1 },
@@ -335,7 +335,7 @@ export const VISITOR_ROSTER = [
     name: '浪花',
     title: '海湾旅人',
     favorites: ['trampoline', 'slide', 'swing'],
-    giftLikes: ['海鲈鱼', '小丑鱼', '西瓜', '玉米'],
+    giftLikes: ['海鲈鱼', '小丑鱼', '西瓜', '玉米', '番茄鱼汤', '香煎鱼排'],
     giftHint: '新鲜海鱼和夏日蔬果',
     giftPool: [
       { name: '星砂', n: 1 },
@@ -365,7 +365,7 @@ export const VISITOR_ROSTER = [
     name: '可可',
     title: '烘焙店主',
     favorites: ['seesaw', 'swing', 'balloonCart'],
-    giftLikes: ['小麦', '草莓', '苹果派', '胡萝卜蛋糕'],
+    giftLikes: ['小麦', '草莓', '苹果派', '胡萝卜蛋糕', '草莓果酱', '蜜桃果酱', '苹果果酱'],
     giftHint: '烘焙食材和甜点',
     giftPool: [
       { name: '小麦', n: 3 },
@@ -395,7 +395,7 @@ export const VISITOR_ROSTER = [
     name: '柚夏',
     title: '假日旅人',
     favorites: ['carousel', 'sandbox', 'ferrisWheel'],
-    giftLikes: ['蜜桃', '葡萄', '向日葵', '葡萄冷萃茶'],
+    giftLikes: ['蜜桃', '葡萄', '向日葵', '葡萄冷萃茶', '蜜桃果酱', '葡萄果酱'],
     giftHint: '蜜桃葡萄和夏日鲜花',
     giftPool: [
       { name: '蜜桃', n: 2 },

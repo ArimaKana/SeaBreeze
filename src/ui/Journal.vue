@@ -338,7 +338,7 @@ function ship(name, n) {
       </template>
       <template v-else>
         <p v-if="!report" class="tip">
-          出货获得柚币，用于手作和扩建。卖出的鱼虫会留在图鉴里，茶点和煮好的茶要留着开茶会，不能出货。
+          出货获得柚币，用于手作和扩建。卖出的鱼虫会留在图鉴里，茶点和煮好的茶要留着开茶会，不能出货；灶台做好的菜品可以直接出货，也能送礼或摆到家具上装饰。
         </p>
         <div class="empty" v-if="!sellable.length">
           <Icon id="bag" />

@@ -663,18 +663,18 @@ kbd {
     display: none;
   }
 }
-@media (max-width: 540px) {
+@media (max-width: 600px) {
   .quick {
-    gap: 0.55em;
+    gap: 0.45em;
   }
   .quick .cream {
-    width: 3.5em;
-    height: 3.5em;
+    width: 3.05em;
+    height: 3.05em;
   }
 }
 @media (max-width: 520px) {
   .play.in-toy .quick {
-    gap: 0.5em;
+    gap: 0.45em;
   }
 }
 .line,
@@ -995,6 +995,29 @@ kbd {
 }
 .window.w-party h2 svg {
   color: #d78a3d;
+}
+.window.w-cook {
+  width: min(46em, 94vw);
+  height: min(40em, 88vh);
+}
+.window.w-cook .content {
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  flex: 1;
+}
+.window.w-cook h2 svg {
+  color: #d78a3d;
+}
+.window.w-surface {
+  width: min(34em, 94vw);
+  height: min(32em, 86vh);
+}
+.window.w-surface .content {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex: 1;
 }
 .upgrade {
   display: flex;

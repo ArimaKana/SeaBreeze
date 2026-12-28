@@ -34,6 +34,8 @@ import { animalHeight, animalRig } from './animals.js'
 import { cottage, doorLeaf, interior, outdoor, wallModel } from './cottage.js'
 import { craftModel, movingPart, digMark, gleam, pearlShell } from './crafts.js'
 import { furnitureModel } from './furniture.js'
+import { surfaceDishesModel } from './dishes.js'
+import { isDishSurfaceId } from '../game/cooking.js'
 import { playgroundModel, playgroundAnim } from './playground.js'
 import { propAnim } from './propsAnim.js'
 import { SEAT_SPECS, activityPose, transitionPose, isClickInteractive } from '../game/interactions.js'
@@ -305,7 +307,10 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     else if (handmade[id]) craftModel(p, id)
     else if (isDisplay(o)) displayModel(p, o)
     else if (isFacility(o)) playgroundModel(p, o.id, o, false)
-    else if (furnitureNames[id]) furnitureModel(p, id)
+    else if (furnitureNames[id]) {
+      furnitureModel(p, id)
+      if (isDishSurfaceId(id) && o.dishes?.length) surfaceDishesModel(p, o)
+    }
     else if (isWall(o)) wallModel(p, id, mask)
     else if (id === 'recycler') recycler(p, !!o.bin)
     else outdoor(p, id)
@@ -426,6 +431,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     if (isWall(o)) return o.id + '-wall-' + mask
     // A showcase is rebuilt whenever its contents change.
     if (isDisplay(o)) return o.id + '-' + (o.show || []).map((e) => e.name).join('+')
+    if (isDishSurfaceId(o.id)) return o.id + '-dishes-' + (o.dishes || []).join('+')
     if (isCrop(o)) return cropForm(o)
     if (o.id === 'sandbox') return 'sandbox-' + (o.stage || 0)
     if (o.id === 'recycler') return o.id + (o.bin ? '-full' : '')
