@@ -290,7 +290,10 @@ const canFull = !!document.fullscreenEnabled
     </div>
     <div v-else class="tray cream">
       <div class="build-info">
-        <p v-if="ui.tab === '拆除'">点击物件拆除，点击地面恢复原状</p>
+        <p v-if="ui.tab === '拆除'">
+          拆除 · {{ ui.brush }} × {{ ui.brush }}
+          <span>拖动批量拆除，点击地面恢复原状</span>
+        </p>
         <p v-else-if="ui.tab === '地形'">
           {{ choices[ui.pick] }} · {{ ui.brush }} × {{ ui.brush }}
           <span>{{ hoverHeight === null ? '选择地块' : '当前高度 ' + hoverHeight + ' 层' }}</span>
@@ -377,7 +380,19 @@ const canFull = !!document.fullscreenEnabled
           </button>
         </div>
       </div>
-      <div v-if="ui.tab === '拆除'" class="trash"><Trash2 /> 拆除后可用撤销恢复</div>
+      <div v-if="ui.tab === '拆除'" class="relief line">
+        <b>笔刷</b>
+        <button
+          v-for="n in [1, 3, 5]"
+          :key="n"
+          class="pill"
+          :class="{ primary: ui.brush === n }"
+          :aria-pressed="ui.brush === n"
+          @click="ui.brush = n"
+        >
+          {{ n }} × {{ n }}
+        </button>
+      </div>
       <div v-else-if="ui.tab === '移动'" class="trash">
         <Move /> {{ tramParts[ui.pick] ? '点击新位置，轨道会自动连接' : ui.lifted ? '点击空地放下，也可以原地旋转' : '先点选物件，再点击新位置' }}
       </div>
@@ -771,7 +786,7 @@ const canFull = !!document.fullscreenEnabled
               按 B 开始建造或装修。按 F
               摆放家具，室外也能摆。在「园林」里可以找到亭子、月洞门和翠竹；旋转木马、海风摩天轮、旋转咖啡杯、彩虹秋千、彩虹滑梯、跷跷板、弹跳蹦床、摇摇木马、海星沙坑与气球小车等游乐场设施需先在「小岛手账 → 手作」中集齐材料解锁，解锁后可在室外「建造 → 设施」反复摆放。所有游乐设施以及已有的家具、灯具、壁炉、电视、钢琴、床铺、浴缸与庭院摆件都可以空手点击或按 E 互动体验（乘坐游乐设施、坐卧休息、开关灯火、换台、奏乐、堆沙堡或放飞气球）；坐上设施后按 E 可加速/用力，移动或按空格即可下来，还能打开相机边玩边拍。点击格子放置，R 旋转，Z
               撤销；「完成」左边的「取消」会放弃本次建造的改动并恢复原状。选择「移动」调整现有物件。用
-              WASD、右键拖动或手指滑动平移视角，滚轮或双指缩放。拖动鼠标可连续铺地、建墙或种植物；「植物」页的「种一片」可以框选一整片。同层相邻的围栏或隔断能自动转角。河水上可铺栈桥。
+              WASD、右键拖动或手指滑动平移视角，滚轮或双指缩放。拖动鼠标可连续铺地、建墙、种植物或批量拆除；「拆除」和「地形」一样支持 1、3、5 格笔刷，「植物」页的「种一片」可以框选一整片。同层相邻的围栏或隔断能自动转角。河水上可铺栈桥。
             </p>
             <p>
               朝门走或点击门就能进屋，朝门垫下方走可出门。房屋（H）可以换外观、扩建或搬家。最高档有二楼，点楼梯、朝楼梯按住方向走，或点「上楼」「下楼」可切换楼层。地图（M）可以快速移动。Esc

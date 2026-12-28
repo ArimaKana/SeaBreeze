@@ -1292,7 +1292,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       const c = ui.pick === 'house' ? { x, z } : center({ id: ui.pick, x, z, rot: ui.rot })
       m.isActive = true
       const h0 = elevation(a, x, z)
-      if (ui.tab === '地形') {
+      if (ui.tab === '地形' || ui.tab === '拆除') {
         const { x1, x2, z1, z2 } = brushBounds(a, ui.target, ui.brush)
         m.transform.setPosition((x1 + x2) / 2, h0 + 0.016, (z1 + z2) / 2)
         m.transform.setScale(x2 - x1 + 1, 1, z2 - z1 + 1)

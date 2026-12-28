@@ -10,7 +10,7 @@ import {
   computePhotoCameraPose,
   loadAlbum,
 } from './camera.js'
-import { landTools, initRelief, elevation, levelAt, canStep, brushLevel, reliefEdits } from './landform.js'
+import { landTools, initRelief, elevation, levelAt, canStep, brushLevel, reliefEdits, brushBounds } from './landform.js'
 import { reactive } from 'vue'
 import { createJournal, catchFish, housingCosts, rollSize, price, recyclable, FRIEND } from './journal.js'
 import { COMPOST, BIN_SIZE, isCrop, sprout, water, feed, regrow, yieldOf, binCount } from './farm.js'
@@ -101,6 +101,7 @@ import {
   center,
   inside,
   clamp,
+  tiles,
 } from './catalog.js'
 import {
   SAVE,
@@ -447,6 +448,7 @@ export function createGame(s, storage) {
     sown = false,
     tending = '',
     run = null,
+    eraseDone = new Set(),
     tuneTimer = 0,
     lastTune = 0,
     lastPlantSound = 0,
@@ -3479,6 +3481,7 @@ export function createGame(s, storage) {
   }
   function tab(name, sub) {
     ui.lifted = null
+    eraseDone.clear()
     clearRange()
     ui.tab = name
     ui.rot = 0
@@ -3539,6 +3542,7 @@ export function createGame(s, storage) {
   }
   function finish() {
     resetMove()
+    eraseDone.clear()
     clearRange()
     panel()
     ui.mode = 'walk'
@@ -3580,6 +3584,7 @@ export function createGame(s, storage) {
     }
     buildStart = null
     resetMove()
+    eraseDone.clear()
     clearRange()
     panel()
     ui.mode = 'walk'
@@ -3615,6 +3620,7 @@ export function createGame(s, storage) {
       return
     }
     if (!history.length) return
+    eraseDone.clear()
     const [areaName, area, house] = JSON.parse(history.pop())
     s[areaName] = area
     s.house = house
@@ -3635,7 +3641,79 @@ export function createGame(s, storage) {
     return stop ? cell(stop) : p
   }
   function buildTarget(p) {
-    return !s.inside && (ui.tab === '拆除' || (ui.tab === '移动' && !ui.lifted)) ? platformTarget(p) : p
+    return !s.inside && ui.tab === '移动' && !ui.lifted ? platformTarget(p) : p
+  }
+  // Demolition uses the same square brush as terrain. Protected objects are
+  // skipped even when the brush also covers removable cells, and cells touched
+  // earlier in the same stroke are ignored so one drag cannot erase the rail
+  // left by a stop or paint the water revealed under a removed bridge.
+  function demolishPlan(p) {
+    if (!stroke) eraseDone.clear()
+    const a = areaOf(s)
+    const { x1, x2, z1, z2 } = brushBounds(a, p, ui.brush)
+    const plain = s.inside ? 'oak' : 'grass'
+    const items = new Map(),
+      grounds = new Map()
+    let reason = '',
+      water = false
+    for (let z = z1; z <= z2; z++)
+      for (let x = x1; x <= x2; x++) {
+        if (onStair(s, x, z, true) || eraseDone.has(key(x, z))) continue
+        const at = s.inside ? { x, z } : platformTarget({ x, z })
+        const { x: tx, z: tz } = at
+        if (eraseDone.has(key(tx, tz))) continue
+        if (atHome(s, tx, tz)) {
+          reason ||= '在房屋菜单中为小屋选址'
+          continue
+        }
+        const o = itemAt(a, tx, tz)
+        if (o) {
+          const blocked =
+            o.id === 'bridge' && !o.tram && dist(s.player, at) < 0.72
+              ? '先从桥上走开吧'
+              : o.show?.length
+                ? '先把里面的鱼虫取出来吧'
+                : binCount(o.bin)
+                  ? '先把回收箱里的东西取出来吧'
+                  : o.tea || o.treats?.length
+                    ? '先把桌上的茶点取下来吧'
+                    : ''
+          if (blocked) {
+            reason ||= blocked
+            continue
+          }
+          items.set(key(o.x, o.z), o)
+          continue
+        }
+        const soil = ground(a, tx, tz)
+        if (soil === plain) continue
+        grounds.set(key(tx, tz), { x: tx, z: tz })
+        if (soil === 'water') water = true
+      }
+    return { items: [...items.values()], grounds: [...grounds.values()], reason, water }
+  }
+  function demolishAt(p) {
+    const a = areaOf(s),
+      plan = demolishPlan(p)
+    if (!plan.items.length && !plan.grounds.length) return false
+    snapshot()
+    let rails = false
+    for (const o of plan.items) {
+      const cells = tiles(o)
+      if (isTrack(o)) rails = true
+      if (o.id === 'tramStop') put(a, 'tramTrack', o.x, o.z)
+      else if (o.id === 'bridge' && o.tram) delete o.tram
+      else delete a.items[key(o.x, o.z)]
+      for (const [x, z] of cells) eraseDone.add(key(x, z))
+    }
+    const plain = s.inside ? 'oak' : 'grass'
+    for (const c of plan.grounds) paint(a, c.x, c.z, plain)
+    if (plan.water) ui.shapeRevision++
+    if (rails) trams = tramNetwork(a)
+    sound(0)
+    change()
+    ui.toast = ''
+    return true
   }
   function problem(p) {
     p = buildTarget(p)
@@ -3662,12 +3740,8 @@ export function createGame(s, storage) {
       return ''
     }
     if (ui.tab === '拆除') {
-      if (atHome(s, x, z)) return '在房屋菜单中为小屋选址'
-      if (o?.id === 'bridge' && !o.tram && dist(s.player, p) < 0.72) return '先从桥上走开吧'
-      if (o?.show?.length) return '先把里面的鱼虫取出来吧'
-      if (binCount(o?.bin)) return '先把回收箱里的东西取出来吧'
-      if (o?.tea || o?.treats?.length) return '先把桌上的茶点取下来吧'
-      return ''
+      const plan = demolishPlan(p)
+      return plan.items.length || plan.grounds.length ? '' : plan.reason
     }
     if (ui.tab === '地面') {
       if (id === 'water' && (o || atHome(s, x, z) || dist(s.player, p) < 0.72 || dist(entry(s), p) < 0.6))
@@ -3704,9 +3778,9 @@ export function createGame(s, storage) {
       return true
     }
     if (ui.tab === '地面' && ground(a, x, z) === id) return false
+    if (ui.tab === '拆除') return demolishAt(p)
     snapshot()
-    if ((ui.tab === '地面' || (ui.tab === '拆除' && !o)) && (id === 'water' || ground(a, x, z) === 'water'))
-      ui.shapeRevision++
+    if (ui.tab === '地面' && (id === 'water' || ground(a, x, z) === 'water')) ui.shapeRevision++
     if (ui.tab === '地形') {
       const { goal, ids } = reliefPlan(p)
       for (const id of ids) a.heights[id] = goal
@@ -3717,7 +3791,7 @@ export function createGame(s, storage) {
       sound(1)
       return true
     }
-    const railEdit = tramParts[id] || (ui.tab === '拆除' && isTrack(o))
+    const railEdit = tramParts[id]
     if (id === 'tramTrack' && o?.id === 'bridge') {
       if (ui.lifted) {
         delete a.items[key(ui.lifted.x, ui.lifted.z)]
@@ -3730,11 +3804,6 @@ export function createGame(s, storage) {
       else delete a.items[key(item.x, item.z)]
       put(a, id, x, z, ui.rot, { ...item, x, z, rot: ui.rot })
       tab('移动')
-    } else if (ui.tab === '拆除') {
-      if (o?.id === 'tramStop') put(a, 'tramTrack', x, z)
-      else if (o?.id === 'bridge' && o.tram) delete o.tram
-      else if (o) delete a.items[key(o.x, o.z)]
-      else paint(a, x, z, s.inside ? 'oak' : 'grass')
     } else if (ui.tab === '地面') paint(a, x, z, id)
     else if (id === 'house') {
       s.house.x = x
@@ -4467,6 +4536,7 @@ export function createGame(s, storage) {
     stroke(value) {
       if (!value) {
         strokeLevel = null
+        eraseDone.clear()
         if (run) {
           if (run.planted && run.skipped) note('种下 ' + run.planted + ' 株，跳过 ' + run.skipped + ' 格')
           else if (!run.planted) note('这一笔没有能种的位置')
