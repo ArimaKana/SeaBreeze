@@ -1173,6 +1173,9 @@ kbd {
 .w-display {
   width: 30em;
 }
+.window.w-home {
+  width: min(29em, 94vw);
+}
 .window.w-weather {
   width: min(34em, 94vw);
 }
