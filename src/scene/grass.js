@@ -83,8 +83,10 @@ const vertex = `
     float scale=fade*(1.-.43*touch);
     vec2 local=TEXCOORD_0;
     float shiver=sin(u_step.z*7.2+seed*41.)*.038*u_weather.y;
-    float lift=local.y*(.82+.093*wind+shiver)*scale;
-    p.x+=local.x*fade+lift*wind*.219;
+    // Keep the breeze to a gentle breath: swaying the blade silhouettes by
+    // sub-pixels every frame still reads as shimmer across the whole meadow.
+    float lift=local.y*(.82+.03*wind+shiver*.5)*scale;
+    p.x+=local.x*fade+lift*wind*.10;
     p.z-=lift*.602;
     p.xz+=delta*touch*.31;
     offset=p.xz-u_bend.xy;
@@ -116,7 +118,11 @@ const fragment = `
   varying vec3 v_tint;
   #include <ShadowFragmentDeclaration>
   void main(){
-    if(v_lift<.0||texture2D(u_cover,v_uv).a<.47)discard;
+    if(v_lift<.0)discard;
+    // Soft, antialiased leaf edges instead of a hard alpha cutoff. A cutout
+    // silhouette pops pixel by pixel as it sways, which reads as shimmer.
+    float cover=texture2D(u_cover,v_uv).a;
+    if(cover<.02)discard;
     vec3 col=texture2D(u_ground,v_root).rgb;
     // Include the golden autumn meadow while clipping tufts on paths and water.
     if(col.r>col.g*1.5||col.b>col.g*.85)discard;
@@ -124,7 +130,7 @@ const fragment = `
     #ifdef SCENE_IS_CALCULATE_SHADOWS
       shadow=mix(min(.84,.405+.32*u_weather.y+.14*u_weather.x),1.,sampleShadowMap());
     #endif
-    gl_FragColor=vec4(col*v_tint*shadow,1.);
+    gl_FragColor=vec4(col*v_tint*shadow,smoothstep(.22,.72,cover));
   }
 `
 export function meadow(engine, parent, mobile, platforms) {
@@ -134,6 +140,7 @@ export function meadow(engine, parent, mobile, platforms) {
   const makeMat = () => {
     const m = new BaseMaterial(engine, shader)
     m.renderFace = RenderFace.Double
+    m.isTransparent = true
     m.shaderData.setTexture('u_cover', atlas)
     return m
   }
