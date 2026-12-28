@@ -156,7 +156,7 @@ function cook() {
   display: flex;
   flex-direction: column;
   gap: 0.75em;
-  flex: 1;
+  flex: 1 0 auto;
   min-height: 0;
 }
 .cook svg {
