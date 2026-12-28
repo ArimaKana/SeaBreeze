@@ -41,6 +41,7 @@ import { VISITOR_NAMETAG_RANGE } from '../game/visitors.js'
 import { wallMask, wallPath } from '../game/walls.js'
 import { TRAM_SCALE, trackMask } from '../game/tram.js'
 import { signOffset, trackModel, tramModel, tramCanopy } from './tram.js'
+import { coasterScene } from './coaster.js'
 import { landscape } from './ground.js'
 import { STEP, elevation, brushBounds } from '../game/landform.js'
 import { areaOf, ground, itemAt, entry } from '../game/world.js'
@@ -58,6 +59,7 @@ import {
   isPlant,
   isWall,
   isTrack,
+  isCoaster,
   isDisplay,
   isFacility,
   furnitureNames,
@@ -128,6 +130,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
   let player = avatarModel()
   let appearanceRevision = ui.avatarRevision
   const world = root.createChild('World')
+  const coasters = coasterScene(lib, world, game)
   const porch = world.createChild('Porch').addComponent(PointLight)
   porch.distance = 4.57
   porch.color.set(1, 0.619, 0.26, 1)
@@ -373,7 +376,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       }
     }
     for (const [k, o] of Object.entries(a.items)) {
-      if (entries.has(k)) continue
+      if (entries.has(k) || isCoaster(o)) continue
       const c = center(o)
       const mask = connections(a, o)
       const side = platformSide(o)
@@ -723,11 +726,14 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       const pitch = ((shot?.pitch ?? degrees) * Math.PI) / 180
       const nearHome =
         build || s.inside ? 0 : Math.max(s.house.level - 1, 0) * (1 - smooth(5.7, 10, dist(follow, s.house)))
-      const y = preview ? homeHeight * 0.448 : s.inside ? 0.59 : build ? 0.13 : 0.88 + eyeHeight + nearHome * 0.172
+      // Leave space above the plan for a full vertical loop and its marker.
+      const editTrack = build && ui.coaster?.course
+      const buildY = editTrack ? 2.42 + elevation(a, ui.coaster.path[0].x, ui.coaster.path[0].z) : 0.13
+      const y = preview ? homeHeight * 0.448 : s.inside ? 0.59 : build ? buildY : 0.88 + eyeHeight + nearHome * 0.172
       span = preview
         ? previewSpan
         : (build
-            ? Math.max(10.6, 16 / aspect, s.inside ? a.h * 1.54 + 1 : 0)
+            ? Math.max(editTrack ? 12.4 : 10.6, 16 / aspect, s.inside ? a.h * 1.54 + 1 : 0)
             : s.inside
               ? Math.max(Math.min(11.8, a.h * 0.878 + 2.66), Math.min(a.w + 1.83, 16) / aspect)
               : Math.max(8.45, 13.49 / aspect) +
@@ -855,6 +861,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       )
     }
     town.update(curve, visible, time, ui, !s.inside, ui.shapeRevision, a, p, !shot && !ui.camera)
+    coasters.update(curve, visible, time)
     let carCount = 0
     if (!s.inside && !build) {
       for (const line of game.trams.lines) {
@@ -962,7 +969,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
         : curve.surface(p.x, avatar.z) + step
     player.root.isActive = !(wasPhoto && ui.camera?.lens === 'rear')
     player(renderAvatar, time, dt, renderUi, itemAt(a, round(renderAvatar.x), round(renderAvatar.z)), playerElev, playerGround, actPose)
-    if (actPose) {
+    if (actPose && ui.activity?.kind !== 'coaster') {
       const base = ui.activity?.car || (isFacility(activeAct.actObj) ? center(activeAct.actObj) : ui.transition?.rideCenter)
       placeRider(curve, player.root, base, actPose)
     }
@@ -1395,7 +1402,9 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       screen = { x: e.clientX, z: e.clientY },
       hitScale = chaseInfo.active ? Math.max(8.45, 13.49 / aspect) / (span * s.zoom) : 1
     if (ui.mode === 'build') {
-      if (floor) game.click(floor)
+      const editing = ui.tab === '过山车' && (!ui.coaster || ui.coaster.course)
+      const rail = editing && coasters.hit(screen, project, 0.42 * height / span, true)
+      if (rail || floor) game.click(rail || floor)
       return
     }
     if (ui.party) {
@@ -1423,6 +1432,10 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       return
     }
     if (ui.tool === 'hand' && !ui.seed) {
+      if (!s.inside && !ui.activity) {
+        const station = coasters.hit(screen, project, 0.065 * height * s.zoom * hitScale, false)
+        if (station) return game.click(station)
+      }
       const tallHits = []
       // Include the roof in the tap area from the elevated island camera.
       for (const { entity, stop } of trams) {
@@ -1599,9 +1612,11 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       drag = null
       return
     }
-    const hit = ui.mode === 'build' && (ui.tab === '墙体' || ui.pick === 'tramTrack') && locate(e)
+    const drawCoaster = ui.tab === '过山车' && !ui.coaster?.course
+    const hit = ui.mode === 'build' && (ui.tab === '墙体' || ui.pick === 'tramTrack' || drawCoaster) && locate(e)
     drag = {
       ...coords,
+      drawCoaster,
       lineStart: hit ? cell(hit) : null,
       last: coords,
       moved: false,
@@ -1638,7 +1653,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     if (chase && drag.moved) game.look(coords.x - drag.last.x, coords.z - drag.last.z)
     if (build && drag.moved && t) {
       const track = ui.tab === '电车' && ui.pick === 'tramTrack' && !ui.linking
-      const painting = track || ['地面', '地形', '拆除', '墙体'].includes(ui.tab)
+      const painting = track || drag.drawCoaster || ['地面', '地形', '拆除', '墙体'].includes(ui.tab)
       const planting = ui.tab === '植物' && !ui.range
       if ((!painting && !planting) || drag.right || e.pointerType !== 'mouse')
         game.pan(((drag.last.x - coords.x) * span) / height, (((drag.last.z - coords.z) * span) / height) * 1.17)
@@ -1650,7 +1665,14 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
           if (game.plantAt(t)) game.stroke(true)
         }
       } else if (drag.painted !== key(t.x, t.z)) {
-        if (track && drag.lineStart) {
+        if (drag.drawCoaster) {
+          if (!drag.painted && drag.lineStart && !ui.coaster) {
+            if (!game.buildAt(drag.lineStart)) return
+            game.stroke(true)
+          }
+          const last = ui.coaster?.path.at(-1)
+          if (!ui.coaster?.course && (!last || dist(t, last)) && game.buildAt(t)) game.stroke(true)
+        } else if (track && drag.lineStart) {
           if (game.layTrack(drag.lineStart, t, true)) drag.lineStart = t
         } else if (ui.tab === '墙体' && drag.lineStart) {
           const area = areaOf(s)

@@ -4,6 +4,7 @@
 // the exact same geometry, labels and animation phase formulas.
 import { center, facilities, furnitureNames, garden, oriental, names } from './catalog.js'
 import { TRAM_SEAT } from './tram.js'
+import { railOffset, SEAT, stepCoaster } from './coaster.js'
 
 const DEG = 180 / Math.PI
 const TAU = Math.PI * 2
@@ -459,7 +460,7 @@ export function hasGenericInteraction(o) {
 // Floor mats are walkable on click (never stop 1.42m away to sit), whereas all
 // other interactive items trigger walk-up + interact when clicked.
 export function isClickInteractive(o) {
-  return o?.id === 'tramStop' || (!!o && !isFloorMat(o.id) && hasGenericInteraction(o))
+  return o?.id === 'tramStop' || o?.id === 'coasterStation' || (!!o && !isFloorMat(o.id) && hasGenericInteraction(o))
 }
 
 export function isLightOn(o, hour, inside = false) {
@@ -480,6 +481,7 @@ export function interactionLabel(o, hour = 12, inside = false) {
   if (!o) return ''
   const id = o.id
   if (id === 'tramStop') return '乘车'
+  if (id === 'coasterStation') return '乘坐'
   if (RIDE_META[id]) return RIDE_META[id].label
   if (SEAT_SPECS[id]) return SEAT_SPECS[id].label
   if (isLightItem(id)) return isLightOn(o, hour, inside) ? '关灯' : '开灯'
@@ -496,6 +498,7 @@ export function interactionLabel(o, hour = 12, inside = false) {
 export function activityActionLabel(act) {
   if (!act) return ''
   if (act.kind === 'tram') return act.waiting ? '立即上车' : '下车'
+  if (act.kind === 'coaster') return '回站下车'
   if (RIDE_META[act.id]?.boostLabel) return RIDE_META[act.id].boostLabel
   if (SEAT_SPECS[act.id]?.boostLabel) return SEAT_SPECS[act.id].boostLabel
   return '起身'
@@ -531,6 +534,7 @@ export function transitionConfig(id) {
     return { mountDuration: 0.34, mountArc: arc, dismountDuration: 0.3, dismountArc: clamp(arc * 0.9, 0.06, 0.2) }
   }
   const rides = {
+    coasterStation: { mountDuration: 0.48, mountArc: 0.44, dismountDuration: 0.38, dismountArc: 0.3 },
     carousel: { mountDuration: 0.42, mountArc: 0.28, dismountDuration: 0.36, dismountArc: 0.26 },
     ferrisWheel: { mountDuration: 0.46, mountArc: 0.26, dismountDuration: 0.42, dismountArc: 0.24 },
     teacupRide: { mountDuration: 0.4, mountArc: 0.32, dismountDuration: 0.36, dismountArc: 0.3 },
@@ -623,7 +627,9 @@ export function stepActivityPhase(act, dt) {
     return
   }
   act.age += dt
-  if (id === 'carousel') {
+  if (id === 'coasterStation') {
+    if (!mounting) stepCoaster(act, dt)
+  } else if (id === 'carousel') {
     const s = RIDE_SPEC.carousel
     act.phase += dt * (s.rideSpeed + act.boost * s.boostSpeed)
   } else if (id === 'ferrisWheel') {
@@ -652,6 +658,14 @@ export function stepActivityPhase(act, dt) {
 
 function rawActivityPose(act, o) {
   const id = o.id
+  if (id === 'coasterStation') {
+    const { car } = act
+    const seat = railOffset(car, 0, SEAT)
+    return {
+      ...seat, angle: car.angle, pitch: car.pitch * DEG, roll: car.roll * DEG,
+      pose: 'sit', coaster: true, camLift: seat.y - 0.3,
+    }
+  }
   if (id === 'tramStop') {
     if (act.waiting || !act.car) return null
     const { x, z, angle } = act.car

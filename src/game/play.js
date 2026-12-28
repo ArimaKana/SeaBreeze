@@ -11,7 +11,7 @@ import {
   loadAlbum,
 } from './camera.js'
 import { landTools, initRelief, elevation, levelAt, canStep, brushLevel, reliefEdits, brushBounds } from './landform.js'
-import { reactive } from 'vue'
+import { markRaw, reactive } from 'vue'
 import { createJournal, catchFish, housingCosts, rollSize, price, recyclable, FRIEND } from './journal.js'
 import { COMPOST, BIN_SIZE, isCrop, sprout, water, feed, regrow, yieldOf, binCount } from './farm.js'
 import { spawnInsects, stepInsects, spawnAnimals, stepAnimals, nearestAnimal } from './wildlife.js'
@@ -77,6 +77,7 @@ import {
   oriental,
   tramParts,
   isTrack,
+  isCoaster,
   facilities,
   houseStyles,
   furniture,
@@ -129,6 +130,7 @@ import {
 } from './world.js'
 import { isLandBeyondBuild, airWallHit, EDGE_MIN, EDGE_MAX } from './town.js'
 import { arrive, platformClear, platformSides, stepTram, tramNetwork } from './tram.js'
+import { coasterBuilder } from './coasterBuilder.js'
 import { wallPath } from './walls.js'
 import { unread, markRead } from './news.js'
 import {
@@ -342,6 +344,7 @@ export function createGame(s, storage) {
     plantCount: null,
     linking: false,
     trackFrom: null,
+    coaster: null,
     pan: { x: s.player.x, z: s.player.z },
     undo: 0,
     ...islandTime(s),
@@ -499,6 +502,8 @@ export function createGame(s, storage) {
     ui.toast = text
     toastUntil = performance.now() + seconds * 1000
   }
+  const coaster = coasterBuilder(s, ui, { note, sound, snapshot, change })
+  let coasterCount = 0
   function save(force = false) {
     if (!dirty && !force) return
     try {
@@ -1134,6 +1139,17 @@ export function createGame(s, storage) {
     const o = s[act.area]?.items?.[key(act.x, act.z)]
     return o && o.id === act.id ? o : null
   }
+  function advanceActivity(o, dt) {
+    const act = ui.activity
+    stepActivityPhase(act, dt)
+    if (act.kind === 'coaster') {
+      const pos = cell(act.car)
+      if (pos.x !== ui.pos.x || pos.z !== ui.pos.z) ui.pos = pos
+    } else rides.set(rideKey(act.area, o), act.phase)
+    const pose = activityPose(act, o)
+    if (pose) Object.assign(s.player, { x: pose.x, z: pose.z, angle: pose.angle })
+    return pose
+  }
   // Stay beside the sign until the car arrives. Skipping advances this one
   // line to the stop, with the same boarding animation and departure time.
   function syncPassenger(skip = false) {
@@ -1178,6 +1194,11 @@ export function createGame(s, storage) {
     dirty = true
   }
   function enterActivity(o) {
+    const course = o.id === 'coasterStation' && coaster.routes.get(o.station)
+    if (o.id === 'coasterStation' && !course) {
+      note('轨道未闭环，无法乘坐')
+      return false
+    }
     const stop = o.id === 'tramStop' && trams.byStop.get(key(o.x, o.z))
     if (o.id === 'tramStop' && !stop) {
       note('这座车站还没通车，去「建造 → 电车」用同层轨道连通两站吧')
@@ -1205,10 +1226,11 @@ export function createGame(s, storage) {
     ui.fishing = null
     ui.swing = 0
     ui.air = null
-    const kind = stop ? 'tram' : RIDE_META[o.id]?.kind || SEAT_SPECS[o.id]?.kind || 'sit'
+    const kind = course ? 'coaster' : stop ? 'tram' : RIDE_META[o.id]?.kind || SEAT_SPECS[o.id]?.kind || 'sit'
     const cfg = transitionConfig(o.id)
     ui.activity = {
       kind,
+      ...(course && { course: markRaw(course), car: course.points[0], speed: 0, laps: 0, dwell: 0.45 }),
       ...(stop && { waiting: true, line: stop.line.number, loop: stop.line.loop, station: stop.index }),
       area,
       x: o.x,
@@ -1217,7 +1239,7 @@ export function createGame(s, storage) {
       rot: o.rot || 0,
       seatIndex,
       age: 0,
-      phase: startPhase,
+      phase: course ? 0 : startPhase,
       boost: 0,
       exit,
       mountDuration: cfg.mountDuration,
@@ -1242,7 +1264,8 @@ export function createGame(s, storage) {
     if (o.id === 'carousel') playTune(MELODIES.carousel, 0.19)
     else if (o.id === 'teacupRide') playTune(MELODIES.teacup, 0.16)
     else sound(1)
-    note(RIDE_META[o.id]?.note || SEAT_SPECS[o.id]?.note || '坐下来歇了会儿', 3)
+    if (course) ui.toast = ''
+    else note(RIDE_META[o.id]?.note || SEAT_SPECS[o.id]?.note || '坐下来歇了会儿', 3)
     dirty = true
     hint()
     return true
@@ -1252,6 +1275,12 @@ export function createGame(s, storage) {
     if (!act) return false
     const actObj = activityItem()
     const a = areaOf(s)
+    // Return to the station before playing the short dismount, even when
+    // interrupted high above the ground on the far side of the circuit.
+    if (act.kind === 'coaster') {
+      act.car = act.course.points[0]
+      ui.tick++
+    }
     const curPose = actObj ? activityPose(act, actObj) : null
     const fromElev = actObj && curPose ? elevation(a, actObj.x, actObj.z) + curPose.y : elevation(a, s.player.x, s.player.z)
     ui.activity = null
@@ -2341,7 +2370,7 @@ export function createGame(s, storage) {
       (nearItem || dist(p, s.player) <= 2.6)
     ) {
       turnTo(center(o))
-      if (o.id === 'tramStop') return enterActivity(o)
+      if (o.id === 'tramStop' || o.id === 'coasterStation') return enterActivity(o)
       if (isTeaTable(o.id) || isStove(o.id)) return openParty(o)
       if (o.id === 'closet') return panel('wardrobe')
       if (isDisplay(o)) return openDisplay(o)
@@ -3483,7 +3512,7 @@ export function createGame(s, storage) {
   function categories() {
     return s.inside
       ? ['家具', '地面', '墙体', '移动', '拆除']
-      : ['地面', '家具', '地形', '植物', '庭院', '游乐园', '电车', '墙体', '移动', '拆除']
+      : ['地面', '家具', '地形', '植物', '庭院', '游乐园', '过山车', '电车', '墙体', '移动', '拆除']
   }
   function choices() {
     if (ui.tab === '电车' && !s.inside) return tramParts
@@ -3517,6 +3546,7 @@ export function createGame(s, storage) {
     ui.plantCount = null
   }
   function tab(name, sub) {
+    if (ui.coaster && name !== '过山车') return note('请先铺设过山车或放弃草稿')
     ui.lifted = null
     eraseDone.clear()
     clearRange()
@@ -3564,6 +3594,7 @@ export function createGame(s, storage) {
         .map(([k]) => k),
     )
     tramsBeforeBuild = trams
+    coasterCount = coaster.routes.size
     ui.visitorTags = []
     buildStart = JSON.stringify([areaKey(s), areaOf(s), s.house])
     history.length = 0
@@ -3578,7 +3609,9 @@ export function createGame(s, storage) {
       ui.pan = { x: s.house.x, z: s.house.z }
     } else tab(s.inside ? '家具' : '地面')
   }
-  function finish() {
+  function finish(ride = false) {
+    const start = ride && ui.coaster?.path[0]
+    if (ui.coaster && !coaster.commit()) return
     resetMove()
     eraseDone.clear()
     clearRange()
@@ -3598,7 +3631,9 @@ export function createGame(s, storage) {
       const res = refreshVisitors(false, false, { wake: addedFacility })
       const gained = ui.visitorCount - visitorsBeforeBuild
       const targetGained = ui.visitorTarget - visitorTargetBeforeBuild
-      if (res.pending > 0 && (targetGained > 0 || addedFacility)) {
+      if (coaster.routes.size > coasterCount) {
+        note('过山车建好啦！空手点车站的小车，或靠近按 E 乘坐', 3.4)
+      } else if (res.pending > 0 && (targetGained > 0 || addedFacility)) {
         note(`新设施建好啦！预计将陆续吸引 ${res.pending} 位访客前来游玩`, 3.4)
       } else if (gained > 0) {
         note(`新设施吸引了 ${gained} 位新访客正赶来游玩！当前访客 ${ui.visitorCount} 位`, 3.4)
@@ -3607,16 +3642,27 @@ export function createGame(s, storage) {
       }
     }
     tramsBeforeBuild = null
+    if (start) {
+      const station = itemAt(s.island, start.x, start.z)
+      const landing = [{ x: 0, z: 1 }, { x: 1, z: 0 }, { x: -1, z: 0 }, { x: 0, z: -1 }]
+        .map(({ x, z }) => ({ x: start.x + x, z: start.z + z }))
+        .find(({ x, z }) => walkable(s, x, z) && !itemAt(s.island, x, z) &&
+          levelAt(s.island, x, z) === levelAt(s.island, start.x, start.z))
+      teleport(landing || coaster.routes.get(station.station).sections[1])
+      enterActivity(station)
+    }
     save(true)
     sound(2)
   }
   function cancelBuild() {
     if (ui.mode !== 'build') return false
+    coaster.discard()
     if (buildStart) {
       const [areaName, area, house] = JSON.parse(buildStart)
       s[areaName] = area
       s.house = house
       trams = tramsBeforeBuild
+      coaster.refresh()
       tramsBeforeBuild = null
       ui.shapeRevision++
     }
@@ -3645,6 +3691,7 @@ export function createGame(s, storage) {
     ui.undo = history.length
   }
   function undo() {
+    if (ui.coaster) return coaster.undo()
     if (ui.trackFrom) {
       ui.trackFrom = null
       return
@@ -3662,7 +3709,10 @@ export function createGame(s, storage) {
     const [areaName, area, house] = JSON.parse(history.pop())
     s[areaName] = area
     s.house = house
-    if (!s.inside) trams = tramNetwork(area)
+    if (!s.inside) {
+      trams = tramNetwork(area)
+      coaster.refresh()
+    }
     ui.shapeRevision++
     ui.undo = history.length
     change()
@@ -3706,6 +3756,11 @@ export function createGame(s, storage) {
         }
         const o = itemAt(a, tx, tz)
         if (o) {
+          if (isCoaster(o) && !items.has(key(o.x, o.z))) {
+            for (const part of coaster.routes.get(o.station)?.sections || [o])
+              items.set(key(part.x, part.z), a.items[key(part.x, part.z)])
+            continue
+          }
           const blocked =
             o.id === 'bridge' && !o.tram && dist(s.player, at) < 0.72
               ? '先从桥上走开吧'
@@ -3748,6 +3803,7 @@ export function createGame(s, storage) {
     for (const c of plan.grounds) paint(a, c.x, c.z, plain)
     if (plan.water) ui.shapeRevision++
     if (rails) trams = tramNetwork(a)
+    if (plan.items.some(isCoaster)) coaster.refresh()
     sound(0)
     change()
     ui.toast = ''
@@ -3761,10 +3817,11 @@ export function createGame(s, storage) {
       o = itemAt(a, x, z)
     if (!inside(a, x, z)) return '超出可建范围了'
     if (onStair(s, x, z, true)) return '请保留楼梯和落脚处'
+    if (ui.tab === '过山车') return coaster.plan(p).error || ''
     if (ui.tab === '地形') {
       const { goal, ids } = reliefPlan(p)
       if (ids.length) return ''
-      if (isTrack(o)) return '请先拆除轨道再调整高度'
+      if (isTrack(o) || isCoaster(o)) return '请先拆除轨道再调整高度'
       if (atHome(s, x, z) || dist(entry(s), p) < 0.1) return '房子和门前台阶需要平地'
       if (goal < 0 && (x === 0 || z === 0 || x === a.w - 1 || z === a.h - 1)) return '最外圈不能低于海面'
       if (levelAt(a, x, z) === goal) return ui.pick === 'flatten' ? '这里已经是平地' : '已达高度限制'
@@ -3773,6 +3830,7 @@ export function createGame(s, storage) {
     if (ui.tab === '移动' && !ui.lifted) {
       if (atHome(s, x, z)) return '在房屋菜单中为小屋选址'
       if (!o || o.id === 'hole') return '点击要移动的物件'
+      if (isCoaster(o)) return '到「过山车」点选整条线路再调整吧'
       if (o.id === 'bridge' && o.tram) return '拆掉桥上的轨道后才能移动栈桥'
       if (o.id === 'bridge' && dist(s.player, p) < 0.72) return '先从桥上走开吧'
       return ''
@@ -3794,6 +3852,7 @@ export function createGame(s, storage) {
     return canBuild(s, id, x, z, ui.rot, ui.lifted)
   }
   function buildAt(p) {
+    if (ui.tab === '过山车') return coaster.tap(cell(p), stroke)
     p = buildTarget(p)
     const a = areaOf(s),
       { x, z } = p,
@@ -4300,17 +4359,9 @@ export function createGame(s, storage) {
       if (ui.activity) {
         const actObj = activityItem()
         if (actObj) {
-          stepActivityPhase(ui.activity, dt)
-          rides.set(rideKey(ui.activity.area, actObj), ui.activity.phase)
-          const pose = activityPose(ui.activity, actObj)
-          if (pose) {
-            p.x = pose.x
-            p.z = pose.z
-            p.angle = pose.angle
-            if (pose.done) {
-              const land = localToWorld(actObj, 0, 1.35)
-              leaveActivity(true, cell(land), false)
-            }
+          if (advanceActivity(actObj, dt)?.done) {
+            const land = localToWorld(actObj, 0, 1.35)
+            leaveActivity(true, cell(land), false)
           }
         } else leaveActivity(true, null, true)
       }
@@ -4325,20 +4376,12 @@ export function createGame(s, storage) {
       } else if (input > 0.12 && ui.activity.age > 0.18) {
         leaveActivity()
       } else {
-        stepActivityPhase(ui.activity, dt)
-        rides.set(rideKey(ui.activity.area, actObj), ui.activity.phase)
-        const pose = activityPose(ui.activity, actObj)
-        if (pose) {
-          p.x = pose.x
-          p.z = pose.z
-          p.angle = pose.angle
-          if (pose.done) {
-            const land = localToWorld(actObj, 0, 1.35)
-            ui.heart = { x: land.x, z: land.z, lift: 0.75, at: Date.now() }
-            sound(2)
-            leaveActivity(true, cell(land), false)
-            return
-          }
+        if (advanceActivity(actObj, dt)?.done) {
+          const land = localToWorld(actObj, 0, 1.35)
+          ui.heart = { x: land.x, z: land.z, lift: 0.75, at: Date.now() }
+          sound(2)
+          leaveActivity(true, cell(land), false)
+          return
         }
         ui.moving = false
         ui.velocity = 0
@@ -4570,7 +4613,7 @@ export function createGame(s, storage) {
     }
     if (ui.mode === 'build') {
       if (k === 'KeyB') finish()
-      if (k === 'KeyR' && !tramParts[ui.pick]) ui.rot = (ui.rot + 1) % 4
+      if (k === 'KeyR' && !tramParts[ui.pick] && ui.tab !== '过山车') ui.rot = (ui.rot + 1) % 4
       if (k === 'KeyZ') undo()
       if (k === 'KeyM' && !s.inside) panel('map')
       return
@@ -4601,6 +4644,7 @@ export function createGame(s, storage) {
     journal,
     rides,
     get trams() { return trams },
+    coaster,
     platforms,
     platformFor,
     buildTarget,

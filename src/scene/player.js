@@ -273,7 +273,10 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
       const air = actPose.airFrac ?? 0.55
       const standHipY = 2 * legLength + ANKLE - 0.006 - hop * 0.045
       root.transform.setPosition(actPose.x, elevation, actPose.z)
-      root.transform.setRotation(0, yaw * DEG, 0)
+      // A coaster can turn completely upside down. Rotate the whole rig
+      // about the seat so the restrained rider stays inside the car.
+      if (actPose.coaster) root.transform.setRotation(actPose.pitch, yaw * DEG, actPose.roll)
+      else root.transform.setRotation(0, yaw * DEG, 0)
 
       let targetHipY = 0.13,
         targetHipZ = 0,
@@ -302,8 +305,8 @@ export function playerModel(parent, lib, look, portrait = false, initialAngle = 
         targetSpinePitch = -8 - targetHipPitch + breath * 0.6
       } else {
         targetHipY = 0.13
-        targetHipPitch = actPose.pitch || 0
-        targetHipRoll = actPose.roll || 0
+        targetHipPitch = actPose.coaster ? 0 : actPose.pitch || 0
+        targetHipRoll = actPose.coaster ? 0 : actPose.roll || 0
         const posePitch = photoPose === 'shy' ? 4 : photoPose === 'cheer' ? -4 : riding ? 4 - targetHipPitch * 0.55 : 0
         const poseRoll = photoPose === 'shy' ? 4.5 : photoPose === 'hips' ? 2.5 * Math.sin(time * 2.1) : 0
         // On the swing, hips stay parallel to the board while spine relaxes gently upright.

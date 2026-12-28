@@ -19,11 +19,13 @@ import {
   CloudSnow,
   Aperture,
   TramFront,
+  RollerCoaster,
   Users,
 } from 'lucide-vue-next'
 import { NEWS } from '../game/news.js'
 import { tools, plants } from '../game/catalog.js'
 import { filterCss } from '../game/camera.js'
+import { STUNTS } from '../game/coaster.js'
 import { createIsland } from '../scene/island.js'
 import Icon from './Icon.vue'
 import MapView from './Map.vue'
@@ -46,6 +48,7 @@ const seasonIcon = { 春: Flower2, 夏: Sun, 秋: Leaf, 冬: Snowflake }
 const weatherIcon = { sunny: Sun, cloudy: Cloud, rain: CloudRain, snow: CloudSnow }
 const cameraFilter = computed(() => (ui.camera ? filterCss(ui.camera.filter) : 'none'))
 const jumpLabel = computed(() => ui.activity?.waiting ? '离开' : ui.activity ? '下来' : '跳跃')
+const stuntLabel = computed(() => STUNTS[ui.activity?.course?.sections[ui.activity.car.index].feature]?.label)
 function keyup(e) {
   game.keys.delete(e.code)
 }
@@ -235,6 +238,11 @@ function press() {
           <span v-if="ui.activity.waiting">{{ ui.activity.station + 1 }} 号站候车 · 到站自动上车</span>
           <span v-else-if="ui.activity.at >= 0">停靠 {{ ui.activity.at + 1 }} 号站</span>
           <span v-else>下一站 {{ ui.activity.next + 1 }} 号站</span>
+        </div>
+        <div class="tram-ride coaster-ride cream line" v-else-if="ui.activity?.kind === 'coaster'">
+          <b class="line"><RollerCoaster />{{ stuntLabel || '过山车' }}</b>
+          <span>{{ ui.activity.dwell > 0 ? (ui.activity.laps ? '回站停靠' : '准备出发') : '第 ' + (ui.activity.laps + 1) + ' 圈' }}</span>
+          <span>{{ ui.activity.speed.toFixed(1) }} 格/秒</span>
         </div>
         <div class="dock cream" v-else-if="!ui.party && !ui.visitorChat">
           <button

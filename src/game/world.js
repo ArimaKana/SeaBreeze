@@ -13,6 +13,7 @@ import {
   round,
   passable,
   isTree,
+  isCoaster,
   isPlant,
   dist,
   cell,
@@ -439,6 +440,7 @@ export function mature(s, now = Date.now()) {
   return dirty
 }
 export function canBuild(s, id, x, z, rot = 0, moving = null) {
+  if (s.inside && isCoaster({ id })) return '过山车只能在室外建造'
   if (s.inside && Object.hasOwn(facilities, id)) return '游乐设施只能摆放在室外'
   const rail = id === 'tramTrack' || id === 'tramStop'
   if (s.inside && rail) return '有轨电车只能在室外建造'

@@ -1535,6 +1535,12 @@ kbd {
   width: 1.48em;
   height: 1.48em;
 }
+.coaster-ride b {
+  background: #d6503a;
+}
+.coaster-ride span {
+  font-variant-numeric: tabular-nums;
+}
 @media (max-width: 950px) {
   .tray .groups {
     gap: 0.16em;

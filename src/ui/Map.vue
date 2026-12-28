@@ -1,7 +1,7 @@
 <script setup>
 import { watchEffect, ref } from 'vue'
 import { ground } from '../game/world.js'
-import { floors, isTree, isFacility, isTrack, size, clamp } from '../game/catalog.js'
+import { floors, isTree, isFacility, isTrack, isCoaster, size, clamp } from '../game/catalog.js'
 import { trackEnds, trackPoint } from '../game/tram.js'
 import { coastZ, outerBeachTopZ, riverCenter, riverHalfWidth, townLayout } from '../game/town.js'
 import { seasonColors } from '../scene/seasons.js'
@@ -117,7 +117,7 @@ watchEffect(() => {
       const [w, h] = size(o.id, o.rot || 0)
       c.fillStyle = '#f07c64cc'
       c.fillRect(o.x + 0.08, o.z + 0.08, w - 0.16, h - 0.16)
-    } else if (props.large && !isTrack(o)) {
+    } else if (props.large && !isTrack(o) && !isCoaster(o)) {
       const [w, h] = size(o.id, o.rot || 0)
       c.fillStyle = '#62794177'
       c.fillRect(o.x + 0.12, o.z + 0.12, w - 0.24, h - 0.24)
@@ -152,6 +152,23 @@ watchEffect(() => {
       c.strokeStyle = byStop.has(k) ? '#087569' : '#e26930'
       c.stroke()
     }
+  }
+  for (const { points, sections } of props.game.coaster.routes.values()) {
+    c.beginPath()
+    for (const p of points) c.lineTo(p.x + 0.5, p.z + 0.5)
+    c.closePath()
+    c.strokeStyle = '#fff6d8'
+    c.lineWidth = props.large ? 0.93 : 1.42
+    c.stroke()
+    c.strokeStyle = '#d94b37'
+    c.lineWidth = props.large ? 0.54 : 0.87
+    c.stroke()
+    c.beginPath()
+    c.arc(sections[0].x + 0.5, sections[0].z + 0.5, props.large ? 0.82 : 1.12, 0, Math.PI * 2)
+    c.fillStyle = '#ffda58'
+    c.fill()
+    c.lineWidth = 0.32
+    c.stroke()
   }
   if (props.large)
     for (const p of props.game.journal.spots()) {

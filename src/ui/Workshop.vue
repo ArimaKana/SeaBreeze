@@ -44,6 +44,7 @@ import {
   Images,
   Aperture,
   FerrisWheel,
+  RollerCoaster,
   TramFront,
   Route,
   Users,
@@ -70,6 +71,7 @@ import { CROPS } from '../game/farm.js'
 import { levelAt } from '../game/landform.js'
 import { entry } from '../game/world.js'
 import MapView from './Map.vue'
+import CoasterTools from './CoasterTools.vue'
 import Icon from './Icon.vue'
 import Journal from './Journal.vue'
 import Party from './Party.vue'
@@ -104,6 +106,7 @@ const tabs = {
   植物: Sprout,
   庭院: House,
   游乐园: FerrisWheel,
+  过山车: RollerCoaster,
   电车: TramFront,
   墙体: BrickWall,
   家具: Armchair,
@@ -278,7 +281,7 @@ const canFull = !!document.fullscreenEnabled
         <button
           v-if="!moving"
           class="pill"
-          :disabled="!ui.undo && !ui.lifted && !ui.trackFrom"
+          :disabled="!ui.undo && !ui.lifted && !ui.trackFrom && !ui.coaster"
           @click="game.undo()"
           title="撤销 (Z)"
         >
@@ -294,10 +297,10 @@ const canFull = !!document.fullscreenEnabled
       <MapPinned /><b>点击空地安放小屋</b><span>需 5 × 3 格，门前留一格</span>
     </div>
     <div v-else class="tray cream">
-      <div class="build-info">
+      <div v-if="ui.tab !== '过山车'" class="build-info">
         <p v-if="ui.tab === '拆除'">
           拆除 · {{ ui.brush }} × {{ ui.brush }}
-          <span>拖动批量拆除，点击地面恢复原状</span>
+          <span>{{ game.coaster.routes.size && !ui.inside ? '碰到过山车会拆除整条线路，可撤销' : '拖动批量拆除，点击地面恢复原状' }}</span>
         </p>
         <p v-else-if="ui.tab === '地形'">
           {{ choices[ui.pick] }} · {{ ui.brush }} × {{ ui.brush }}
@@ -399,7 +402,8 @@ const canFull = !!document.fullscreenEnabled
           </button>
         </div>
       </div>
-      <div v-if="ui.tab === '拆除'" class="relief line">
+      <CoasterTools v-if="ui.tab === '过山车'" :game="game" />
+      <div v-else-if="ui.tab === '拆除'" class="relief line">
         <b>笔刷</b>
         <button
           v-for="n in [1, 3, 5]"
@@ -524,6 +528,7 @@ const canFull = !!document.fullscreenEnabled
           <MapView :game="game" large @goto="(p) => game.travel(p)" />
           <p class="explain">
             <template v-if="rail.tracks">绿线为轨道 · 绿圈为通车站 · 橙圈为未通车站<br /></template>
+            <template v-if="game.coaster.routes.size">珊瑚红环线为过山车 · 金点为车站<br /></template>
             虚线内 50 × 50 格可建 · 金星挖宝 · 南岸捡贝壳得珍珠 · 蓝点为访客 · 点击地图{{
               ui.mode === 'build' ? '移动建造视角' : '快速前往'
             }}
@@ -788,6 +793,16 @@ const canFull = !!document.fullscreenEnabled
             <p>
               室外打开「建造 → 地形」，可抬高、挖低或整平，支持 1、3、5 格宽的笔刷。高度范围是 −1 到 3
               层，整平会恢复到 0 层。能直接走上一层，跳跃可以跨过两层台地、矮栅栏或窄水沟。落水会回到岸边。
+            </p>
+            <h3>海风过山车</h3>
+            <p>
+              室外打开「建造 → 过山车」，在同层空地上点出起点和转角，或拖动鼠标画线。第一格是车站，至少围 4 格，点回起点或按「闭环」。
+              点轨道或下方曲线选择分段，用箭头调高度，邻段会自动顺坡。还可以设置加速段和刹车段。
+              连续 3 格直轨能装左翻滚或右翻滚，5 格直轨能装垂直回环。车站和转角不计入直轨，特技不能重叠。再点选中的特技可移除。
+            </p>
+            <p>
+              「铺设轨道」后可继续建造，也可以按「建好乘坐」直接出发。空手点车站的小车或靠近按 E 乘坐，绕一圈停靠后再出发。
+              按 E、跳跃或移动可回站下车。到「过山车」点已有线路可以重新调整，拆除任一格会拆掉整条线路。
             </p>
             <h3>海风有轨电车</h3>
             <p>
