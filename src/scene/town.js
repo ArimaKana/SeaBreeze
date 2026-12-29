@@ -12,6 +12,7 @@ import {
   outerElevation,
   boundaryHints,
   townLayout,
+  townRoofs,
 } from '../game/town.js'
 import { seasonColors } from './seasons.js'
 import { terrainSurface, tile } from './ground.js'
@@ -26,17 +27,17 @@ const Z_MAX = TOWN_SIZE + 13.5
 const TEX_W = X_MAX - X_MIN
 const TEX_H = Z_MAX - Z_MIN
 
-const cream = '#fff4d6',
-  ivory = '#fff8e8',
-  stone = '#c9cec4',
-  darkStone = '#8a9694',
+const cream = '#fff5e3',
+  ivory = '#fffbf3',
+  stone = '#c9d5d5',
+  darkStone = '#83979e',
   oak = '#a86338',
   timber = '#753f28',
   navy = '#355466',
-  glass = '#78bcc4',
+  glass = '#77c4d8',
   gold = '#f6bc44',
-  coral = '#e45c44',
-  mint = '#3ea392'
+  coral = townRoofs.lighthouse,
+  mint = '#30a7a6'
 
 const paveCache = new Map()
 function paveSurface(kind) {
@@ -173,7 +174,7 @@ function paintOuterGround(ctx, season, layout) {
   ctx.lineJoin = 'round'
   const grass = seasonColors[season].grass
   for (const [col, width] of [
-    ['#174f45', 0.34],
+    ['#256576', 0.34],
     [grass[0], 0.2],
     [grass[1], 0.13],
     [grass[3], 0.075],
@@ -486,7 +487,7 @@ export function clockTower(p) {
   box(p, navy, 0, 5.95, 0, 2.48, 0.36, 2.48, 0.05)
   for (let i = 0; i < 6; i++) {
     const s = 2.38 - i * 0.38
-    box(p, tintHex('#446d94', i * 0.03), 0, 6.32 + i * 0.42, 0, s, 0.46, s, 0.05)
+    box(p, tintHex(townRoofs.clocktower, i * 0.03), 0, 6.32 + i * 0.42, 0, s, 0.46, s, 0.05)
   }
   cyl(p, gold, 0, 9.0, 0, 0.05, 0.85, 0.03, 8)
   ball(p, gold, 0, 9.45, 0, 0.14, 0.14, 0.14, 8)
@@ -533,7 +534,7 @@ function hillWindmill(p) {
   cyl(p, cream, 0, 2.35, 0, 1.38, 3.4, 1.02, 16)
   box(p, timber, 0, 1.05, 1.22, 0.68, 1.06, 0.14, 0.03)
   windowPane(p, 0, 2.5, 1.16, 0.44, 0.48, null)
-  cyl(p, coral, 0, 4.45, 0, 1.16, 0.96, 0.12, 16)
+  cyl(p, townRoofs.windmill, 0, 4.45, 0, 1.16, 0.96, 0.12, 16)
   ball(p, gold, 0, 5.02, 0, 0.11, 0.11, 0.11, 8)
   cyl(p, timber, 0, 3.65, 1.05, 0.16, 0.45, 0.16, 10).rotation.x = turn
 }
@@ -1046,12 +1047,12 @@ export function createTown(lib, world, initialSeason, mobile) {
   const buildBorder = createBuildBorder(lib.engine, root)
 
   const builders = {
-    'house-coral': (p) => townHouse(p, '#df5940', cream, '#3b9b8b', false),
-    'house-blue': (p) => townHouse(p, '#4e7eb5', ivory, '#e58e49', true),
-    'house-mint': (p) => townHouse(p, '#429f94', '#fff5dc', '#df654a', false),
-    'house-ochre': (p) => townHouse(p, '#d4843a', '#f9efd8', '#4c7ba8', true),
-    'shop-cafe': (p) => townShop(p, '#3d988c', '#457099', '#3d988c'),
-    'shop-bakery': (p) => townShop(p, '#e46949', '#c95c3c', '#e9a043'),
+    'house-coral': (p) => townHouse(p, townRoofs['house-coral'], cream, '#2b99a7', false),
+    'house-blue': (p) => townHouse(p, townRoofs['house-blue'], ivory, '#f09a63', true),
+    'house-mint': (p) => townHouse(p, townRoofs['house-mint'], ivory, '#ed785f', false),
+    'house-ochre': (p) => townHouse(p, townRoofs['house-ochre'], cream, '#367fb0', true),
+    'shop-cafe': (p) => townShop(p, mint, townRoofs['shop-cafe'], mint),
+    'shop-bakery': (p) => townShop(p, coral, townRoofs['shop-bakery'], '#f5ab50'),
     clocktower: clockTower,
     lighthouse: seasideLighthouse,
     windmill: hillWindmill,

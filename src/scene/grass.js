@@ -95,9 +95,9 @@ const vertex = `
     v_pos=p;
     v_uv=TEXCOORD_1;
     v_root=vec2((POSITION.x-u_bounds.x)/u_bounds.z,1.-(POSITION.z-u_bounds.y)/u_bounds.w);
-    float sunset=u_light.y*(1.-u_weather.x*.62);
-    v_tint=mix(vec3(.134,.162,.395),vec3(.971,1.03,.939),u_light.x);
-    v_tint*=vec3(1.+.35*sunset,1.-.15*sunset,1.-.347*sunset);
+    float sunset=u_light.y;
+    v_tint=mix(vec3(.12,.174,.368),vec3(.956,1.016,.982),u_light.x);
+    v_tint*=vec3(1.+.31*sunset,1.-.15*sunset,1.-.296*sunset);
     v_tint*=mix(vec3(1.),vec3(.86,.91,.96),u_weather.x*.45*u_light.x);
     v_tint*=mix(vec3(1.),vec3(.68,.83,.92),u_weather.y*(.38+.62*u_light.x));
     v_tint*=.913+.102*seed+.203*lift+.051*wind;
@@ -394,7 +394,7 @@ export function meadow(engine, parent, mobile, platforms) {
     revision = groundRevision
     bend.set(curve.x, curve.z, curve.side, curve.depth)
     step.set(player.x, player.z, time, air ? 0 : 1)
-    light.set(daylight.day, daylight.sunset, a.w)
+    light.set(daylight.day, daylight.sky.glow, a.w)
     innerBounds.set(-0.5, -0.5, a.w, a.h)
     mat.shaderData.setVector4('u_bounds', innerBounds)
     weatherVec.set(cloud, rain)

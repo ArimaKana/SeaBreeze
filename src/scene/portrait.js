@@ -1,6 +1,7 @@
 import { ShadowResolution, FogMode } from '@galacean/engine-core'
 import { Vector3, Color, Matrix } from '@galacean/engine-math'
 import { stage } from './light.js'
+import { paintSkyGradient, skyPalette } from './sky.js'
 import { library, box, ball, cyl, group, tau, ring, turn, canvas2d, surface, picture } from './shapes.js'
 import { playerModel } from './player.js'
 import { nature, bloom, leafPair } from './nature.js'
@@ -115,6 +116,8 @@ const ZONES = {
 
 export async function createPortrait(canvas, bg, initial, season = '春') {
   const { engine, scene, camera, root } = await stage(canvas)
+  // Keep a clear daytime backdrop for accurate outfit colours.
+  const sky = skyPalette({ day: 1 })
   const locked = matchMedia(
     '(orientation:portrait) and (pointer:coarse), (orientation:portrait) and (max-width:760px)',
   )
@@ -176,7 +179,9 @@ export async function createPortrait(canvas, bg, initial, season = '春') {
     scene.fogStart = baseDist + 0.218
     scene.fogEnd = baseDist + 16
     engine.update()
-    bg.getContext('2d').drawImage(canvas, 0, 0)
+    const ctx = bg.getContext('2d')
+    paintSkyGradient(ctx, sky, bg.width, bg.height)
+    ctx.drawImage(canvas, 0, 0)
     scene.fogMode = FogMode.None
     world.isActive = false
     prop.isActive = avatar.root.isActive = true

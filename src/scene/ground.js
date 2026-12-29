@@ -37,9 +37,9 @@ export function tile(ctx, id, x = 0, z = 0) {
   ctx.clip()
   if (id === 'brick' || id === 'stone') {
     const b = id === 'brick'
-    ctx.fillStyle = b ? '#ffcca3' : '#829593'
+    ctx.fillStyle = b ? '#ffcca3' : '#889fa8'
     ctx.fillRect(0, 0, 1, 1)
-    const colors = b ? ['#c57356', '#e6926e', '#d97965'] : ['#b4c2ba', '#bec9bc', '#c6ccc0']
+    const colors = b ? ['#c57356', '#e6926e', '#d97965'] : ['#b6c8cd', '#c2d1d1', '#ced9d5']
     const n = b ? 4 : 2
     for (let i = 0; i < n; i++)
       for (let j = -1; j < 2; j++) block(j * 0.5 + (i % 2) * 0.25, i / n, 0.5, 1 / n, colors[Math.floor(r() * 3)])
@@ -191,12 +191,12 @@ function surfaceTexture(id, px) {
   c.fillRect(0, 0, n, n)
   if (id === 'water') {
     const depth = c.createLinearGradient(0, 0, n, n)
-    depth.addColorStop(0, '#348b71')
-    depth.addColorStop(0.5, '#176969')
-    depth.addColorStop(1, '#348b71')
+    depth.addColorStop(0, '#4dbab5')
+    depth.addColorStop(0.5, '#278eab')
+    depth.addColorStop(1, '#4dbab5')
     c.fillStyle = depth
     c.fillRect(0, 0, n, n)
-  } else grain(c, r, n, n, 560, ['#ffefbf88', '#ca824942', '#ffdea28c', '#a26f3c26'])
+  } else grain(c, r, n, n, 560, ['#fffbe188', '#cb936c42', '#ffe2bb8c', '#a9785726'])
   return c.canvas
 }
 const surfaces = new Map()
@@ -227,7 +227,7 @@ export function landscape(ctx, a, s, season = '春') {
         ctx.lineJoin = 'round'
         const grass = seasonColors[season].grass
         for (const [col, width] of [
-          ['#174f45', 0.3],
+          ['#256576', 0.3],
           [grass[0], 0.182],
           [grass[1], 0.128],
           [grass[3], 0.074],
@@ -261,13 +261,13 @@ export function landscape(ctx, a, s, season = '春') {
     ctx.fillRect(-1, -1, 2, 2)
     ctx.restore()
   }
-  if (!s.inside) shade(s.house.x, s.house.z, 3.56, 2.47, '#47412577')
+  if (!s.inside) shade(s.house.x, s.house.z, 3.56, 2.47, '#344b5677')
   for (const o of Object.values(a.items)) {
     const { x, z } = center(o),
       [w, h] = size(o.id, o.rot)
     if (o.id === 'bridge') continue
-    if (isTree(o) && !o.ready) shade(x + 0.161, z - 0.089, 1.42, 1.261, '#28553056')
+    if (isTree(o) && !o.ready) shade(x + 0.161, z - 0.089, 1.42, 1.261, '#1e535756')
     const r = small.includes(o.id) ? 0.445 : 0.637
-    shade(x, z, w * r, h * r, '#3c382952')
+    shade(x, z, w * r, h * r, '#32404c52')
   }
 }

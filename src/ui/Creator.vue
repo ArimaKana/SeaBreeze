@@ -470,7 +470,7 @@ function confirm() {
   overflow: hidden;
   --center: 30;
   --mid: calc(var(--center) * 1%);
-  background: linear-gradient(#64c9fb, #a1e8fe 27%, #daf9ef 48%, #8adfcb 49%, #b3e562 90%);
+  background: #a6e9fb;
   font-size: min(1.18vw, 2.11vh, 19px);
 }
 canvas,
@@ -511,15 +511,15 @@ canvas,
   transform: rotate(-5deg);
   gap: 0.25em;
   color: #fffcec;
-  filter: drop-shadow(0 0.18em 0 #41865665);
+  filter: drop-shadow(0 0.18em 0 #19596b65);
 }
 .brand b {
   font-size: 2.25em;
   font-weight: 1000;
   letter-spacing: 0.05em;
-  -webkit-text-stroke: 0.16em #6c482d;
+  -webkit-text-stroke: 0.16em #20627c;
   paint-order: stroke fill;
-  text-shadow: 0.015em 0.061em 0 #78472d;
+  text-shadow: 0.015em 0.061em 0 #1d6377;
 }
 .brand img {
   width: 3.58em;
@@ -548,8 +548,8 @@ canvas,
 .turn-buttons button {
   pointer-events: auto;
   border: 0.155em solid #fffdf0b0;
-  color: #80623f;
-  background: #fffbeaeb;
+  color: var(--ink);
+  background: #f8fdf9eb;
   box-shadow:
     0 0.23em 0 #9c7c437a,
     0 0.4em 1em #40544028;
@@ -575,8 +575,8 @@ canvas,
 }
 .stage-tools button {
   border: 0.14em solid #fffdf0cc;
-  color: #7b5b38;
-  background: #fffbeaeb;
+  color: var(--ink);
+  background: #f8fdf9eb;
   box-shadow:
     0 0.18em 0 #a9894f70,
     0 0.32em 0.8em #40544024;
@@ -606,8 +606,8 @@ canvas,
   gap: 0.22em;
   padding: 0.36em 0.2em;
   border-radius: 1.1em;
-  background: #f4ecd7;
-  color: #845e3c;
+  background: var(--inset);
+  color: var(--ink);
   font-size: 0.86em;
   line-height: 1.2;
 }
@@ -660,7 +660,7 @@ canvas,
 }
 .saved-card {
   border-radius: 1.15em;
-  background: #f4ecd7;
+  background: var(--inset);
   box-shadow: inset 0 -0.17em 0 #c8a76b2e;
   padding: 0.55em;
   display: flex;
@@ -669,15 +669,15 @@ canvas,
   min-height: 5.2em;
 }
 .saved-card.chosen {
-  background: #dff4d2;
-  box-shadow: inset 0 0 0 0.2em #48b897;
+  background: #c4f4ec;
+  box-shadow: inset 0 0 0 0.2em var(--accent);
 }
 .saved-apply {
   flex: 1;
   display: flex;
   align-items: center;
   gap: 0.5em;
-  color: #774d2f;
+  color: var(--ink);
   text-align: left;
 }
 .saved-apply img {
@@ -694,8 +694,8 @@ canvas,
   width: 2em;
   height: 2em;
   border-radius: 50%;
-  background: #fff9e8;
-  color: #7c5838;
+  background: var(--panel);
+  color: var(--ink);
   display: grid;
   place-items: center;
   box-shadow: 0 0.12em 0 #d9c59d;
@@ -751,7 +751,7 @@ canvas,
   padding: 0;
   border: 0.24em solid #fffdf6;
   border-radius: 2.1em;
-  background: #fffbed;
+  background: var(--panel);
   box-shadow:
     0 0.35em 0 #dfc99f,
     0 1.2em 3em #34261044;
@@ -844,13 +844,13 @@ canvas,
   right: 7.1%;
   top: 49.4%;
   transform: translateY(-50%);
-  background: #fffbed;
-  border: 0.26em solid #fffdf4;
+  background: var(--panel);
+  border: 0.26em solid #ffffff;
   border-radius: 2.26em;
   box-shadow:
-    0 0.42em 0 #eddbb1,
-    0 1.1em 2.6em #50422d3b,
-    inset 0 0 0 0.13em #f6ecd3;
+    0 0.42em 0 var(--panel-edge),
+    0 1.1em 2.6em #174d633b,
+    inset 0 0 0 0.13em var(--inset);
   padding: 1.73em 1.82em 1.94em;
 }
 header,
@@ -873,7 +873,7 @@ h1 {
   margin: 0;
   font-weight: 1000;
   line-height: 1.22;
-  color: #634325;
+  color: var(--ink);
   gap: 0.29em;
 }
 h1 svg {
@@ -915,7 +915,7 @@ nav button {
   gap: 0.19em;
   padding: 0.46em 0 0.52em;
   font-size: 0.913em;
-  color: #936c48;
+  color: #437086;
   line-height: 1.28;
   border-radius: 1.21em;
 }
@@ -945,7 +945,7 @@ nav .active {
 }
 .styles button {
   border-radius: 1.15em;
-  background: #f4ecd7;
+  background: var(--inset);
   box-shadow: inset 0 -0.17em 0 #c8a76b2e;
   display: grid;
   place-items: center;
@@ -962,14 +962,14 @@ nav .active {
   overflow-y: auto;
   padding: 0.25em 0.22em 0.15em 0.05em;
   scrollbar-width: thin;
-  scrollbar-color: #e4cf9f transparent;
+  scrollbar-color: var(--panel-edge) transparent;
   touch-action: pan-y;
 }
 .styles.clothes button {
   grid-template-rows: 1fr auto;
   padding: 0.28em 0.08em 0.46em;
   gap: 0.08em;
-  color: #805333;
+  color: var(--ink);
 }
 .styles.clothes img {
   min-height: 0;
@@ -1017,8 +1017,8 @@ nav .active {
   color: #ba9c71;
 }
 .styles button.chosen {
-  background: #dff4d2;
-  box-shadow: inset 0 0 0 0.22em #48b897;
+  background: #c4f4ec;
+  box-shadow: inset 0 0 0 0.22em var(--accent);
 }
 .styles i {
   position: absolute;
@@ -1028,10 +1028,10 @@ nav .active {
   height: 1.48em;
   display: grid;
   place-items: center;
-  background: #38b795;
+  background: var(--accent);
   border-radius: 100%;
   color: white;
-  outline: 0.12em solid #fffbed;
+  outline: 0.12em solid var(--panel);
 }
 .styles svg {
   width: 1em;
@@ -1039,7 +1039,7 @@ nav .active {
   stroke-width: 4;
 }
 .paint-title {
-  color: #795638;
+  color: var(--ink);
   gap: 0.63em;
   font-weight: 900;
   margin-top: 1.16em;
@@ -1086,7 +1086,7 @@ nav .active {
   color: #77491e;
   background: #ffd476;
   border-radius: 50%;
-  outline: 0.115em solid #fffbed;
+  outline: 0.115em solid var(--panel);
   box-shadow: 0 0.13em 0.2em #7f4e3033;
 }
 .lock-badge svg {
@@ -1109,7 +1109,7 @@ nav .active {
   width: auto;
   padding: 0 0.59em;
   background: #f6ecd6;
-  color: #805333;
+  color: var(--ink);
   display: flex;
   align-items: center;
   gap: 0.31em;
@@ -1123,18 +1123,18 @@ nav .active {
 .confirm {
   justify-content: center;
   gap: 0.54em;
-  background: #35b999;
+  background: var(--accent);
   color: white;
   letter-spacing: 0.09em;
   width: 100%;
   height: 2.78em;
   border-radius: 2em;
   box-shadow:
-    0 0.23em 0 #258b79,
-    inset 0 0.1em 0 #65d7b4;
+    0 0.23em 0 var(--accent-edge),
+    inset 0 0.1em 0 #64cecf;
   font-size: 1.29em;
   font-weight: 1000;
-  text-shadow: 0 0.09em #188d7566;
+  text-shadow: 0 0.09em #11586b66;
 }
 .confirm svg {
   width: 1.24em;

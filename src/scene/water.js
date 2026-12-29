@@ -21,6 +21,31 @@ const vertex = `
     v_depth=gl_Position.w;
   }
 `
+// Both sides of the northern river join use these same linear colours. The
+// horizon reflected in the ripples is the colour used for atmospheric fog.
+const waterColor = `
+  uniform vec4 scene_FogColor;
+
+  vec3 waterBody(float sea, float depth, vec3 bed, float wave, float focus, float shadow) {
+    vec3 shoal=mix(vec3(.12,.73,.60),vec3(.23,.84,.74),sea);
+    vec3 channel=mix(vec3(.012,.408,.57),vec3(.01,.31,.635),sea);
+    vec3 water=mix(shoal,channel,depth);
+    water+=(bed-vec3(.77,.84,.72))*(.225-.155*depth);
+    water+=vec3(.006,.019,.017)*wave+vec3(.12,.19,.18)*focus*(1.-depth*.58);
+    return mix(water,vec3(.014,.22,.33),shadow);
+  }
+
+  vec3 waterLight(vec3 water, float sky, float shadow, float swell, float focus) {
+    float day=u_sky.x, sunset=u_sky.y;
+    water=mix(water,water*vec3(.65,.74,.82)+vec3(.036,.055,.09),u_rain*.86);
+    water=mix(water*vec3(.13,.19,.3)+vec3(.003,.014,.051),water,day);
+    float reflection=.035+.2*sky+.025*swell+sunset*(.12+.19*swell+.09*focus);
+    water=mix(water,scene_FogColor.rgb,reflection*(1.-shadow));
+    // Only the crests facing the light catch a bright glint.
+    float glint=smoothstep(.88,1.,swell)*smoothstep(.32,.85,focus);
+    return water+mix(vec3(.36,.51,.59),vec3(.89,.55,.32),sunset)*glint*(.06+.94*day)*(1.-shadow);
+  }
+`
 const fragment = `
   uniform sampler2D u_shore;
   uniform sampler2D u_reflect;
@@ -34,6 +59,7 @@ const fragment = `
   uniform float u_rain;
   varying vec2 v_world;
   varying float v_depth;
+  ${waterColor}
 
   float rainRippleCell(vec2 p, float t, float scale, float rate) {
     vec2 uv = p * scale;
@@ -92,7 +118,7 @@ const fragment = `
     if(u_ocean<.5 && edge<.02 && (shore.b<.01||coast<-.71))discard;
     if(u_ocean>.5 && outsideX>.01 && coast<-.71)discard;
     float sea=max(u_ocean,max(shore.g,shore.b*smoothstep(-1.8,0.,coast)));
-    float deep=mix(edge,smoothstep(.0,3.2,coast),sea);
+    float deep=mix(edge,smoothstep(.0,4.2,coast),sea);
 
     // Sand at a flat outside edge gets a shallow wash without a foam line.
     // Use identical coordinates, sea blend and beach band on both sides of the join.
@@ -111,8 +137,7 @@ const fragment = `
     float a=texture2D(u_caustics,(bend-.38*drift)/4.6).r;
     float b=texture2D(u_caustics,(bend.yx+.33*drift)/3.6).r;
     float focus=pow(.62*a+.55*b,2.);
-    // Still pools have a rich jade bed. Their quiet middle reflects the
-    // sky, with a darker, wind-broken image of the upstream bank.
+    // Open water reflects the sky, with a darker image of the upstream bank.
     vec2 ripple=vec2(wave.x*.027,wave.y*.011+sin(p.y*27.+t)*.012)/u_size;
     float bank=texture2D(u_shore,mapUV+vec2(.46,.22)/u_size+ripple).r;
     float occlusion=texture2D(u_reflect,mapUV+ripple*1.75).r;
@@ -120,35 +145,24 @@ const fragment = `
     float shadow=(1.-smoothstep(.0,.25,bank))*.51+occlusion*.56;
     shadow+=.21*(1.-smoothstep(.0,.12,edge));
     shadow=clamp(shadow,0.,.85)*(1.-sea);
-    float sunset=u_sky.y*(1.-u_rain*.62);
     float day=u_sky.x;
     float focusEff=focus*(1.-u_rain*.65);
-    vec3 wade=mix(vec3(.024,.517,.31),vec3(.22,.785,.678),sea);
-    vec3 jade=mix(vec3(.004,.263,.242),vec3(.012,.398,.615),sea);
-    vec3 water=mix(wade,jade,smoothstep(.0,1.,deep));
-    water+=(bed-vec3(.77,.84,.72))*(.298-.174*deep);
-    water+=vec3(.005,.037,.036)*wave.x*.42+vec3(.061,.132,.127)*focusEff*(1.-deep*.6);
-    float sky=(.062+.24*(1.-horizon)+.046*wave.y)*(1.-shadow);
-    water=mix(water,vec3(.028,.433,.686),sky);
-    water=mix(water,vec3(.002,.133,.18),shadow);
+    vec3 water=waterBody(sea,smoothstep(.0,1.,deep),bed,wave.x,focusEff,shadow);
+    float sky=.09+.2*(1.-horizon)+.046*wave.y;
     float swell=.5+.5*sin(p.y*8.+wave.x*1.2+t);
     // Let refracted colour and the bed carry the motion, including at shore.
     water+=vec3(.002,.017,.013)*(swell-.5);
     float wet=smoothstep(-tide-.147,-tide+.042,coast);
     float pool=smoothstep(-tide,0.,coast);
-    vec3 shallows=mix(vec3(.872,.548,.262),vec3(.683,.798,.517),wet);
-    shallows=mix(shallows,vec3(.188,.737,.727)+.063*focusEff,pool);
+    vec3 shallows=mix(vec3(.88,.68,.42),vec3(.62,.84,.73),wet);
+    shallows=mix(shallows,vec3(.23,.84,.74)+.063*focusEff,pool);
+    float foam=1.-smoothstep(.016,.105,abs(coast+tide-.036+.033*wave.x));
+    shallows=mix(shallows,vec3(.96,1.,.99),foam*(.55+.36*swell));
     water=mix(water,shallows,beach);
-    water=mix(water,vec3(.91,.433,.256),sunset*(.08+.15*swell+.24*sky)*(1.-shadow));
-    water=mix(water,water*vec3(.68,.81,.92)+vec3(.025,.052,.075),u_rain*(.66+.18*sea));
-    float rainRip=0.0;
+    water=waterLight(water,sky,shadow,swell,focusEff);
     if(u_rain>0.01){
-      rainRip=rainRipples(p,t,v_depth)*u_rain*(1.-beach*.55);
-      water+=vec3(.32,.48,.60)*rainRip*(.38+.22*(1.-shadow));
-    }
-    water=mix(water*vec3(.205,.251,.356)+vec3(.005,.021,.073),water,day);
-    if(rainRip>0.01){
-      water+=vec3(.20,.33,.46)*rainRip*(1.-day)*.42;
+      float rainRip=rainRipples(p,t,v_depth)*u_rain*(1.-beach*.55);
+      water+=vec3(.32,.48,.60)*rainRip*(.38+.22*(1.-shadow))*(.45+.55*day);
     }
     float visibility=1.-smoothstep(u_fade*.65,u_fade,v_depth);
     float coverage=max(smoothstep(.02,.055,edge),shore.b*smoothstep(-tide-.223,-tide+.045,coast));
@@ -307,6 +321,7 @@ const streamFragment = `
   varying vec2 v_world;
   varying vec2 v_uv;
   varying float v_depth;
+  ${waterColor}
 
   float streamRainRipple(vec2 p, float t, float depth) {
     float nearMask = 1.0 - smoothstep(9.5, 25.0, depth);
@@ -354,28 +369,18 @@ const streamFragment = `
     float a=texture2D(u_caustics,(bend-.38*drift)/4.6).r;
     float b=texture2D(u_caustics,(bend.yx+.33*drift)/3.6).r;
     float focus=pow(.62*a+.55*b,2.)*(1.-u_rain*.65);
-    float day=u_sky.x, sunset=u_sky.y*(1.-u_rain*.62);
+    float day=u_sky.x;
     float bridgeShade=(1.-smoothstep(.85,1.9,abs(p.y+4.0)))*.55;
     float bankShade=(1.-smoothstep(.0,.24,edge))*.36;
     float shadow=clamp(bridgeShade+bankShade,0.,.76);
-    vec3 water=mix(vec3(.024,.517,.31),vec3(.004,.263,.242),deep);
-    water+=(bed-vec3(.77,.84,.72))*(.298-.174*deep);
-    water+=vec3(.005,.037,.036)*wave.x*.42+vec3(.061,.132,.127)*focus*(1.-deep*.6);
-    float sky=(.14+.045*wave.y)*(1.-shadow);
-    water=mix(water,vec3(.028,.433,.686),sky);
-    water=mix(water,vec3(.002,.133,.18),shadow);
+    vec3 water=waterBody(0.,deep,bed,wave.x,focus,shadow);
+    float sky=.14+.045*wave.y;
     float swell=.5+.5*sin(p.y*8.+wave.x*1.2+t);
     water+=vec3(.002,.017,.013)*(swell-.5);
-    water=mix(water,vec3(.91,.433,.256),sunset*(.08+.15*swell+.24*sky)*(1.-shadow));
-    water=mix(water,water*vec3(.72,.84,.94)+vec3(.018,.042,.064),u_rain*.64);
-    float rainRip=0.0;
+    water=waterLight(water,sky,shadow,swell,focus);
     if(u_rain>0.01){
-      rainRip=streamRainRipple(p,t,v_depth)*u_rain;
-      water+=vec3(.32,.48,.60)*rainRip*(.38+.22*(1.-shadow));
-    }
-    water=mix(water*vec3(.205,.251,.356)+vec3(.005,.021,.073),water,day);
-    if(rainRip>0.01){
-      water+=vec3(.20,.33,.46)*rainRip*(1.-day)*.42;
+      float rainRip=streamRainRipple(p,t,v_depth)*u_rain;
+      water+=vec3(.32,.48,.60)*rainRip*(.38+.22*(1.-shadow))*(.45+.55*day);
     }
     float visibility=1.-smoothstep(u_fade*.65,u_fade,v_depth);
     float alpha=smoothstep(.03,.12,edge)*visibility*.963;
@@ -433,7 +438,7 @@ export function flowingWater(engine, parent, ocean, size) {
     if (streamMesh && streamRenderer.mesh !== streamMesh) streamRenderer.mesh = streamMesh
     streamRenderer.entity.isActive = !!streamMesh
     for (const { data } of [...layers, { data: streamMat.shaderData }]) {
-      data.setVector2('u_sky', sky.set(light.day, light.sunset))
+      data.setVector2('u_sky', sky.set(light.day, light.sky.glow))
       data.setFloat('u_tide', time % 1024)
       data.setFloat('u_fade', far)
       data.setFloat('u_rain', rain)
@@ -477,7 +482,7 @@ export function cascadeMaterial(engine) {
       float spark=.5+.5*cos(12.*y+9.*t+sin(41.*x));
       float chop=.084+.045*sin(18.*x-t*5.)+.04*sin(x*29.+t*3.);
       float foam=1.-smoothstep(chop,chop+.06,y)+smoothstep(.91,1.,y)*.65;
-      vec3 col=mix(vec3(.018,.39,.44),vec3(.17,.693,.655),stream);
+      vec3 col=mix(vec3(.038,.44,.64),vec3(.24,.79,.85),stream);
       col=mix(col,vec3(.91,1.,1.),clamp(foam+spark*pow(stream,4.)*.76,0.,1.));
       col=mix(col,col*vec3(.78,.88,.96)+vec3(.04,.07,.10),u_rain*.52);
       col*=mix(vec3(.26,.41,.64),vec3(1.),u_day);

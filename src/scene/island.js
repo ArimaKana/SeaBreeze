@@ -8,7 +8,7 @@ import {
 import { Vector2, Vector3, Ray, Color } from '@galacean/engine-math'
 import { rollingSurface, place, placeRider, cliffFaces } from './terrain.js'
 import { meadow } from './grass.js'
-import { nightSky } from './sky.js'
+import { createSky } from './sky.js'
 import { weatherEffects } from './weather.js'
 import { WEATHERS } from '../game/weather.js'
 import { DAILY_SHELLS } from '../game/journal.js'
@@ -96,7 +96,7 @@ function floorTile(lib, parent, id, ctx, w, h, transparent = false) {
 }
 function sea() {
   const ctx = canvas2d(4)
-  ctx.fillStyle = '#22657e'
+  ctx.fillStyle = '#246f9b'
   ctx.fillRect(0, 0, 4, 4)
   return ctx
 }
@@ -124,7 +124,7 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
   const locked = matchMedia(
     '(orientation:portrait) and (pointer:coarse), (orientation:portrait) and (max-width:760px)',
   )
-  const stars = nightSky(skyCanvas)
+  const drawSky = createSky(skyCanvas)
   scene.shadowResolution = mobile ? ShadowResolution.Medium : ShadowResolution.High
   light.shadowType = mobile ? ShadowType.SoftLow : ShadowType.SoftHigh
   if (mobile) camera.msaaSamples = MSAASamples.TwoX
@@ -489,7 +489,6 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
   const photoFocus = { active: false, front: false, tx: 0, tz: 0 }
   const camPos = new Vector3(),
     chaseTarget = new Vector3()
-  let lastDaylight = { day: 1, sunset: 0 }
   const angleDelta = (d) => Math.atan2(Math.sin(d), Math.cos(d))
   // Slide the chase camera around the cottage instead of pushing the lens
   // through its walls. Returns the yaw offset that clears the nearest facade.
@@ -805,8 +804,11 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
       scene.fogEnd *= fogTighten
     }
     const daylight = illuminate(ui.hour, s.inside, weatherBlend)
-    lastDaylight = daylight
-    stars(daylight, time, w, h, s.inside ? 0 : weatherBlend.cloud, s.inside ? 0 : weatherBlend.rain)
+    if (!s.inside) {
+      // Keep clouds moving across the title transition. Offline shots use their own clock.
+      const skyTime = capture && !capture.live ? time : performance.now() / 1000
+      drawSky(daylight.sky, skyTime, w, h)
+    }
     const nightWarm = smooth(0.42, 0.92, 1 - daylight.day)
     const warm = s.inside ? 0 : Math.max(nightWarm, weatherBlend.rain * 0.62)
     lib.glow.emissiveColor.set(warm, 0.52 * warm, 0.136 * warm, 1)
@@ -1783,8 +1785,6 @@ export async function createIsland(canvas, game, skyCanvas, capture = null) {
     return composePhoto({
       worldCanvas: canvas,
       skyCanvas,
-      daylight: lastDaylight,
-      weather: weatherBlend,
       inside: s.inside,
       ...options,
     })

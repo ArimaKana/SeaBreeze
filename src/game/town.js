@@ -228,6 +228,19 @@ export function boundaryHints(area, x, z, airWall = null) {
   return hints
 }
 
+// Each building kind shares a mesh, so its map swatch and tiles use one roof colour.
+export const townRoofs = {
+  'house-coral': '#e86f59',
+  'house-blue': '#408abd',
+  'house-mint': '#33a7a4',
+  'house-ochre': '#de9156',
+  'shop-cafe': '#387fa7',
+  'shop-bakery': '#d56950',
+  clocktower: '#446d94',
+  lighthouse: '#ea6a56',
+  windmill: '#ea6a56',
+}
+
 // Deterministic catalog of coastal town buildings, landmarks, boats, piers,
 // lamps, boundary bollards and trees shared by the 3D scene and the 2D map.
 let cachedLayout = null
@@ -235,58 +248,58 @@ export function townLayout() {
   if (cachedLayout) return cachedLayout
   const buildings = [
     // ── Northern boulevard storefronts & townhouses (facing south toward your town) ──
-    { kind: 'house-coral', x: 5.5, z: -8.6, rot: 0, scale: 1.02, roof: '#df5940' },
-    { kind: 'shop-cafe', x: 11.8, z: -8.4, rot: 0, scale: 1.0, roof: '#3d988c' },
-    { kind: 'shop-bakery', x: 23.2, z: -8.5, rot: 0, scale: 1.0, roof: '#e27b47' },
-    { kind: 'house-blue', x: 37.5, z: -8.6, rot: 0, scale: 1.04, roof: '#4e7eb5' },
-    { kind: 'house-mint', x: 43.8, z: -8.5, rot: 0, scale: 0.98, roof: '#45a392' },
-    { kind: 'house-ochre', x: -2.2, z: -8.8, rot: 0, scale: 1.0, roof: '#d4843a' },
-    { kind: 'house-coral', x: 51.6, z: -8.8, rot: 0, scale: 1.02, roof: '#df5940' },
+    { kind: 'house-coral', x: 5.5, z: -8.6, rot: 0, scale: 1.02 },
+    { kind: 'shop-cafe', x: 11.8, z: -8.4, rot: 0, scale: 1.0 },
+    { kind: 'shop-bakery', x: 23.2, z: -8.5, rot: 0, scale: 1.0 },
+    { kind: 'house-blue', x: 37.5, z: -8.6, rot: 0, scale: 1.04 },
+    { kind: 'house-mint', x: 43.8, z: -8.5, rot: 0, scale: 0.98 },
+    { kind: 'house-ochre', x: -2.2, z: -8.8, rot: 0, scale: 1.0 },
+    { kind: 'house-coral', x: 51.6, z: -8.8, rot: 0, scale: 1.02 },
 
     // ── Northern hillside upper town & iconic landmarks ──
-    { kind: 'clocktower', x: 15.2, z: -17.5, rot: 0, scale: 1.08, roof: '#3f6387' },
-    { kind: 'windmill', x: 39.2, z: -17.2, rot: -14, scale: 1.05, roof: '#d85f42' },
-    { kind: 'house-blue', x: 2.2, z: -16.8, rot: 12, scale: 0.96, roof: '#537fb3' },
-    { kind: 'house-ochre', x: 8.8, z: -15.6, rot: -8, scale: 0.95, roof: '#cc7c3c' },
-    { kind: 'house-coral', x: 23.6, z: -16.4, rot: -10, scale: 0.96, roof: '#df5940' },
-    { kind: 'house-mint', x: 33.4, z: -15.4, rot: 14, scale: 0.94, roof: '#429f94' },
-    { kind: 'house-blue', x: 46.5, z: -16.5, rot: -12, scale: 0.98, roof: '#4e7eb5' },
-    { kind: 'house-coral', x: 19.8, z: -24.5, rot: 0, scale: 0.96, roof: '#df5940' },
-    { kind: 'house-ochre', x: 8.5, z: -24.2, rot: 16, scale: 0.92, roof: '#d98c44' },
-    { kind: 'house-mint', x: 32.8, z: -24.6, rot: -14, scale: 0.94, roof: '#429f94' },
-    { kind: 'house-blue', x: 45.2, z: -25.4, rot: 8, scale: 0.92, roof: '#537fb3' },
+    { kind: 'clocktower', x: 15.2, z: -17.5, rot: 0, scale: 1.08 },
+    { kind: 'windmill', x: 39.2, z: -17.2, rot: -14, scale: 1.05 },
+    { kind: 'house-blue', x: 2.2, z: -16.8, rot: 12, scale: 0.96 },
+    { kind: 'house-ochre', x: 8.8, z: -15.6, rot: -8, scale: 0.95 },
+    { kind: 'house-coral', x: 23.6, z: -16.4, rot: -10, scale: 0.96 },
+    { kind: 'house-mint', x: 33.4, z: -15.4, rot: 14, scale: 0.94 },
+    { kind: 'house-blue', x: 46.5, z: -16.5, rot: -12, scale: 0.98 },
+    { kind: 'house-coral', x: 19.8, z: -24.5, rot: 0, scale: 0.96 },
+    { kind: 'house-ochre', x: 8.5, z: -24.2, rot: 16, scale: 0.92 },
+    { kind: 'house-mint', x: 32.8, z: -24.6, rot: -14, scale: 0.94 },
+    { kind: 'house-blue', x: 45.2, z: -25.4, rot: 8, scale: 0.92 },
 
     // ── Western seaside neighborhood & sunset promenade ──
-    { kind: 'house-mint', x: -3.9, z: 5.5, rot: 90, scale: 0.96, roof: '#429f94' },
-    { kind: 'house-coral', x: -3.9, z: 13.5, rot: 90, scale: 1.0, roof: '#df5940' },
-    { kind: 'shop-bakery', x: -3.9, z: 20.4, rot: 0, scale: 0.96, roof: '#e27b47' },
-    { kind: 'house-blue', x: -3.9, z: 29.8, rot: 90, scale: 0.98, roof: '#537fb3' },
-    { kind: 'shop-cafe', x: -3.9, z: 38.2, rot: 0, scale: 0.96, roof: '#3d988c' },
-    { kind: 'house-ochre', x: -12.4, z: 2.8, rot: 8, scale: 0.98, roof: '#d98c44' },
-    { kind: 'house-coral', x: -12.6, z: 12.2, rot: -6, scale: 1.02, roof: '#df5940' },
-    { kind: 'house-blue', x: -12.8, z: 20.6, rot: 0, scale: 0.96, roof: '#537fb3' },
-    { kind: 'house-mint', x: -12.4, z: 30.2, rot: 12, scale: 1.0, roof: '#429f94' },
-    { kind: 'house-coral', x: -13.2, z: 42.0, rot: 0, scale: 0.96, roof: '#df5940' },
-    { kind: 'house-ochre', x: -21.5, z: 8.5, rot: 14, scale: 0.95, roof: '#d98c44' },
-    { kind: 'house-blue', x: -22.2, z: 21.0, rot: -10, scale: 0.98, roof: '#537fb3' },
-    { kind: 'house-mint', x: -21.0, z: 35.5, rot: 6, scale: 0.95, roof: '#429f94' },
+    { kind: 'house-mint', x: -3.9, z: 5.5, rot: 90, scale: 0.96 },
+    { kind: 'house-coral', x: -3.9, z: 13.5, rot: 90, scale: 1.0 },
+    { kind: 'shop-bakery', x: -3.9, z: 20.4, rot: 0, scale: 0.96 },
+    { kind: 'house-blue', x: -3.9, z: 29.8, rot: 90, scale: 0.98 },
+    { kind: 'shop-cafe', x: -3.9, z: 38.2, rot: 0, scale: 0.96 },
+    { kind: 'house-ochre', x: -12.4, z: 2.8, rot: 8, scale: 0.98 },
+    { kind: 'house-coral', x: -12.6, z: 12.2, rot: -6, scale: 1.02 },
+    { kind: 'house-blue', x: -12.8, z: 20.6, rot: 0, scale: 0.96 },
+    { kind: 'house-mint', x: -12.4, z: 30.2, rot: 12, scale: 1.0 },
+    { kind: 'house-coral', x: -13.2, z: 42.0, rot: 0, scale: 0.96 },
+    { kind: 'house-ochre', x: -21.5, z: 8.5, rot: 14, scale: 0.95 },
+    { kind: 'house-blue', x: -22.2, z: 21.0, rot: -10, scale: 0.98 },
+    { kind: 'house-mint', x: -21.0, z: 35.5, rot: 6, scale: 0.95 },
 
     // ── Eastern harbor quarter & lighthouse headland ──
-    { kind: 'house-blue', x: 53.3, z: 4.5, rot: -90, scale: 0.98, roof: '#537fb3' },
-    { kind: 'house-ochre', x: 53.3, z: 12.6, rot: -90, scale: 0.96, roof: '#d98c44' },
-    { kind: 'shop-cafe', x: 53.3, z: 18.8, rot: 0, scale: 0.96, roof: '#3d988c' },
-    { kind: 'house-coral', x: 53.3, z: 28.2, rot: -90, scale: 1.0, roof: '#df5940' },
-    { kind: 'shop-bakery', x: 53.3, z: 37.6, rot: 0, scale: 0.96, roof: '#e27b47' },
-    { kind: 'house-mint', x: 61.8, z: 2.5, rot: -10, scale: 0.98, roof: '#429f94' },
-    { kind: 'house-coral', x: 61.6, z: 13.8, rot: 8, scale: 1.0, roof: '#df5940' },
-    { kind: 'house-blue', x: 62.4, z: 26.8, rot: 0, scale: 0.98, roof: '#537fb3' },
-    { kind: 'house-ochre', x: 62.2, z: 36.8, rot: -8, scale: 0.96, roof: '#d98c44' },
-    { kind: 'house-coral', x: 70.5, z: 10.5, rot: -14, scale: 0.95, roof: '#df5940' },
-    { kind: 'house-mint', x: 71.2, z: 27.5, rot: 12, scale: 0.96, roof: '#429f94' },
+    { kind: 'house-blue', x: 53.3, z: 4.5, rot: -90, scale: 0.98 },
+    { kind: 'house-ochre', x: 53.3, z: 12.6, rot: -90, scale: 0.96 },
+    { kind: 'shop-cafe', x: 53.3, z: 18.8, rot: 0, scale: 0.96 },
+    { kind: 'house-coral', x: 53.3, z: 28.2, rot: -90, scale: 1.0 },
+    { kind: 'shop-bakery', x: 53.3, z: 37.6, rot: 0, scale: 0.96 },
+    { kind: 'house-mint', x: 61.8, z: 2.5, rot: -10, scale: 0.98 },
+    { kind: 'house-coral', x: 61.6, z: 13.8, rot: 8, scale: 1.0 },
+    { kind: 'house-blue', x: 62.4, z: 26.8, rot: 0, scale: 0.98 },
+    { kind: 'house-ochre', x: 62.2, z: 36.8, rot: -8, scale: 0.96 },
+    { kind: 'house-coral', x: 70.5, z: 10.5, rot: -14, scale: 0.95 },
+    { kind: 'house-mint', x: 71.2, z: 27.5, rot: 12, scale: 0.96 },
     // Grand coastal lighthouse on the eastern headland + keeper cottage nearby.
-    { kind: 'lighthouse', x: 60.5, z: 49.0, rot: 0, scale: 1.15, roof: '#e85b42' },
-    { kind: 'house-blue', x: 67.4, z: 45.2, rot: -18, scale: 0.88, roof: '#4e7eb5' },
-  ]
+    { kind: 'lighthouse', x: 60.5, z: 49.0, rot: 0, scale: 1.15 },
+    { kind: 'house-blue', x: 67.4, z: 45.2, rot: -18, scale: 0.88 },
+  ].map((b) => ({ ...b, roof: townRoofs[b.kind] }))
 
   // Bridges, piers, beach umbrellas, street lamps, boundary bollards, boats & sea rocks.
   const props = [

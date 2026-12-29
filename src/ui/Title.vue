@@ -5,13 +5,6 @@ import { startTour } from '../scene/tour.js'
 import titleLogo from '../assets/title-logo.webp'
 const props = defineProps({ world: Object, look: Object, busy: Boolean })
 const emit = defineEmits(['start', 'fail'])
-// [top, width, seconds to cross, how far along it starts]
-const clouds = [
-  [4, 25, 150, 0.12],
-  [20, 14, 210, 0.36],
-  [2, 17, 180, 0.58],
-  [24, 20, 165, 0.8],
-]
 const canvas = ref(),
   sky = ref(),
   still = ref(),
@@ -54,23 +47,7 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <main class="start-page" @click="!busy && emit('start')">
-    <svg
-      v-for="[top, width, seconds, along] in clouds"
-      :key="top"
-      class="cloud"
-      viewBox="-2 -2 284 92"
-      aria-hidden="true"
-      :style="{
-        top: top + '%',
-        width: width + '%',
-        animationDuration: seconds + 's',
-        animationDelay: -seconds * along + 's',
-      }"
-    >
-      <path d="M0 66Q4 42 37 46Q51 9 92 25C118 -17 174 -3 185 25Q222 14 230 46Q272 42 278 65Q162 73 0 66" />
-      <path d="M40 82Q78 75 132 80T220 80Q217 87 104 85Z" opacity=".7" />
-    </svg>
-    <canvas ref="sky" class="stars" aria-hidden="true"></canvas>
+    <canvas ref="sky" class="sky" aria-hidden="true"></canvas>
     <canvas v-show="!frozen" ref="canvas" class="island" aria-hidden="true"></canvas>
     <canvas v-show="frozen" ref="still" class="island" aria-hidden="true"></canvas>
     <h1 aria-label="海风小镇">
@@ -107,9 +84,6 @@ onBeforeUnmount(() => {
   z-index: 900;
   overflow: hidden;
   cursor: pointer;
-  background:
-    linear-gradient(rgba(255, 133, 112, var(--sunset, 0)), rgba(255, 210, 144, var(--sunset, 0))),
-    linear-gradient(#67c5fa, #c4f3fc 38%, #e0f9fa 55%);
 }
 .start-page.title-leave-active {
   pointer-events: none;
@@ -118,34 +92,12 @@ onBeforeUnmount(() => {
 .start-page.title-leave-to {
   opacity: 0;
 }
-.cloud {
-  position: absolute;
-  left: 0;
-  fill: #fffdf5;
-  opacity: 0.86;
-  animation: drift linear infinite;
-}
-@keyframes drift {
-  from {
-    transform: translateX(-30vw);
-  }
-  to {
-    transform: translateX(104vw);
-  }
-}
-.island,
-.stars {
+.island {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   pointer-events: none;
-}
-/* The stars are drawn for the game's higher horizon, so spread them down. */
-.stars {
-  opacity: 0;
-  transform: scale(1.5);
-  transform-origin: 50% 0;
 }
 h1 {
   position: absolute;
@@ -200,11 +152,11 @@ h1 img {
   padding: 0.56em 1.6em 0.62em;
   border: 0.15em solid #fffdf0;
   border-radius: 3em;
-  background: linear-gradient(#ffe277, #ffc83f);
+  background: linear-gradient(#ffe698, #ffca5e);
   box-shadow:
-    0 0.24em 0 #d98f26,
-    0 0.5em 1.1em #2f5a2c66;
-  color: #6b3f1d;
+    0 0.24em 0 #e7904b,
+    0 0.5em 1.1em #19546966;
+  color: #69401f;
   font-weight: 1000;
   letter-spacing: 0.12em;
   white-space: nowrap;
@@ -218,9 +170,6 @@ h1 img {
   stroke-width: 3;
 }
 @media (prefers-reduced-motion: reduce) {
-  .cloud {
-    animation-play-state: paused;
-  }
   .prompt {
     animation: none;
   }

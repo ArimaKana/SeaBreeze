@@ -13,7 +13,6 @@ watchEffect(() => {
   const { s, ui } = props.game
   const a = s.island
   const colors = seasonColors[ui.season]
-  const terrain = { grass: colors.grass[3], water: '#64cbd9', dirt: '#f7d58c' }
   void ui.mapRevision
   void ui.visitorRevision
   const c = canvas.value.getContext('2d')
@@ -33,7 +32,7 @@ watchEffect(() => {
   c.fill()
 
   // Outer coastal town boulevards & lanes visible around the perimeter.
-  c.fillStyle = '#c4ccc6'
+  c.fillStyle = floors.stone[1]
   c.fillRect(-4, -4, 58, 1.8)
   c.fillRect(17.9, -4, 2.2, 4.1)
   c.fillRect(-4, 24.1, 4.1, 2.2)
@@ -53,15 +52,15 @@ watchEffect(() => {
     c.lineTo(cx + hw, z + 0.5)
   }
   c.closePath()
-  c.fillStyle = '#64cbd9'
+  c.fillStyle = floors.water[1]
   c.fill()
-  c.fillStyle = '#d3d7cf'
+  c.fillStyle = '#d5dfe0'
   c.fillRect(riverCenter(-3.5) - 2.2, -4, 5.4, 1.9)
 
   // Outer neighborhood rooftops visible inside the map frame.
   for (const b of townLayout().buildings) {
     if (b.x < -5 || b.x > 55 || b.z < -5 || b.z > 55) continue
-    c.fillStyle = b.roof || '#df5940'
+    c.fillStyle = b.roof
     c.fillRect(b.x - 1.1, b.z - 0.9, 2.4, 2.0)
   }
 
@@ -75,8 +74,8 @@ watchEffect(() => {
     c.fillStyle = color
     c.fill()
   }
-  drawBay(-0.55, '#b1eee2')
-  drawBay(0.1, '#65c9d3')
+  drawBay(-0.55, '#aeefe8')
+  drawBay(0.1, '#479fda')
 
   // Gently soften the outer coastal town so the 50x50 buildable district pops clearly.
   c.fillStyle = 'rgba(255,252,240,0.22)'
@@ -92,14 +91,14 @@ watchEffect(() => {
   for (let x = 0; x < 50; x++)
     for (let z = 0; z < 50; z++) {
       const id = ground(a, x, z)
-      c.fillStyle = terrain[id] || floors[id][1]
+      c.fillStyle = id === 'grass' ? colors.grass[3] : floors[id][1]
       c.fillRect(x, z, 1.017, 1.017)
       const level = a.heights[z * a.w + x]
       if (level) {
         c.fillStyle = level > 0 ? 'rgba(33,113,65,' + level * 0.17 + ')' : '#69412644'
         c.fillRect(x, z, 1, 1)
         if (level > (a.heights[(z + 1) * a.w + x] || 0)) {
-          c.fillStyle = '#ac784b'
+          c.fillStyle = '#b67b5f'
           c.fillRect(x, z + 0.65, 1, 0.35)
         }
       }
@@ -119,7 +118,7 @@ watchEffect(() => {
       c.fillRect(o.x + 0.08, o.z + 0.08, w - 0.16, h - 0.16)
     } else if (props.large && !isTrack(o) && !isCoaster(o)) {
       const [w, h] = size(o.id, o.rot || 0)
-      c.fillStyle = '#62794177'
+      c.fillStyle = '#30655477'
       c.fillRect(o.x + 0.12, o.z + 0.12, w - 0.24, h - 0.24)
     }
   }
@@ -259,12 +258,12 @@ const pos = (o) => ({ left: ((o.x + 4.5) / 58) * 100 + '%', top: ((o.z + 4.5) / 
   aspect-ratio: 1;
   overflow: hidden;
   border-radius: 24%;
-  background: #65c9d3;
+  background: #479fda;
 }
 .map.large {
   width: min(58vh, 48vw, 440px);
   border-radius: 10%;
-  border: 5px solid #f2e8cd;
+  border: 5px solid var(--panel-edge);
   margin: auto;
   cursor: crosshair;
 }

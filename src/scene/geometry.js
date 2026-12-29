@@ -34,7 +34,7 @@ export const smooth = (a, b, x) => {
 }
 
 // ---------- Color (sRGB hex <-> Linear Galacean Color) ----------
-function parseHexSRGB(input) {
+export function parseHexSRGB(input) {
   if (typeof input === 'number') {
     return [((input >> 16) & 255) / 255, ((input >> 8) & 255) / 255, (input & 255) / 255]
   }

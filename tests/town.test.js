@@ -183,6 +183,7 @@ test('coastal town layout keeps all buildings and trees outside the playable zon
   assert(props.some((p) => p.kind === 'arch-bridge'))
   assert(props.some((p) => p.kind === 'pier'))
   assert(props.some((p) => p.kind === 'sailboat'))
+  for (const b of buildings) assert.match(b.roof, /^#[0-9a-f]{6}$/i, b.kind + ' needs a map roof colour')
 
   for (const item of [...buildings, ...trees]) {
     const insidePlayable = item.x > EDGE_MIN - 0.5 && item.x < EDGE_MAX + 0.5 && item.z > EDGE_MIN - 0.5 && item.z < EDGE_MAX + 0.5

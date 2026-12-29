@@ -294,8 +294,6 @@ export function deletePhotoFromAlbum(id, storage) {
 export function composePhoto({
   worldCanvas,
   skyCanvas,
-  daylight = { day: 1, sunset: 0 },
-  weather = { cloud: 0, rain: 0, snow: 0 },
   inside = false,
   filterId = 'none',
   frameId = 'none',
@@ -319,58 +317,9 @@ export function composePhoto({
     sctx.fillStyle = '#58afa0'
     sctx.fillRect(0, 0, imgW, imgH)
   } else {
-    // Daytime clear sky gradient matching public/breeze.svg & .play background
-    const sky = sctx.createLinearGradient(0, 0, 0, imgH * 0.48)
-    sky.addColorStop(0, '#5ac4fa')
-    sky.addColorStop(0.55, '#aeeefb')
-    sky.addColorStop(1, '#e0f9fa')
-    sctx.fillStyle = sky
-    sctx.fillRect(0, 0, imgW, imgH)
-
-    const day = daylight.day ?? 1
-    const sunset = (daylight.sunset ?? 0) * (1 - (weather.cloud || 0) * 0.62) * 0.92
-    if (sunset > 0.01) {
-      const g = sctx.createLinearGradient(0, 0, 0, imgH)
-      g.addColorStop(0, `rgba(255,133,112,${sunset.toFixed(3)})`)
-      g.addColorStop(1, `rgba(255,210,144,${sunset.toFixed(3)})`)
-      sctx.fillStyle = g
-      sctx.fillRect(0, 0, imgW, imgH)
-    }
-    const overcast = (weather.cloud || 0) * day
-    if (overcast > 0.01) {
-      const g = sctx.createLinearGradient(0, 0, 0, imgH)
-      g.addColorStop(0, `rgba(176,198,212,${(overcast * 0.42).toFixed(3)})`)
-      g.addColorStop(1, `rgba(214,229,236,${(overcast * 0.25).toFixed(3)})`)
-      sctx.fillStyle = g
-      sctx.fillRect(0, 0, imgW, imgH)
-    }
-    const snow = (weather.snow || 0) * (0.3 + 0.7 * day)
-    if (snow > 0.01) {
-      const g = sctx.createLinearGradient(0, 0, 0, imgH)
-      g.addColorStop(0, `rgba(216,232,248,${(snow * 0.68).toFixed(3)})`)
-      g.addColorStop(1, `rgba(238,247,255,${(snow * 0.5).toFixed(3)})`)
-      sctx.fillStyle = g
-      sctx.fillRect(0, 0, imgW, imgH)
-    }
-    const rain = (weather.rain || 0) * day
-    if (rain > 0.01) {
-      const g = sctx.createLinearGradient(0, 0, 0, imgH)
-      g.addColorStop(0, `rgba(104,134,160,${(rain * 0.74).toFixed(3)})`)
-      g.addColorStop(1, `rgba(158,190,210,${(rain * 0.6).toFixed(3)})`)
-      sctx.fillStyle = g
-      sctx.fillRect(0, 0, imgW, imgH)
-    }
-    if (skyCanvas) {
-      const starAlpha = parseFloat(skyCanvas.style?.opacity || '0') || 0
-      if (starAlpha > 0.01 && skyCanvas.width > 0 && skyCanvas.height > 0) {
-        sctx.save()
-        sctx.globalAlpha = starAlpha
-        sctx.drawImage(skyCanvas, 0, 0, imgW, imgH)
-        sctx.restore()
-      }
-    }
+    // Reuse the actual sky so even drifting clouds and twinkling stars match the viewfinder.
+    sctx.drawImage(skyCanvas, 0, 0, imgW, imgH)
   }
-
   sctx.drawImage(worldCanvas, 0, 0, imgW, imgH)
 
   // Stage 2: apply filter & decorative frame onto output canvas.

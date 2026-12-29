@@ -131,10 +131,10 @@ function bankTexture(season) {
   const grass = seasonColors[season].grass
   const g = c.createLinearGradient(0, 0, 0, 128)
   for (const [at, color] of [
-    [0, '#976039'],
-    [0.23, '#e8ae67'],
-    [0.61, '#d89054'],
-    [1, '#ae6337'],
+    [0, '#93664e'],
+    [0.23, '#edc395'],
+    [0.61, '#dba07a'],
+    [1, '#b67b5f'],
   ])
     g.addColorStop(at, color)
   c.fillStyle = g
@@ -142,13 +142,13 @@ function bankTexture(season) {
   for (let i = 0; i < 41; i++) {
     const x = (i * 111) % 256,
       y = 28 + ((i * 87) % 93)
-    c.fillStyle = i % 2 ? '#81462835' : '#ffda8b76'
+    c.fillStyle = i % 2 ? '#874f4035' : '#ffe5bd76'
     c.beginPath()
     c.ellipse(x, y, 4 + (i % 9), 2 + (i % 4), 0, 0, Math.PI * 2)
     c.fill()
   }
   for (const [color, h] of [
-    ['#74442866', 25],
+    ['#573e3966', 25],
     [grass[1], 18],
     [grass[3], 12],
   ]) {

@@ -1,4 +1,5 @@
 import { rand } from '../game/catalog.js'
+import { parseHexSRGB } from './geometry.js'
 import { canvas2d, tau } from './shapes.js'
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v))
@@ -28,14 +29,73 @@ export function skyLayerAlpha(day, cloud = 0, rain = 0) {
   return { night, stars, deck }
 }
 
-// Unified sky canvas behind the transparent WebGL scene:
-// - Clear night: deep indigo sky, soft nebula halos, and twinkling stars.
-// - Overcast & rainy weather (day, dusk, or night): drifting painterly raincloud
-//   layers, delicate distant rain shafts, and horizon mist seamlessly matching fog.
-export function nightSky(canvas) {
+// From zenith to horizon, in sRGB. The 3D fog uses the same horizon in linear space.
+const bands = [
+  // Clear,    twilight, overcast,  night,     stormy night
+  [0x48b5f5, 0x898cdb, 0x6687a3, 0x09173d, 0x0e182a],
+  [0x8fe0fa, 0xff99a6, 0x85a8c2, 0x142e5e, 0x1d2d45],
+  [0xd4f7fa, 0xffd59f, 0xadd1e0, 0x214573, 0x2d3f5b],
+].map((row) => row.map(parseHexSRGB))
+
+export function skyPalette({ day, sunset = 0 }, { cloud = 0, rain = 0, snow = 0 } = {}) {
+  const { night, stars, deck } = skyLayerAlpha(day, cloud, rain)
+  const glow = sunset * (1 - cloud * 0.62)
+  const overcast = clamp01(cloud * 0.48 + rain * 0.55)
+  const storm = clamp01(rain * 0.85 + cloud * 0.35)
+  const [top, mid, horizon] = bands.map(([sun, dusk, grey, moon, dark]) => {
+    const light = mixRgb(mixRgb(sun, dusk, glow), grey, overcast)
+    const sky = mixRgb(light, [0.93, 0.97, 1], snow * 0.58)
+    return mixRgb(sky, mixRgb(moon, dark, storm), night * (1 - 0.55 * glow))
+  })
+  return {
+    top, mid, horizon, stars, deck, glow, day, rain,
+    clouds: (1 - night) * (1 - deck) * (1 - snow),
+  }
+}
+
+export function paintSkyGradient(ctx, { top, mid, horizon }, w, h) {
+  const g = ctx.createLinearGradient(0, 0, 0, h * 0.42)
+  g.addColorStop(0, rgbCss(...top))
+  g.addColorStop(0.52, rgbCss(...mid))
+  g.addColorStop(1, rgbCss(...horizon))
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, w, h)
+}
+
+// Horizontal position, height, width and seconds per crossing.
+const fairClouds = [
+  [-0.12, 0.05, 0.24, 180],
+  [0.18, 0.19, 0.14, 224],
+  [0.45, 0.025, 0.16, 206],
+  [0.67, 0.135, 0.2, 188],
+  [0.93, 0.065, 0.14, 230],
+]
+
+export function createSky(canvas) {
   const ctx = canvas.getContext('2d')
-  let starLayer, beacons, cloudSeeds, w, h, frame
-  let lastStamp = ''
+  const calm = matchMedia('(prefers-reduced-motion: reduce)')
+  const puff = new Path2D('M0 66Q4 42 37 46Q51 9 92 25C118 -17 174 -3 185 25Q222 14 230 46Q272 42 278 65Q162 73 0 66')
+  const wisp = new Path2D('M40 82Q78 75 132 80T220 80Q217 87 104 85Z')
+  let starLayer, beacons, cloudSeeds, w, h, frame, lastPalette
+
+  function drawFairClouds(time, alpha, glow) {
+    for (const [x, y, width, period] of fairClouds) {
+      const left = ((x + 0.28 + (time / period) * 1.32) % 1.32) - 0.28
+      ctx.save()
+      ctx.translate(left * w, y * h)
+      const scale = width * w / 280
+      ctx.scale(scale, Math.min(scale, h / 660))
+      const g = ctx.createLinearGradient(0, 0, 0, 70)
+      g.addColorStop(0, rgbCss(1, 1 - 0.12 * glow, 0.99 - 0.27 * glow))
+      g.addColorStop(1, rgbCss(0.89 + 0.11 * glow, 0.97 - 0.28 * glow, 1 - 0.35 * glow, 0.58))
+      ctx.fillStyle = g
+      ctx.globalAlpha = alpha * 0.96
+      ctx.fill(puff)
+      ctx.globalAlpha = alpha * 0.65
+      ctx.fill(wisp)
+      ctx.restore()
+    }
+  }
 
   function halo(c, x, y, r, col) {
     const g = c.createRadialGradient(x, y, 0, x, y, r)
@@ -45,14 +105,17 @@ export function nightSky(canvas) {
     c.fillRect(x - r, y - r, r * 2, r * 2)
   }
 
-  function rebuild(width, height) {
-    const dpr = Math.min(2, window.devicePixelRatio || 1)
+  function resize(width, height, dpr) {
     w = width
     h = height
-    canvas.width = w * dpr
-    canvas.height = h * dpr
+    canvas.width = Math.round(w * dpr)
+    canvas.height = Math.round(h * dpr)
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    starLayer = null
+    lastPalette = null
+  }
 
+  function buildStars(dpr) {
     // Bake transparent nebula + static stars layer so clouds can veil stars
     // without thinning out the dark night sky underneath.
     const c = canvas2d(canvas.width, canvas.height)
@@ -82,8 +145,9 @@ export function nightSky(canvas) {
       c.fill()
       if (i % 12 === 0) beacons.push({ x, y, size: size * 2.7 + 1.65, phase: r() * tau })
     }
+  }
 
-    // Seed two parallax bands of stylized soft rainclouds.
+  function buildClouds() {
     const cr = rand(48271)
     cloudSeeds = []
     for (let layer = 0; layer < 2; layer++) {
@@ -101,8 +165,6 @@ export function nightSky(canvas) {
         })
       }
     }
-    frame = -1
-    lastStamp = ''
   }
 
   function drawCloudBank(cx, cy, cw, ch, puffs, seed, topCol, bodyCol, baseCol, alpha) {
@@ -142,38 +204,21 @@ export function nightSky(canvas) {
     ctx.restore()
   }
 
-  return ({ day, sunset = 0 }, time, width, height, cloud = 0, rain = 0) => {
-    const { night, stars, deck } = skyLayerAlpha(day, cloud, rain)
-    const active = night > 0.005 || deck > 0.005
-    canvas.style.opacity = active ? '1' : '0'
-    if (!active) return
-    if (w !== width || h !== height) rebuild(width, height)
-
-    const next = Math.floor(time * 12)
-    const stamp = `${day.toFixed(2)}|${sunset.toFixed(2)}|${cloud.toFixed(2)}|${rain.toFixed(2)}`
-    if (frame === next && stamp === lastStamp) return
+  return (palette, time, width, height) => {
+    const dpr = Math.min(2, window.devicePixelRatio || 1)
+    if (w !== width || h !== height || canvas.width !== Math.round(width * dpr)) resize(width, height, dpr)
+    const next = calm.matches ? 0 : Math.floor(time * 12)
+    if (frame === next && palette === lastPalette) return
     frame = next
-    lastStamp = stamp
+    lastPalette = palette
+    if (calm.matches) time = 0
 
-    ctx.clearRect(0, 0, w, h)
+    const { horizon, stars, clouds, glow, day, deck, rain } = palette
+    paintSkyGradient(ctx, palette, w, h)
+    if (clouds > 0.005) drawFairClouds(time, clouds, glow)
 
-    // 1. Night sky base (always covers daytime sky cleanly when day -> 0, even during heavy rain).
-    if (night > 0.005) {
-      const stormMix = clamp01(rain * 0.85 + cloud * 0.35)
-      const nTop = mixRgb([0.047, 0.086, 0.271], [0.055, 0.094, 0.165], stormMix)
-      const nMid = mixRgb([0.102, 0.165, 0.38], [0.114, 0.176, 0.271], stormMix)
-      const nHor = mixRgb([0.125, 0.188, 0.392], [0.176, 0.247, 0.357], stormMix)
-      const g = ctx.createLinearGradient(0, 0, 0, h * 0.56)
-      g.addColorStop(0, rgbCss(...nTop))
-      g.addColorStop(0.42, rgbCss(...nMid))
-      g.addColorStop(1, rgbCss(...nHor))
-      ctx.globalAlpha = night
-      ctx.fillStyle = g
-      ctx.fillRect(0, 0, w, h)
-    }
-
-    // 2. Clear-night stars & twinkling beacons (fully hidden behind rainclouds).
     if (stars > 0.008) {
+      if (!starLayer) buildStars(dpr)
       ctx.globalAlpha = stars
       ctx.drawImage(starLayer, 0, 0, w, h)
       for (const { x, y, size, phase } of beacons) {
@@ -199,31 +244,9 @@ export function nightSky(canvas) {
       }
     }
 
-    // 3. Overcast & rainy sky deck + drifting cloud layers + horizon rain mist.
+    ctx.globalAlpha = 1
     if (deck > 0.005) {
-      const sunsetTint = sunset * (1 - cloud * 0.55)
-      // Harmonize horizon color directly with linear->sRGB fogColor in light.js.
-      let zenCol = mixRgb([0.075, 0.122, 0.205], [0.405, 0.525, 0.625], day)
-      let midCol = mixRgb([0.122, 0.188, 0.292], [0.525, 0.655, 0.745], day)
-      let horCol = mixRgb([0.176, 0.247, 0.357], [0.632, 0.762, 0.832], day)
-      if (sunsetTint > 0.01) {
-        zenCol = mixRgb(zenCol, [0.38, 0.35, 0.48], sunsetTint * 0.45)
-        midCol = mixRgb(midCol, [0.56, 0.47, 0.54], sunsetTint * 0.48)
-        horCol = mixRgb(horCol, [0.76, 0.61, 0.56], sunsetTint * 0.52)
-      }
-
-      // Smooth full-height sky wash so daytime sunny breeze.svg clouds never peek through rain.
-      const washAlpha = clamp01(rain * 0.92 + Math.max(0, cloud - 0.18) * 0.52) * (0.28 + 0.72 * day)
-      if (washAlpha > 0.008) {
-        const sg = ctx.createLinearGradient(0, 0, 0, h * 0.58)
-        sg.addColorStop(0, rgbCss(...zenCol))
-        sg.addColorStop(0.46, rgbCss(...midCol))
-        sg.addColorStop(1, rgbCss(...horCol))
-        ctx.globalAlpha = washAlpha
-        ctx.fillStyle = sg
-        ctx.fillRect(0, 0, w, h)
-      }
-
+      if (!cloudSeeds) buildClouds()
       // Faint diagonal misty rain shafts hanging below the distant clouds (visible in chase & camera views).
       if (rain > 0.12) {
         ctx.save()
@@ -284,14 +307,11 @@ export function nightSky(canvas) {
 
       // Soft horizon mist band blending seamlessly into distant 3D rain fog.
       const mistG = ctx.createLinearGradient(0, h * 0.22, 0, h * 0.54)
-      mistG.addColorStop(0, rgbCss(...horCol, 0))
-      mistG.addColorStop(0.58, rgbCss(...horCol, deck * (0.42 + 0.24 * rain)))
-      mistG.addColorStop(1, rgbCss(...horCol, deck * (0.58 + 0.26 * rain)))
-      ctx.globalAlpha = 1
+      mistG.addColorStop(0, rgbCss(...horizon, 0))
+      mistG.addColorStop(0.58, rgbCss(...horizon, deck * (0.42 + 0.24 * rain)))
+      mistG.addColorStop(1, rgbCss(...horizon, deck * (0.58 + 0.26 * rain)))
       ctx.fillStyle = mistG
       ctx.fillRect(0, h * 0.22, w, h * 0.78)
     }
-
-    ctx.globalAlpha = 1
   }
 }

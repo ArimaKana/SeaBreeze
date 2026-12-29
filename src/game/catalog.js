@@ -9,17 +9,17 @@ export const tools = [
 ].map(([id, name, tip]) => ({ id, name, tip }))
 
 export const floors = {
-  grass: ['草地', '#9dd85e'],
-  dirt: ['泥土', '#dbac72'],
+  grass: ['草地', '#98d88f'],
+  dirt: ['泥土', '#e4c09a'],
   soil: ['黑土', '#8b5e47'],
-  sand: ['沙子', '#ffe2ac'],
-  stone: ['石板', '#adbbb6'],
+  sand: ['沙子', '#ffebc7'],
+  stone: ['石板', '#b8cacf'],
   brick: ['砖块', '#c57a66'],
   fan: ['拱形瓷砖', '#a9cfc2'],
   clay: ['陶土瓷砖', '#e79366'],
   wood: ['组合木', '#c68b51'],
   oak: ['橡木地板', '#e5b478'],
-  water: ['河水', '#46cdd6'],
+  water: ['河水', '#5ac9df'],
 }
 export const plants = {
   apple: '苹果树',
@@ -283,7 +283,7 @@ export const handmade = {
 }
 export const craftables = { ...handmade, ...facilities }
 export const rooms = [
-  { name: '柚香小屋', w: 8, h: 6, roof: '#df5940' },
+  { name: '柚香小屋', w: 8, h: 6, roof: '#e86f59' },
   { name: '薄荷洋房', w: 11, h: 8, roof: '#429f94' },
   { name: '蓝湾别墅', w: 14, h: 10, roof: '#537fb3' },
   { name: '枫糖山庄', w: 18, h: 14, roof: '#bd5835' },
