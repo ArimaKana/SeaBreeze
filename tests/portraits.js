@@ -26,6 +26,7 @@ import { nature } from '../src/scene/nature.js'
 import { furnitureModel } from '../src/scene/furniture.js'
 import { gardenModel } from '../src/scene/garden.js'
 import { playgroundModel } from '../src/scene/playground.js'
+import { coasterCarModel } from '../src/scene/coaster.js'
 import { trackModel, tramModel, tramCanopy } from '../src/scene/tram.js'
 import { displayModel } from '../src/scene/creatures.js'
 import { cottage, outdoor, partition } from '../src/scene/cottage.js'
@@ -154,6 +155,7 @@ export async function render(selection) {
   const objects = {
     ...tramParts,
     tramCar: '有轨电车',
+    coasterCar: '过山车',
     ...oriental,
     ...facilities,
     ...handmade,
@@ -168,10 +170,14 @@ export async function render(selection) {
     ? ids
     : Object.keys({ houses: oriental, facilities, displays, crafts: handmade }[selection] || objects)) {
     let mid, offsetX = 0
-    const yaw = { ferrisWheel: 14, springHorse: 56, carousel: 16, slide: 32, tramCar: 55, tramTrack: -35 }[id] ?? 23
+    const yaw = {
+      ferrisWheel: 14, springHorse: 56, carousel: 16, slide: 32,
+      tramCar: 55, tramTrack: -35, coasterCar: 38,
+    }[id] ?? 23
     const model = lib.spawn(root, 'option', (p) => {
       const o = { id }
       if (tramParts[id]) trackModel(p, id)
+      else if (id === 'coasterCar') coasterCarModel(p)
       else if (id === 'tramCar') {
         tramModel(p)
         tramCanopy(p)
@@ -184,7 +190,7 @@ export async function render(selection) {
       else if (id === 'recycler') recycler(p, false)
       else if (['plaster', 'screen', 'panel'].includes(id)) partition(p, id)
       else outdoor(p, id)
-      if (facilities[id] || tramParts[id] || id === 'tramCar') {
+      if (facilities[id] || tramParts[id] || id === 'tramCar' || id === 'coasterCar') {
         // Measure the actual silhouette in the orthographic camera's plane.
         // Tall rides and asymmetric details like the balloon bouquet can
         // otherwise run off one edge while leaving space on the other.
