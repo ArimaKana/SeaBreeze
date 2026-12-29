@@ -1,7 +1,10 @@
+import { MeshRenderer } from '@galacean/engine-core'
+import { Matrix } from '@galacean/engine-math'
 import { key, cell, dist } from '../game/catalog.js'
 import { elevation } from '../game/landform.js'
 import { GAUGE, SEAT, railOffset } from '../game/coaster.js'
-import { ball, box, cyl, group, ring, rod, shape, tau, turn } from './shapes.js'
+import { createModelMesh } from './geometry.js'
+import { ball, box, cyl, group, join, ring, rod, shape, tau, turn } from './shapes.js'
 import { place } from './terrain.js'
 
 const coral = '#f2553c', wine = '#b63236', gold = '#ffbd39', cream = '#fff4d7'
@@ -148,8 +151,66 @@ function drawPlan(p, cells, area, preview, error) {
   }
 }
 
-// Each tile pivots at rail height on the rolling island. Only rebake tiles
-// whose sampled profile changed, releasing their old meshes as we go.
+// A rigid tilt around each tile centre pulls the ends of a slope apart.
+// Expand the island parabola around the centre instead. Bake its quadratic
+// part when curvature changes. Camera motion only changes the linear shear
+// and translation, so following the player needs no extra vertex uploads.
+export function railPlacement(section, mesh, { positions, normals }) {
+  const { x, y, z } = middle(section)
+  const points = mesh.getPositions(), directions = mesh.getNormals()
+  const matrix = new Matrix()
+  let depth = 0, side = 0 // The initial mesh already matches build mode.
+  return (curve, ground) => {
+    if (depth !== curve.depth || side !== curve.side) {
+      depth = curve.depth
+      side = curve.side
+      let min = Infinity, max = -Infinity
+      for (let i = 0; i < points.length; i++) {
+        const p = points[i], j = i * 3
+        p.y = positions[j + 1] - side * p.x ** 2 - depth * p.z ** 2
+        min = Math.min(min, p.y)
+        max = Math.max(max, p.y)
+        // Transform normals by the inverse transpose of the local bend.
+        const ny = normals[j + 1]
+        directions[i].set(normals[j] + 2 * side * p.x * ny, ny, normals[j + 2] + 2 * depth * p.z * ny).normalize()
+      }
+      mesh.bounds.min.y = min
+      mesh.bounds.max.y = max
+      mesh.setPositions(points)
+      mesh.setNormals(directions)
+      mesh.uploadData(false)
+    }
+    const e = matrix.elements
+    e[1] = -2 * side * (x - curve.x)
+    e[9] = -2 * depth * (z - curve.z)
+    e[12] = x
+    e[13] = ground + y + curve.height(x, z)
+    e[14] = z
+    return matrix
+  }
+}
+
+function railTile(lib, root, tile, section) {
+  const model = group(), parts = []
+  coasterSectionModel(model, section)
+  model.collect(null, parts)
+  const { positions, normals, colors, indices } = join(parts.map((p) => p.geom))
+  const mesh = createModelMesh(lib.engine, { positions, normals, colors, indices }, { releaseData: false })
+  const entity = root.createChild('coaster-rail-' + tile)
+  const renderer = entity.addComponent(MeshRenderer)
+  renderer.mesh = mesh
+  renderer.setMaterial(lib.base)
+  renderer.enableVertexColor = true
+  return {
+    section, entity, placement: railPlacement(section, mesh, { positions, normals }),
+    destroy() {
+      entity.destroy()
+      mesh.destroy()
+    },
+  }
+}
+
+// Only rebake tiles whose sampled profile changed, releasing their old meshes.
 export function coasterScene(lib, world, game) {
   const { s, ui, coaster } = game
   const root = world.createChild('Coasters')
@@ -172,23 +233,22 @@ export function coasterScene(lib, world, game) {
         for (let start = 0; start < part.samples.length - 1; start += 8) {
           const tile = key(part.x, part.z) + '-' + start
           used.add(tile)
-          const old = track.get(tile)?.section
+          const previous = track.get(tile)
+          const old = previous?.section
           const samples = part.samples.slice(start, start + 9)
           if (old && old.drive === part.drive && old.feature === part.feature && samples.every((v, j) => {
             const a = old.samples[j]
             return v.index === a.index && v.x === a.x && v.z === a.z && v.angle === a.angle &&
               v.y === a.y && v.pitch === a.pitch && v.roll === a.roll
           })) continue
-          if (old) lib.release(track.get(tile).entity)
-          const section = { ...part, samples }
-          const entity = lib.spawn(root, 'coaster-rail-' + tile, (p) => coasterSectionModel(p, section))
-          track.set(tile, { section, entity })
+          previous?.destroy()
+          track.set(tile, railTile(lib, root, tile, { ...part, samples }))
         }
       }
     }
     for (const [tile, value] of track) {
       if (used.has(tile)) continue
-      lib.release(value.entity)
+      value.destroy()
       track.delete(tile)
     }
     for (const [k, entity] of cars) {
@@ -218,10 +278,10 @@ export function coasterScene(lib, world, game) {
         if (cells.length) preview = lib.spawn(root, 'coaster-hover', (p) => drawPlan(p, cells, s.island, true, error), false)
       }
     }
-    for (const { section, entity } of track.values()) {
-      const { x, y, z } = middle(section)
+    for (const { section, entity, placement } of track.values()) {
+      const { x, z } = middle(section)
       entity.isActive = visible(x, z, 2.5)
-      if (entity.isActive) place(curve, entity, x, z, 0, y)
+      if (entity.isActive) entity.transform.localMatrix = placement(curve, elevation(s.island, section.x, section.z))
     }
     for (const [k, entity] of cars) {
       const course = d?.course && key(d.path[0].x, d.path[0].z) === k ? d.course : routes.get(k)
