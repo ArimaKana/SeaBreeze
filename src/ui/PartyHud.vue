@@ -76,7 +76,7 @@ function bubble(m) {
     <template v-if="hosting">
       <div class="top">
         <div class="bar cream">
-          <b class="title"><Coffee />海风茶话会</b>
+          <b class="title"><Coffee />小镇茶话会</b>
           <span class="phase">{{ phaseText }}</span>
           <span class="meta heat" :aria-label="'热度 ' + p.heat"
             ><Flame />{{ p.heat

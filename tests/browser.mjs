@@ -67,7 +67,7 @@ try {
     checkTopRight(menu)
   }
   await button('出发上岛').waitFor()
-  assert.equal(await page.title(), '海风茶话会')
+  assert.equal(await page.title(), '海风小镇')
   assert.equal(await page.locator('.brand b').innerText(), await page.title())
   const version = page.locator('.game-version')
   assert.equal(await version.innerText(), pkg.version)
@@ -254,7 +254,7 @@ try {
   await shot('map')
   await click('关闭')
   await click('设置')
-  assert.match(await page.locator('.profile').innerText(), /海风茶话会 · /)
+  assert.match(await page.locator('.profile').innerText(), /海风小镇 · /)
   await click('重新捏脸')
   await click('蓬松短发')
   await click('保存造型')

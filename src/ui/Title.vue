@@ -73,8 +73,8 @@ onBeforeUnmount(() => {
     <canvas ref="sky" class="stars" aria-hidden="true"></canvas>
     <canvas v-show="!frozen" ref="canvas" class="island" aria-hidden="true"></canvas>
     <canvas v-show="frozen" ref="still" class="island" aria-hidden="true"></canvas>
-    <h1 aria-label="海风茶话会">
-      <img :src="titleLogo" alt="" width="892" height="606" decoding="sync" fetchpriority="high" draggable="false" />
+    <h1 aria-label="海风小镇">
+      <img :src="titleLogo" alt="" width="1224" height="1024" decoding="sync" fetchpriority="high" draggable="false" />
     </h1>
     <div class="prompt" :class="{ busy }">
       <!-- A click anywhere on the page starts the game, this one included. -->
@@ -133,7 +133,7 @@ h1 {
   position: absolute;
   top: 7%;
   left: max(4.5vw, env(safe-area-inset-left));
-  width: min(38vw, 72vh);
+  width: min(35vw, 64vh);
   margin: 0;
   animation: pop-in 0.5s ease-out;
 }

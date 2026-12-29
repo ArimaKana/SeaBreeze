@@ -126,7 +126,7 @@ const titles = {
   map: '小岛地图',
   help: '游玩指南',
   display: '鱼虫陈列',
-  party: '海风茶话会',
+  party: '小镇茶话会',
   bin: '回收箱',
   cook: '灶台烹饪',
   surface: '摆盘装饰',
@@ -731,7 +731,7 @@ const canFull = !!document.fullscreenEnabled
             <img :src="lookImage('hair-' + game.appearance().hair)" alt="" />
             <div>
               <h3>{{ user.name }}</h3>
-              海风茶话会 · {{ user.status }}
+              海风小镇 · {{ user.status }}
             </div>
           </div>
           <div class="options">
@@ -832,7 +832,7 @@ const canFull = !!document.fullscreenEnabled
               抚摸，喂它们爱吃的东西更亲近。跑着靠近会把胆小的动物吓跑。集满 3
               颗心就是朋友，它会送你一份礼物；茶会相处还能升到 5 颗心的知己。手账的「伙伴」页可以查看。
             </p>
-            <h3>海风茶话会</h3>
+            <h3>小镇茶话会</h3>
             <p>
               点右上角的「茶会」（或按 T）可以直接打开准备面板，也可以摆好矮茶桌或茶具桌后空手点击茶桌（或茶炉）打开。还没有茶桌时，面板里能一键去「听雨茶寮」摆放矮茶桌和座椅。煮好茶、摆上
               2–3 款点心，邀请 2–4 位至少 1

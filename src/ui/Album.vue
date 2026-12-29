@@ -19,7 +19,7 @@ function download(photo) {
   const a = document.createElement('a')
   const ext = photo.dataUrl.startsWith('data:image/webp') ? 'webp' : 'jpg'
   a.href = photo.dataUrl
-  a.download = `海风茶话会-${photo.date}-${(photo.time || '').replace(':', '')}.${ext}`
+  a.download = `海风小镇-${photo.date}-${(photo.time || '').replace(':', '')}.${ext}`
   document.body.append(a)
   a.click()
   a.remove()

@@ -299,7 +299,7 @@ export function composePhoto({
   inside = false,
   filterId = 'none',
   frameId = 'none',
-  caption = '海风茶话会',
+  caption = '海风小镇',
   subCaption = '',
   maxWidth = 1280,
 }) {

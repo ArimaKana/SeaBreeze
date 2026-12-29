@@ -106,7 +106,7 @@ const goals = [
   ['ore', '岩石的秘密', '敲击岩石收集矿物', 3, 42, 'hammer'],
   ['plant', '园艺日记', '从背包选择幼苗种下', 3, 48, 'can'],
   ['pet', '小动物在哪里', '找到小动物，摸摸它或喂它吃东西', 2, 45, 'hand'],
-  ['tea', '海风茶话会', '摆好茶席，邀请朋友举办一次茶话会', 1, 60, 'tea'],
+  ['tea', '小镇茶话会', '摆好茶席，邀请朋友举办一次茶话会', 1, 60, 'tea'],
   ['harvest', '菜园丰收', '收获自己种下的作物', 6, 60, 'crop'],
 ]
 // A fixed starter goal and two rotating goals every local calendar day.

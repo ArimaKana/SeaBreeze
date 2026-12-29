@@ -263,7 +263,7 @@ function confirm() {
       @pointermove="move"
       @lostpointercapture="start = null"
     ></div>
-    <div class="brand"><img src="/isle.svg" alt="" /><b>海风茶话会</b><span>✦</span></div>
+    <div class="brand"><img src="/isle.svg" alt="" /><b>海风小镇</b><span>✦</span></div>
     <button v-if="initial" class="cancel-look round" aria-label="取消修改" @click="emit('cancel')"><X /></button>
     <div class="turn-buttons">
       <button aria-label="向左转" @click="rotate(-Math.PI / 4)"><ChevronLeft /></button>

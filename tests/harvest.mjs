@@ -151,7 +151,7 @@ try {
 
   // ── Tea party, answered from what the guests say ──
   await tap(btn('茶会'))
-  await dialog('海风茶话会').waitFor()
+  await dialog('小镇茶话会').waitFor()
   await shot('tea-seats')
   await tap(page.locator('.tabs button', { hasText: '煮茶' }))
   assert.equal(await page.locator('.recipe').count(), TEA_IDS.length)
