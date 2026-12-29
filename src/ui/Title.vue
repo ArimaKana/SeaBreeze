@@ -131,7 +131,7 @@ onBeforeUnmount(() => {
 }
 h1 {
   position: absolute;
-  top: 7%;
+  top: 13%;
   left: max(4.5vw, env(safe-area-inset-left));
   width: min(35vw, 64vh);
   margin: 0;
