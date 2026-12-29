@@ -317,54 +317,107 @@ test('dishes can be placed on table and shelf surfaces, retrieved, persisted and
   assert.equal(g.problem({ x: 4, z: 2 }), '')
 })
 
-test('dish models are finite and clear plates, glasses and bread from the dining table', async () => {
-  const prevWindow = globalThis.window
-  globalThis.window ??= {}
-  const { group } = await import('../src/scene/shapes.js')
-  const { homelyModel } = await import('../src/scene/homely.js')
-  const { dishModel, surfaceDishesModel } = await import('../src/scene/dishes.js')
-  try {
-    for (const dish of DISH_LIST) {
-      const root = group()
-      dishModel(root, dish.name)
-      const parts = []
-      root.collect(null, parts)
-      assert(parts.length >= 4, `${dish.name} produces geometry`)
-      for (const { geom } of parts) {
-        assert(geom.positions.length > 0)
-        assert(geom.positions.every(Number.isFinite), `${dish.name} has finite positions`)
-        assert(geom.normals.every(Number.isFinite), `${dish.name} has finite normals`)
-      }
-    }
+// Only Galacean's module initialization needs a window.
+const prevWindow = globalThis.window
+globalThis.window ??= {}
+const { group } = await import('../src/scene/shapes.js')
+const { homelyModel } = await import('../src/scene/homely.js')
+const { dishModel, surfaceDishesModel } = await import('../src/scene/dishes.js')
+const { propAnim } = await import('../src/scene/propsAnim.js')
+if (prevWindow === undefined) delete globalThis.window
 
+test('each recipe builds a complete mesh with a flat base and room-scale proportions', () => {
+  for (const dish of DISH_LIST) {
     const root = group()
-    surfaceDishesModel(root, { id: 'table', dishes: ['草莓果酱', '番茄鱼汤'] })
+    dishModel(root, dish.name)
     const parts = []
     root.collect(null, parts)
-    assert(parts.length > 8)
+    assert(parts.length >= 4, `${dish.name} produces geometry`)
     for (const { geom } of parts) {
-      for (let i = 1; i < geom.positions.length; i += 3) {
-        assert(geom.positions[i] >= 0.76, 'dishes sit on the table top')
-        assert(geom.positions[i] <= 1.05, 'dishes stay within a modest height')
-      }
+      assert(geom.positions.length > 0)
+      assert(geom.positions.every(Number.isFinite), `${dish.name} has finite positions`)
+      assert(geom.normals.every(Number.isFinite), `${dish.name} has finite normals`)
+      // One broken triangle shifts the indices of every following dish in the batch.
+      assert.equal(geom.indices.length % 3, 0, dish.name)
+      assert(geom.indices.every((i) => i < geom.positions.length / 3), dish.name)
     }
+    const { min, max } = root.computeBounds()
+    assert(Math.abs(min.y) < 1e-6, dish.name)
+    assert(max.x - min.x >= (dish.look.kind === 'jam' ? 0.22 : 0.37), dish.name)
+    assert(surfaceSpec('table').y + max.y <= 1.05, 'dishes stay within a modest height')
+  }
+})
 
-    const tableRoot = group()
-    homelyModel(tableRoot, 'table')
-    const tableParts = []
-    tableRoot.collect(null, tableParts)
-    assert.equal(tableParts.length, 72)
-    for (const { geom } of tableParts) {
-      const pos = geom.positions
-      for (let i = 0; i < pos.length; i += 3) {
-        if (pos[i + 1] > 0.79) {
-          assert(Math.abs(pos[i]) <= 0.15, 'only the centrepiece rises above the table top')
-          assert(Math.abs(pos[i + 2]) <= 0.1, 'only the centrepiece rises above the table top')
+test('the widest plates leave space for each other, the centrepiece and the table edges', () => {
+  for (const [id, spec] of Object.entries(DISH_SURFACES)) {
+    for (let count = 1; count <= spec.slots.length; count++) {
+      const root = group()
+      surfaceDishesModel(root, { id, dishes: Array(count).fill('香煎鱼排') })
+      assert.equal(root.children.length, count, id)
+      for (const [i, plate] of root.children.entries()) {
+        const { min, max } = plate.computeBounds()
+        const { x, z } = plate.position
+        const radius = (max.x - min.x) / 2
+        assert(Math.abs(min.y - spec.y) < 1e-6, id)
+        for (const other of root.children.slice(0, i))
+          assert(Math.hypot(other.position.x - x, other.position.z - z) > radius * 2, id)
+        if (id === 'table') {
+          assert(Math.abs(x) + radius < 0.96 && Math.abs(z) + radius < 0.4)
+          assert(Math.hypot(x, z) > radius + 0.1, 'clear the vase')
+          if (count <= 2) assert(Math.abs(z) < 0.1, 'use the runner for the first two dishes')
         }
+        if (id === 'lowtable' || id === 'roseTable')
+          assert(Math.hypot(x, z) + radius < (id === 'lowtable' ? 0.454 : 0.42), id)
       }
     }
-  } finally {
-    if (prevWindow === undefined) delete globalThis.window
-    else globalThis.window = prevWindow
+  }
+})
+
+test('steam rises only over soup and follows the bowl when the table fills up', () => {
+  const lib = {
+    _fxMats: { steam: 'steam' },
+    spawn(parent, name, build) {
+      const child = { transform: group() }
+      build(child.transform)
+      parent.children.push(child)
+      return child
+    },
+  }
+  for (const dishes of [['番茄鱼汤'], ['番茄鱼汤', '草莓果酱', '香煎鱼排'], ['缤纷水果沙拉']]) {
+    const table = { id: 'table', dishes }
+    const root = group()
+    surfaceDishesModel(root, table)
+    const entity = { children: [] }
+    const tick = propAnim(lib, entity, table.id, table)
+    const bowl = root.children[0].position
+    const heights = new Set()
+    for (const time of [0, 0.1, 0.2]) {
+      tick(time, 0.1, false)
+      for (const { isActive, transform } of entity.children) {
+        if (!isActive) continue
+        const { x, y, z } = transform.position
+        assert(Math.hypot(x - bowl.x, z - bowl.z) < 0.1 && y > bowl.y + 0.15)
+        heights.add(y)
+      }
+    }
+    if (dishes[0] === '番茄鱼汤') assert(heights.size > 2)
+    else assert.equal(heights.size, 0)
+  }
+})
+
+test('the bare dining table keeps only its centrepiece', () => {
+  const tableRoot = group()
+  homelyModel(tableRoot, 'table')
+  const tableParts = []
+  tableRoot.collect(null, tableParts)
+  assert.equal(tableParts.length, 72)
+  for (const { geom } of tableParts) {
+    const pos = geom.positions
+    for (let i = 0; i < pos.length; i += 3) {
+      if (pos[i + 1] > 0.79) {
+        assert(Math.abs(pos[i]) <= 0.15, 'only the centrepiece rises above the table top')
+        assert(Math.abs(pos[i + 2]) <= 0.1, 'only the centrepiece rises above the table top')
+      }
+    }
   }
 })

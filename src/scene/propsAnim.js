@@ -2,8 +2,10 @@
 // (lamps, fires, TV channels, music players, rocking chair, bath bubbles,
 // rocket launch, spinning laundry, chocolate fountain, treasure chest, etc.).
 import { UnlitMaterial, RenderFace } from '@galacean/engine-core'
-import { group, box, ball, cyl, rod, ring, surface, turn, tau } from './shapes.js'
+import { group, box, ball, cyl, rod, ring, lathe, surface, turn, tau } from './shapes.js'
 import { DEG } from './geometry.js'
+import { dishPlacements } from './dishes.js'
+import { dishByName } from '../game/cooking.js'
 import { islandHour } from '../game/clock.js'
 import { areaKey } from '../game/world.js'
 import {
@@ -81,6 +83,42 @@ function spawnSteam(lib, entity, mat, count = 4) {
     e.isActive = false
     return e
   })
+}
+
+// A soft curl with tapered ends. The stove's unlit material lets all the
+// bowls share one mesh, even as their wisps rise out of phase.
+function steamWisp(p, mat) {
+  const profile = Array.from({ length: 13 }, (_, i) => [0.014 * Math.sin(i * Math.PI / 12), (i - 6) * 0.016])
+  const wisp = lathe(p, '#ffffff', 0, 0, 0, profile, 6)
+  wisp.material = mat
+  const { positions, colors } = wisp.geom
+  for (let i = 0; i < positions.length; i += 3) {
+    const y = positions[i + 1]
+    positions[i] += 0.018 * Math.sin(y * 35)
+    colors[i / 3 * 4 + 3] = 1 - Math.abs(y) / 0.096
+  }
+}
+
+function soupSteam(lib, entity, o, mat) {
+  const wisp = () => lib.spawn(entity, 'fx-soup-steam', (p) => steamWisp(p, mat), false, false)
+  const bowls = dishPlacements(o)
+    .filter(({ name }) => dishByName(name)?.look.kind === 'soup')
+    .map((place) => ({ ...place, puffs: [wisp(), wisp()] }))
+  if (!bowls.length) return null
+  return (time) => {
+    for (const { x, y, z, scale, puffs } of bowls) {
+      for (let i = 0; i < puffs.length; i++) {
+        const t = (time * 0.58 + 1 + x * 0.57 + i * 0.5) % 1
+        const drift = (i ? 0.036 : -0.044) + 0.014 * Math.sin(t * tau + i)
+        const size = scale * Math.sin(t * Math.PI)
+        const tr = puffs[i].transform
+        puffs[i].isActive = size > 0.01
+        if (!puffs[i].isActive) continue
+        tr.setPosition(x + drift * scale, y + (0.19 + t * 0.24) * scale, z - 0.035 * scale)
+        tr.setScale(size, size, size)
+      }
+    }
+  }
 }
 
 function tvChannelScreen(p, channel, mat) {
@@ -672,6 +710,7 @@ export function propAnim(lib, entity, id, o, s, game) {
   // ── 14. Clocks & Generic Interactive Props (touch burst feedback) ──────────
   const prop = PROP_INTERACTIONS[id]
   if (prop) {
+    const simmer = o.dishes?.length ? soupSteam(lib, entity, o, steam) : null
     const isWater = prop.kind === 'splash' || prop.kind === 'mist' || prop.kind === 'well'
     const burstColor = isWater ? '#9ceeff' : '#ffe47a'
     const sparks = Array.from({ length: 4 }, (_, i) => {
@@ -690,6 +729,7 @@ export function propAnim(lib, entity, id, o, s, game) {
     })
     let burst = 0
     return (time, dt, touch) => {
+      simmer?.(time)
       if (touch) burst = 1.2
       if (burst <= 0) return
       burst = Math.max(0, burst - dt)

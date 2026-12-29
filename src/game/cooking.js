@@ -164,20 +164,25 @@ export function findDish(combo) {
   return ''
 }
 
-// Local [x, z] slots and the top-surface height for each furniture piece that
-// can display cooked dishes. Coordinates match the models, which face +Z.
+// Local [x, z] slots, including the height of any runner or doily. Scale down
+// only where the furniture's own books, cups, flowers etc. limit the space.
 export const DISH_SURFACES = {
-  table: { y: 0.774, slots: [[-0.62, -0.22], [0.62, -0.22], [-0.62, 0.22], [0.62, 0.22]] },
-  lowtable: { y: 0.468, slots: [[-0.25, -0.21], [0.25, -0.21]] },
+  table: {
+    y: 0.786,
+    slots: [[-0.71, -0.13], [0.71, -0.13], [-0.32, 0.13], [0.32, 0.13]],
+    // Centre each place beside the vase until it has to share with a second dish.
+    single: [[-0.5, 0.04], [0.5, 0.04]],
+  },
+  lowtable: { y: 0.468, scale: 0.62, slots: [[0.205, -0.2], [-0.267, -0.14]] },
   shelf: { y: 1.972, slots: [[-0.55, 0], [0, 0], [0.55, 0]] },
-  bar: { y: 1.014, slots: [[-0.36, 0.25], [0.38, 0.25]] },
-  desk: { y: 0.759, slots: [[0.18, 0.22]] },
-  curioShelf: { y: 1.802, slots: [[-0.55, 0.02], [0, 0.02], [0.55, 0.02]] },
+  bar: { y: 1.014, scale: 0.8, slots: [[-0.23, 0.17], [0.36, 0.21]] },
+  desk: { y: 0.759, scale: 0.75, slots: [[0.205, 0.19]] },
+  curioShelf: { y: 1.802, scale: 0.94, slots: [[-0.55, 0], [0, 0], [0.55, 0]] },
   shellShelf: { y: 1.552, slots: [[-0.55, 0], [0, 0], [0.55, 0]] },
-  honeyShelf: { y: 1.502, slots: [[-0.1, 0.02], [0.68, 0.02]] },
-  pineShelf: { y: 1.502, slots: [[-0.74, 0.1]] },
-  roseTable: { y: 0.507, slots: [[0.27, -0.1]] },
-  dessertTable: { y: 0.782, slots: [[0, 0.32]] },
+  honeyShelf: { y: 1.502, scale: 0.83, slots: [[-0.1, 0.02], [0.68, 0.02]] },
+  pineShelf: { y: 1.502, scale: 0.73, slots: [[-0.183, 0.055]] },
+  roseTable: { y: 0.515, scale: 0.69, slots: [[0.165, -0.155]] },
+  dessertTable: { y: 0.782, scale: 0.66, slots: [[0.23, 0.275]] },
 }
 export const surfaceSpec = (id) => DISH_SURFACES[id] || null
 export const isDishSurfaceId = (id) => Object.hasOwn(DISH_SURFACES, id)
