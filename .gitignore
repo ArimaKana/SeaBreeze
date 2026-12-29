@@ -2,6 +2,5 @@ node_modules/
 dist/
 /release/
 .checks/
-promo/
 *.log
 .env.local
