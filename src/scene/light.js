@@ -18,7 +18,7 @@ export async function stage(canvas) {
   camera.nearClipPlane = 0.05
   camera.farClipPlane = 90
   scene.background.solidColor = new Color(0, 0, 0, 0)
-  applyHemisphereAmbient(scene, 0xdff5ff, 0xffe9da, 1.39)
+  applyHemisphereAmbient(scene, 0xeff6ff, 0xffe0ca, 1.39)
   const { light } = addDirectLight(root, 0xfff0d4, 2.49, [-4, 7, 4], [0, 0, 0], {
     type: ShadowType.SoftHigh,
     resolution: ShadowResolution.High,
@@ -56,9 +56,9 @@ export async function stage(canvas) {
     current.sky = sky
     const sunsetEff = sky.glow
     light.color.set(
-      Math.max(0.02, (0.19 + 0.57 * day + 0.39 * sunsetEff - rain * 0.12 + snow * 0.06) * gain),
-      Math.max(0.02, (0.37 + 0.34 * day - 0.15 * sunsetEff - rain * 0.01 + snow * 0.08) * gain),
-      Math.max(0.02, (0.91 - 0.29 * day - 0.38 * sunsetEff + cloud * 0.14 + rain * 0.08 + snow * 0.12) * gain),
+      Math.max(0.02, (0.19 + 0.585 * day + 0.39 * sunsetEff - rain * 0.12 + snow * 0.06) * gain),
+      Math.max(0.02, (0.37 + 0.33 * day - 0.15 * sunsetEff - rain * 0.01 + snow * 0.08) * gain),
+      Math.max(0.02, (0.91 - 0.325 * day - 0.4 * sunsetEff + cloud * 0.14 + rain * 0.08 + snow * 0.12) * gain),
       1,
     )
     light.shadowStrength = 0.63 * Math.max(0.14, 1 - cloud * 0.48 - rain * 0.34)
@@ -71,9 +71,9 @@ export async function stage(canvas) {
       1,
     )
     rim.light.color.set(
-      (0.24 * day + 0.044 * night + sunsetEff * 0.15) * (1 - rain * 0.32),
-      (0.221 * day + 0.061 * night) * (1 - rain * 0.08 + snow * 0.12),
-      (0.218 * day + 0.12 * night) * (1 + cloud * 0.18 + rain * 0.26 + snow * 0.24),
+      (0.255 * day + 0.044 * night + sunsetEff * 0.15) * (1 - rain * 0.32),
+      (0.215 * day + 0.061 * night) * (1 - rain * 0.08 + snow * 0.12),
+      (0.2 * day + 0.12 * night) * (1 + cloud * 0.18 + rain * 0.26 + snow * 0.24),
       1,
     )
     scene.ambientLight.diffuseIntensity = (0.353 + 1.037 * day) * (1 - rain * 0.14 - cloud * 0.05 + snow * 0.08)

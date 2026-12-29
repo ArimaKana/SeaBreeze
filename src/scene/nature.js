@@ -5,9 +5,9 @@ import { isCrop } from '../game/farm.js'
 import { cropModel } from './crops.js'
 import { seasonColors } from './seasons.js'
 
-const bark = '#96634b',
-  leaf = '#35956d',
-  green = '#74be6c',
+const bark = '#996141',
+  leaf = '#3f965c',
+  green = '#7bbd56',
   honey = '#ffaf25',
   cream = '#fff7d9'
 const petals = { daisy: '#fffbed', tulip: '#ff6165', sunflower: '#ffcd35', poppy: '#ff8d47', hydrangea: '#b096ee' }

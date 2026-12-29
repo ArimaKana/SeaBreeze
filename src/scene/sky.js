@@ -32,9 +32,9 @@ export function skyLayerAlpha(day, cloud = 0, rain = 0) {
 // From zenith to horizon, in sRGB. The 3D fog uses the same horizon in linear space.
 const bands = [
   // Clear,    twilight, overcast,  night,     stormy night
-  [0x48b5f5, 0x898cdb, 0x6687a3, 0x09173d, 0x0e182a],
-  [0x8fe0fa, 0xff99a6, 0x85a8c2, 0x142e5e, 0x1d2d45],
-  [0xd4f7fa, 0xffd59f, 0xadd1e0, 0x214573, 0x2d3f5b],
+  [0x57bef6, 0x898cdb, 0x6687a3, 0x09173d, 0x0e182a],
+  [0x9fe6f9, 0xff99a6, 0x85a8c2, 0x142e5e, 0x1d2d45],
+  [0xe5f8f1, 0xffd59f, 0xadd1e0, 0x214573, 0x2d3f5b],
 ].map((row) => row.map(parseHexSRGB))
 
 export function skyPalette({ day, sunset = 0 }, { cloud = 0, rain = 0, snow = 0 } = {}) {

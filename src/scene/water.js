@@ -27,12 +27,12 @@ const waterColor = `
   uniform vec4 scene_FogColor;
 
   vec3 waterBody(float sea, float depth, vec3 bed, float wave, float focus, float shadow) {
-    vec3 shoal=mix(vec3(.12,.73,.60),vec3(.23,.84,.74),sea);
-    vec3 channel=mix(vec3(.012,.408,.57),vec3(.01,.31,.635),sea);
+    vec3 shoal=mix(vec3(.087,.65,.48),vec3(.23,.82,.70),sea);
+    vec3 channel=mix(vec3(.01,.346,.415),vec3(.01,.344,.63),sea);
     vec3 water=mix(shoal,channel,depth);
     water+=(bed-vec3(.77,.84,.72))*(.225-.155*depth);
-    water+=vec3(.006,.019,.017)*wave+vec3(.12,.19,.18)*focus*(1.-depth*.58);
-    return mix(water,vec3(.014,.22,.33),shadow);
+    water+=vec3(.006,.019,.017)*wave+vec3(.115,.166,.137)*focus*(1.-depth*.58);
+    return mix(water,vec3(.01,.188,.25),shadow);
   }
 
   vec3 waterLight(vec3 water, float sky, float shadow, float swell, float focus) {
@@ -43,7 +43,7 @@ const waterColor = `
     water=mix(water,scene_FogColor.rgb,reflection*(1.-shadow));
     // Only the crests facing the light catch a bright glint.
     float glint=smoothstep(.88,1.,swell)*smoothstep(.32,.85,focus);
-    return water+mix(vec3(.36,.51,.59),vec3(.89,.55,.32),sunset)*glint*(.06+.94*day)*(1.-shadow);
+    return water+mix(vec3(.47,.5,.4),vec3(.89,.55,.32),sunset)*glint*(.06+.94*day)*(1.-shadow);
   }
 `
 const fragment = `
@@ -154,8 +154,8 @@ const fragment = `
     water+=vec3(.002,.017,.013)*(swell-.5);
     float wet=smoothstep(-tide-.147,-tide+.042,coast);
     float pool=smoothstep(-tide,0.,coast);
-    vec3 shallows=mix(vec3(.88,.68,.42),vec3(.62,.84,.73),wet);
-    shallows=mix(shallows,vec3(.23,.84,.74)+.063*focusEff,pool);
+    vec3 shallows=mix(vec3(.88,.61,.32),vec3(.67,.824,.61),wet);
+    shallows=mix(shallows,vec3(.23,.82,.70)+.063*focusEff,pool);
     float foam=1.-smoothstep(.016,.105,abs(coast+tide-.036+.033*wave.x));
     shallows=mix(shallows,vec3(.96,1.,.99),foam*(.55+.36*swell));
     water=mix(water,shallows,beach);
@@ -482,7 +482,7 @@ export function cascadeMaterial(engine) {
       float spark=.5+.5*cos(12.*y+9.*t+sin(41.*x));
       float chop=.084+.045*sin(18.*x-t*5.)+.04*sin(x*29.+t*3.);
       float foam=1.-smoothstep(chop,chop+.06,y)+smoothstep(.91,1.,y)*.65;
-      vec3 col=mix(vec3(.038,.44,.64),vec3(.24,.79,.85),stream);
+      vec3 col=mix(vec3(.028,.42,.53),vec3(.21,.75,.78),stream);
       col=mix(col,vec3(.91,1.,1.),clamp(foam+spark*pow(stream,4.)*.76,0.,1.));
       col=mix(col,col*vec3(.78,.88,.96)+vec3(.04,.07,.10),u_rain*.52);
       col*=mix(vec3(.26,.41,.64),vec3(1.),u_day);

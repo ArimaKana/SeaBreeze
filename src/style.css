@@ -1,11 +1,13 @@
 :root {
   font-family: ui-rounded, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', sans-serif;
-  --ink: #27546a;
-  --panel: #f8fdf9;
-  --panel-edge: #a7d4d7;
-  --inset: #e2f1ef;
-  --accent: #117f8e;
-  --accent-edge: #155f73;
+  --ink: #365456;
+  --panel: #fffbee;
+  --panel-glass: #fffbeeee;
+  --panel-edge: #d7cead;
+  --inset: #f2efdf;
+  --selected: #d0f2d9;
+  --accent: #147e79;
+  --accent-edge: #175f63;
   color: var(--ink);
   font-weight: 700;
   user-select: none;
@@ -426,8 +428,8 @@ button.round {
   height: 3.93em;
   display: grid;
   place-items: center;
-  background: #d9eeee;
-  box-shadow: inset 0 0.14em 0.15em #155b7024;
+  background: #ede9d6;
+  box-shadow: inset 0 0.14em 0.15em #74552e24;
 }
 .dock .art {
   width: 77%;
@@ -482,7 +484,7 @@ kbd {
   position: absolute;
   right: -0.04em;
   bottom: 0;
-  border: 1px solid #c6e3df;
+  border: 1px solid #e4dcc1;
 }
 .actions {
   position: absolute;
@@ -536,15 +538,15 @@ kbd {
   width: min(16vw, 26vh);
   aspect-ratio: 1;
   border-radius: 50%;
-  background: #e6fcff59;
-  border: 0.25em solid #f6ffffa6;
+  background: #fff9e959;
+  border: 0.25em solid #fffdf5a6;
   box-shadow: inset 0 2px 8px #174d6347;
 }
 .stick b {
   width: 41%;
   height: 41%;
   border-radius: 50%;
-  background: #f4ffffda;
+  background: #fffef2da;
   box-shadow: 0 0.19em 0 #638fa68a;
   pointer-events: none;
 }
@@ -892,7 +894,7 @@ kbd {
   white-space: nowrap;
 }
 .sample.on {
-  background: #c4f4ec;
+  background: var(--selected);
   box-shadow: inset 0 0 0 0.187em var(--accent);
 }
 .trash {
@@ -943,7 +945,7 @@ kbd {
   gap: 1.7em;
   padding-bottom: 0.86em;
   margin-bottom: 1em;
-  border-bottom: 0.14em dashed #c8e3df;
+  border-bottom: 0.14em dashed #e1ddc7;
 }
 .window .round {
   width: 2.3em;
@@ -1672,7 +1674,7 @@ kbd {
   transform: translate(-50%, calc(-100% - 0.32em));
   padding: 0.2em 0.68em;
   border-radius: 999px;
-  background: rgba(248, 253, 249, 0.94);
+  background: var(--panel-glass);
   border: 0.11em solid rgba(255, 255, 255, 0.96);
   box-shadow:
     0 0.14em 0 var(--panel-edge),

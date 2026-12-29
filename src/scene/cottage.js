@@ -5,12 +5,12 @@ import { riverHouse, riverDoor, roseHouse, roseDoor } from './residences.js'
 import { rooms } from '../game/catalog.js'
 import { bloom, leafPair } from './nature.js'
 
-const white = '#fffaf0',
-  cream = '#fff4df',
-  oak = '#aa6f50',
-  honey = '#dfa970',
-  dark = '#704339',
-  teal = '#248da3',
+const white = '#fff7df',
+  cream = '#ffedc6',
+  oak = '#b16e44',
+  honey = '#dea464',
+  dark = '#794233',
+  teal = '#2b9399',
   glass = '#5595b6',
   gold = '#ffb532'
 function pane(p, x, y, z, w, h, shutters = false) {
@@ -37,7 +37,7 @@ function pane(p, x, y, z, w, h, shutters = false) {
     for (const s of [-1, 1]) {
       const e = group(g, s * (w / 2 + 0.161), 0, 0.043)
       box(e, teal, 0, 0, 0, 0.189, h + 0.086, 0.088, 0.026)
-      for (let j = -2; j < 3; j++) box(e, '#58c1c2', 0, (j * h) / 5, 0.055, 0.171, 0.083, 0.04, 0.012)
+      for (let j = -2; j < 3; j++) box(e, '#59bfb4', 0, (j * h) / 5, 0.055, 0.171, 0.083, 0.04, 0.012)
     }
 }
 function roundPane(p, x, y, z, r) {
@@ -63,7 +63,7 @@ export function doorLeaf(p, style = 'classic') {
   if (style === 'rose') return roseDoor(p)
   for (let i = -3; i <= 3; i++) {
     const h = 1.27 + Math.sqrt(0.483 ** 2 - (i * 0.134) ** 2)
-    box(p, i % 2 ? teal : '#36a8b4', 0.136 * i, h / 2 + 0.252, 1.703, 0.13, h, 0.053, 0.014)
+    box(p, i % 2 ? teal : '#3ca9a8', 0.136 * i, h / 2 + 0.252, 1.703, 0.13, h, 0.053, 0.014)
   }
   roundPane(p, 0, 1.547, 1.748, 0.219)
   box(p, '#e59a37', 0.335, 0.898, 1.777, 0.091, 0.201, 0.086, 0.024)
@@ -170,7 +170,7 @@ export function cottage(p, level, withDoor = true, style = 'classic') {
   }
   const roof = rooms[level].roof
   const lift = [0, 0, 0.467, 0.985, 1.103, 1.694][level]
-  const color = [cream, '#fff6e9', '#f5f7ee', '#ffdcac', '#ffe8e3', '#fff3d3'][level]
+  const color = [cream, '#fdf2da', '#f6f4e5', '#ffd39c', '#ffe3db', '#fff2c9'][level]
   const attic = group(p, 0, lift, 0)
   box(p, '#bb8763', 0, 0.156, 0, 4.23, 0.38, 2.955, 0.104)
   box(p, color, 0, 1.229 + lift / 2, 0, 4.063, 2.137 + lift, 2.827, 0.077)
@@ -192,7 +192,7 @@ export function cottage(p, level, withDoor = true, style = 'classic') {
         0.033,
       )
   for (const s of [-1, 1]) {
-    box(p, '#b37b5c', s * 1.987, 1.265, 1.389, 0.134, 2.19, 0.184, 0.025)
+    box(p, '#b5744d', s * 1.987, 1.265, 1.389, 0.134, 2.19, 0.184, 0.025)
     pane(p, s * 1.321, 1.292, 1.409, 0.636, 0.835, true)
     windowBox(p, s * 1.321)
     for (const z of [-0.633, 0.633]) {
@@ -268,16 +268,16 @@ function lantern(p, x, y, z, s = 1) {
 }
 export function outdoor(p, id, width = 1) {
   if (id === 'fence' || id === 'rails') {
-    const col = id === 'fence' ? '#fffaef' : '#b97d56'
+    const col = id === 'fence' ? '#fff8e5' : '#b77a4a'
     for (const x of width === 1 ? [-0.25, 0.25] : [0]) {
       box(p, col, x, 0.4, 0, 0.156, 0.777, 0.143, 0.027)
       box(p, col, x, 0.78, 0, 0.108, 0.108, 0.119, 0.019).rotation.z = PI / 4
     }
     for (const y of [0.291, 0.601]) box(p, col, 0, y, -0.069, width + 0.003, 0.115, 0.086, 0.016)
   } else if (id === 'hedge') {
-    box(p, '#429f75', 0, 0.432, 0, width + 0.01, 0.852, 0.6, 0.139)
+    box(p, '#50a563', 0, 0.432, 0, width + 0.01, 0.852, 0.6, 0.139)
     for (let i = 0; i < width * 4 + 1; i++)
-      ball(p, '#76c982', (i - width * 2) * 0.208, 0.798, 0, 0.131, 0.111, 0.253)
+      ball(p, '#7dc867', (i - width * 2) * 0.208, 0.798, 0, 0.131, 0.111, 0.253)
   } else if (id === 'stonewall') {
     for (let j = 0; j < 3; j++)
       for (let i = 0; i < width * 2; i++)
@@ -326,8 +326,8 @@ export function outdoor(p, id, width = 1) {
       box(p, dark, x, 0.275, 0, 0.145, 0.55, 0.625, 0.033)
       box(p, dark, x, 0.68, -0.285, 0.094, 0.743, 0.11, 0.029)
     }
-    for (let j = 0; j < 3; j++) box(p, '#e4aa77', 0, 0.489, j * 0.217 - 0.217, 1.879, 0.117, 0.201, 0.025)
-    for (const y of [0.787, 1.007]) box(p, '#d6915f', 0, y, -0.247, 1.878, 0.181, 0.111, 0.025)
+    for (let j = 0; j < 3; j++) box(p, '#e4a264', 0, 0.489, j * 0.217 - 0.217, 1.879, 0.117, 0.201, 0.025)
+    for (const y of [0.787, 1.007]) box(p, '#db8e52', 0, y, -0.247, 1.878, 0.181, 0.111, 0.025)
   } else if (id === 'fire') {
     for (let i = 0; i < 8; i++)
       ball(p, '#a29485', 0.38 * Math.sin((i * PI) / 4), 0.085, 0.38 * Math.cos((i * PI) / 4), 0.143, 0.108, 0.138)
@@ -438,9 +438,9 @@ export function wallModel(p, id, mask) {
   } else if (id === 'stonewall') {
     box(p, '#a7b4ad', 0, 0.354, 0, 0.444, 0.717, 0.444, 0.054)
   } else if (id === 'hedge') {
-    ball(p, '#76c982', 0, 0.723, 0, 0.31, 0.215, 0.31)
+    ball(p, '#7dc867', 0, 0.723, 0, 0.31, 0.215, 0.31)
   } else {
-    const col = id === 'fence' ? '#fffaef' : '#b97d56'
+    const col = id === 'fence' ? '#fff8e5' : '#b77a4a'
     box(p, col, 0, 0.425, 0, 0.212, 0.85, 0.212, 0.023)
     box(p, col, 0, 0.85, 0, 0.248, 0.088, 0.248, 0.027)
   }

@@ -549,7 +549,7 @@ canvas,
   pointer-events: auto;
   border: 0.155em solid #fffdf0b0;
   color: var(--ink);
-  background: #f8fdf9eb;
+  background: var(--panel-glass);
   box-shadow:
     0 0.23em 0 #9c7c437a,
     0 0.4em 1em #40544028;
@@ -576,7 +576,7 @@ canvas,
 .stage-tools button {
   border: 0.14em solid #fffdf0cc;
   color: var(--ink);
-  background: #f8fdf9eb;
+  background: var(--panel-glass);
   box-shadow:
     0 0.18em 0 #a9894f70,
     0 0.32em 0.8em #40544024;
@@ -669,7 +669,7 @@ canvas,
   min-height: 5.2em;
 }
 .saved-card.chosen {
-  background: #c4f4ec;
+  background: var(--selected);
   box-shadow: inset 0 0 0 0.2em var(--accent);
 }
 .saved-apply {
@@ -915,7 +915,7 @@ nav button {
   gap: 0.19em;
   padding: 0.46em 0 0.52em;
   font-size: 0.913em;
-  color: #437086;
+  color: #576b66;
   line-height: 1.28;
   border-radius: 1.21em;
 }
@@ -1017,7 +1017,7 @@ nav .active {
   color: #ba9c71;
 }
 .styles button.chosen {
-  background: #c4f4ec;
+  background: var(--selected);
   box-shadow: inset 0 0 0 0.22em var(--accent);
 }
 .styles i {

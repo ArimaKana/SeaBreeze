@@ -27,10 +27,10 @@ const Z_MAX = TOWN_SIZE + 13.5
 const TEX_W = X_MAX - X_MIN
 const TEX_H = Z_MAX - Z_MIN
 
-const cream = '#fff5e3',
-  ivory = '#fffbf3',
-  stone = '#c9d5d5',
-  darkStone = '#83979e',
+const cream = '#fff3da',
+  ivory = '#fff9ea',
+  stone = '#cbd3cd',
+  darkStone = '#8b9898',
   oak = '#a86338',
   timber = '#753f28',
   navy = '#355466',

@@ -37,9 +37,9 @@ export function tile(ctx, id, x = 0, z = 0) {
   ctx.clip()
   if (id === 'brick' || id === 'stone') {
     const b = id === 'brick'
-    ctx.fillStyle = b ? '#ffcca3' : '#889fa8'
+    ctx.fillStyle = b ? '#ffcca3' : '#8a9b9c'
     ctx.fillRect(0, 0, 1, 1)
-    const colors = b ? ['#c57356', '#e6926e', '#d97965'] : ['#b6c8cd', '#c2d1d1', '#ced9d5']
+    const colors = b ? ['#c57356', '#e6926e', '#d97965'] : ['#b9c6c4', '#c5ceca', '#cfd7ce']
     const n = b ? 4 : 2
     for (let i = 0; i < n; i++)
       for (let j = -1; j < 2; j++) block(j * 0.5 + (i % 2) * 0.25, i / n, 0.5, 1 / n, colors[Math.floor(r() * 3)])
@@ -196,7 +196,7 @@ function surfaceTexture(id, px) {
     depth.addColorStop(1, '#4dbab5')
     c.fillStyle = depth
     c.fillRect(0, 0, n, n)
-  } else grain(c, r, n, n, 560, ['#fffbe188', '#cb936c42', '#ffe2bb8c', '#a9785726'])
+  } else grain(c, r, n, n, 560, ['#fff6d188', '#cb895942', '#ffe1ae8c', '#a5744926'])
   return c.canvas
 }
 const surfaces = new Map()
@@ -261,13 +261,13 @@ export function landscape(ctx, a, s, season = '春') {
     ctx.fillRect(-1, -1, 2, 2)
     ctx.restore()
   }
-  if (!s.inside) shade(s.house.x, s.house.z, 3.56, 2.47, '#344b5677')
+  if (!s.inside) shade(s.house.x, s.house.z, 3.56, 2.47, '#3f484277')
   for (const o of Object.values(a.items)) {
     const { x, z } = center(o),
       [w, h] = size(o.id, o.rot)
     if (o.id === 'bridge') continue
-    if (isTree(o) && !o.ready) shade(x + 0.161, z - 0.089, 1.42, 1.261, '#1e535756')
+    if (isTree(o) && !o.ready) shade(x + 0.161, z - 0.089, 1.42, 1.261, '#24554856')
     const r = small.includes(o.id) ? 0.445 : 0.637
-    shade(x, z, w * r, h * r, '#32404c52')
+    shade(x, z, w * r, h * r, '#393e3e52')
   }
 }

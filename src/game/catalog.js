@@ -9,17 +9,17 @@ export const tools = [
 ].map(([id, name, tip]) => ({ id, name, tip }))
 
 export const floors = {
-  grass: ['草地', '#98d88f'],
-  dirt: ['泥土', '#e4c09a'],
+  grass: ['草地', '#9fd16c'],
+  dirt: ['泥土', '#e2b787'],
   soil: ['黑土', '#8b5e47'],
-  sand: ['沙子', '#ffebc7'],
-  stone: ['石板', '#b8cacf'],
+  sand: ['沙子', '#ffe6b6'],
+  stone: ['石板', '#bcc7c4'],
   brick: ['砖块', '#c57a66'],
   fan: ['拱形瓷砖', '#a9cfc2'],
   clay: ['陶土瓷砖', '#e79366'],
   wood: ['组合木', '#c68b51'],
   oak: ['橡木地板', '#e5b478'],
-  water: ['河水', '#5ac9df'],
+  water: ['河水', '#50cbd3'],
 }
 export const plants = {
   apple: '苹果树',
