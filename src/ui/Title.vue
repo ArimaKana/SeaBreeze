@@ -74,7 +74,25 @@ onBeforeUnmount(() => {
     <canvas v-show="!frozen" ref="canvas" class="island" aria-hidden="true"></canvas>
     <canvas v-show="frozen" ref="still" class="island" aria-hidden="true"></canvas>
     <h1 aria-label="海风小镇">
-      <img :src="titleLogo" alt="" width="1224" height="1024" decoding="sync" fetchpriority="high" draggable="false" />
+      <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+        <defs>
+          <filter id="title-glass" color-interpolation-filters="sRGB">
+            <!-- The pale lettering has more red than the blue border. Let the island
+                 show through the letters at 90% opacity while keeping the highlights. -->
+            <feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  1 0 0 0 0" />
+            <feComponentTransfer>
+              <feFuncA type="table" tableValues="1 1 1 .98 .98 .97 .95 .92 .90 .90 .99" />
+            </feComponentTransfer>
+            <feComposite in2="SourceGraphic" operator="in" result="glass" />
+            <feColorMatrix
+              in="SourceGraphic"
+              values="1.03 0 0 0 -.04  0 .94 .20 0 -.11  .66 -1.18 1.26 0 .26  0 0 0 1 0"
+            />
+            <feComposite in2="glass" operator="in" />
+          </filter>
+        </defs>
+      </svg>
+      <img :src="titleLogo" alt="" width="2172" height="724" decoding="sync" fetchpriority="high" draggable="false" />
     </h1>
     <div class="prompt" :class="{ busy }">
       <!-- A click anywhere on the page starts the game, this one included. -->
@@ -131,11 +149,21 @@ onBeforeUnmount(() => {
 }
 h1 {
   position: absolute;
-  top: 13%;
-  left: max(4.5vw, env(safe-area-inset-left));
-  width: min(35vw, 64vh);
+  top: 50%;
+  translate: 0 -50%;
+  left: max(2vw, env(safe-area-inset-left));
+  width: min(48vw, 120vh);
   margin: 0;
   animation: pop-in 0.5s ease-out;
+}
+h1::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  -webkit-mask: url('../assets/title-logo.webp') center / contain no-repeat;
+  mask: url('../assets/title-logo.webp') center / contain no-repeat;
 }
 h1 img {
   display: block;
@@ -143,7 +171,7 @@ h1 img {
   height: auto;
   user-select: none;
   pointer-events: none;
-  filter: drop-shadow(0 10px 20px rgba(13, 77, 48, 0.2));
+  filter: url(#title-glass);
 }
 .prompt {
   position: absolute;

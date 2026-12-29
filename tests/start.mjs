@@ -53,6 +53,8 @@ try {
     )
     const title = await page.locator('.start-page h1').boundingBox()
     const start = await startButton(page).boundingBox()
+    assert(Math.abs(title.y + title.height / 2 - height / 2) < 1, name + ' title vertically centered')
+    assert(Math.abs(title.width / title.height - 3) < 0.01, name + ' single-line logo proportions')
     assert(title.x >= 0 && title.y >= 0 && title.x + title.width <= width * 0.55, name + ' title fits')
     assert(start.y >= title.y + title.height && start.y + start.height <= height - 8, name + ' button fits')
     assert(start.height >= 34, name + ' button is easy to tap')
